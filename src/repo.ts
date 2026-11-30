@@ -1388,7 +1388,12 @@ const flippedRefs = (): string[] => JSON.parse(store(`hidden-refs:${repo}`) ?? "
 // the same for every repository: a tab switch never refolds the sidebar
 export const FOLDS_KEY = "sidebar-folds";
 export const sideFolds = (): Record<string, boolean> => JSON.parse(store(FOLDS_KEY) ?? "{}");
-const remoteOf = (ref: string) => (ref.startsWith("refs/remotes/") ? ref.slice("refs/remotes/".length).split("/")[0] : "");
+/** A remote branch's "remote/branch", or an upstream's, cut at its remote: the longest configured name it starts with, a remote's name may hold a slash; none configured, at the first slash. */
+export function splitRemote(full: string): [string, string] {
+  const remote = refs.remotes.filter((r) => full.startsWith(`${r}/`)).reduce((a, b) => (b.length > a.length ? b : a), "") || full.slice(0, full.indexOf("/"));
+  return [remote, full.slice(remote.length + 1)];
+}
+const remoteOf = (ref: string) => (ref.startsWith("refs/remotes/") ? splitRemote(ref.slice("refs/remotes/".length))[0] : "");
 
 // what the graph leaves out, as of its last paint: refs, stash hashes and hidden remotes' names
 export let hiddenSet = new Set<string>();

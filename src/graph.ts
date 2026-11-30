@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { layoutGraph } from "./core.js";
 import { closeRebase, ontoRange, openRebase, rebaseRange } from "./rebase";
-import { Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, opInfo, openRepo, paintRepoName, pull, push, pushBranch, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
+import { Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, opInfo, openRepo, paintRepoName, pull, push, pushBranch, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
 import { $, COLORS, ICONS, MenuItem, ask, askName, basename, copy, dateTimeText, dialog, h, hideBanner, ico, input, mod, plural, popup, say, short, showBanner, spriteId, store, svg, toast } from "./ui";
 import { dropTerm } from "./terminal";
 import { closePr, mergedHeads, newPr, prChip, prItems, prOf, prRows, pullsHere } from "./pr";
@@ -223,7 +223,7 @@ export function renderSide() {
   for (const r of refs.refs) {
     if (r.name.startsWith("refs/heads/")) local.push([r.name.slice("refs/heads/".length), r.hash, r.track, r.name]);
     else if (r.name.startsWith("refs/remotes/")) {
-      const full = r.name.slice("refs/remotes/".length), remote = full.slice(0, full.indexOf("/"));
+      const full = r.name.slice("refs/remotes/".length), [remote] = splitRemote(full);
       if (!remotes.has(remote)) remotes.set(remote, []);
       remotes.get(remote)!.push([full, r.hash, r.name]);
     } else tags.push([r.name.slice("refs/tags/".length), r.hash, r.name]);
@@ -237,9 +237,9 @@ export function renderSide() {
     return row;
   };
   const remoteRow = ([full, hash, ref]: string[]) => {
-    const name = full.slice(full.indexOf("/") + 1);
+    const [remote, name] = splitRemote(full);
     const row = sideItem(name, "branch", hash, "", "", () => branchMenu(full, true), () => checkoutBranch(full, true), ref);
-    row.append(...prChips(name, hash, full.slice(0, full.indexOf("/"))));
+    row.append(...prChips(name, hash, remote));
     return row;
   };
   const tagRow = ([name, hash, ref]: string[]) => {
@@ -542,8 +542,8 @@ export async function webUrl(remote: string) {
 /** The remote links point at: the current branch's upstream, else the first remote. */
 export function linkRemote() {
   const up = findRef(`refs/heads/${status?.branch}`)?.upstream;
-  const names = refs.refs.filter((r) => r.name.startsWith("refs/remotes/")).map((r) => r.name.slice("refs/remotes/".length).split("/")[0]);
-  return up ? up.split("/")[0] : (names[0] ?? "");
+  const names = refs.refs.filter((r) => r.name.startsWith("refs/remotes/")).map((r) => splitRemote(r.name.slice("refs/remotes/".length))[0]);
+  return up ? splitRemote(up)[0] : (names[0] ?? "");
 }
 
 export function jumpTo(hash: string) {
@@ -752,9 +752,9 @@ function labels(c: Commit): Label[] {
       l.local = true;
       l.head ||= r !== ref;
     } else if (r.startsWith("refs/remotes/") && !r.endsWith("/HEAD")) {
-      const full = r.slice("refs/remotes/".length), slash = full.indexOf("/"), remote = full.slice(0, slash);
+      const [remote, branch] = splitRemote(r.slice("refs/remotes/".length));
       // a remote ref of no configured remote, like the `repo` tool's m/<branch>, is no remote branch
-      if (refs.remotes.includes(remote)) get(full.slice(slash + 1)).remotes.push(remote);
+      if (refs.remotes.includes(remote)) get(branch).remotes.push(remote);
     }
   }
   return [...out.values()].sort((a, b) => +b.head - +a.head || +a.tag - +b.tag || +b.local - +a.local);
@@ -886,7 +886,7 @@ async function pruneHolder(local: string, verb: string) {
 
 /** Check out `name`; a remote branch whose local one is elsewhere catches it up when only behind, else asks: reset the local one to it, or take it as it is. */
 async function checkoutBranch(name: string, remote: boolean) {
-  const local = remote ? name.slice(name.indexOf("/") + 1) : name;
+  const local = remote ? splitRemote(name)[1] : name;
   // git refuses a branch another worktree has (but 2.43's checkout -B takes it, leaving its files behind): open that worktree instead
   const wt = worktreeOf(local);
   if (wt) return openHolder(wt, local);
@@ -945,7 +945,7 @@ function refMenu(name: string, remote: boolean): MenuItem[] {
       interactive,
     ];
   // a branch another worktree has: checkout opens that worktree, or the two trade branches
-  const holder = worktreeOf(remote ? name.slice(name.indexOf("/") + 1) : name), from = status?.branch;
+  const holder = worktreeOf(remote ? splitRemote(name)[1] : name), from = status?.branch;
   const checkout: MenuItem = holder
     ? ["Checkout ({icon})", () => checkoutBranch(name, remote), `Opens the worktree ${basename(holder.path)}, where it is checked out`, ICONS.worktree]
     : ["Checkout", () => checkoutBranch(name, remote)];
@@ -1061,9 +1061,7 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
   // where the branch lives on a remote: itself, or a remote branch of the same name on the same commit, its upstream's remote first, as their shared label shows
   const up = ref?.upstream ?? "", upRemote = refs.remotes.find((r) => up.startsWith(`${r}/`)) ?? "";
   const sameOn = remote ? "" : ([upRemote, ...refs.remotes].find((r) => r && findRef(`refs/remotes/${r}/${name}`)?.hash === sha) ?? "");
-  // a local branch's remote is known whole: its name may hold a slash
-  const slash = name.indexOf("/");
-  const [rem, remBranch] = remote ? [name.slice(0, slash), name.slice(slash + 1)] : [sameOn, name];
+  const [rem, remBranch] = remote ? splitRemote(name) : [sameOn, name];
   // a remote branch checks out as the local one of the same name
   const local = remote ? remBranch : name, [newBranch, newTag] = createItems(sha);
   // Pull and Push: the checked out branch's as on the toolbar; another local one's by name, its pull a fast-forward only

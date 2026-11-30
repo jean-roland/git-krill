@@ -4,7 +4,7 @@ import { openDiff } from "./diff";
 import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
-import { Change, busy, commits, fakeCommit, findRef, gitOp, redraw, refs, repo, run, runFixed, selection, status, thisWorktree } from "./repo";
+import { Change, busy, commits, fakeCommit, findRef, gitOp, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
 import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, popup, say, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string };
@@ -173,7 +173,7 @@ export const prChip = (pr: Pr) =>
 
 /** A branch menu's pull request item: its open one, else a new one from a local branch, greyed with the reason it cannot be. */
 export function prItems(name: string, remote: boolean, hash: string): MenuItem[] {
-  const p = pulls.get(repo), pr = prOf(remote ? name.slice(name.indexOf("/") + 1) : name, hash);
+  const p = pulls.get(repo), pr = prOf(remote ? splitRemote(name)[1] : name, hash);
   if (pr) return [[`Open pull request #${pr.number}`, () => openPr(pr)]];
   if (remote) return [];
   // the current branch is pushed on the way: another one would need its own checkout
@@ -204,11 +204,11 @@ function createPr(branch: string) {
       const ok = r?.upstream && r.track !== "[gone]" ? await gitOp("push") : await gitOp("push-upstream", [refs.remotes.includes("origin") ? "origin" : p.remote, branch]);
       if (!ok) return;
     }
-    const up = findRef(`refs/heads/${branch}`)?.upstream ?? "", slash = up.indexOf("/"), remote = up.slice(0, slash);
+    const up = findRef(`refs/heads/${branch}`)?.upstream ?? "", [remote, upBranch] = splitRemote(up);
     try {
       // from a fork: its owner names the branch
       const owner = remote === p.remote ? "" : `${(await webUrl(remote)).split("/").slice(-2)[0]}:`;
-      const args = ["pr", "create", "-R", p.slug, `--head=${owner}${up.slice(slash + 1)}`, `--title=${title}`, `--body=${body}`, ...(base ? [`--base=${base}`] : []), ...(draft ? ["--draft"] : [])];
+      const args = ["pr", "create", "-R", p.slug, `--head=${owner}${upBranch}`, `--title=${title}`, `--body=${body}`, ...(base ? [`--base=${base}`] : []), ...(draft ? ["--draft"] : [])];
       const url = (await run<string>("gh", { args })).trim();
       toast(`Created pull request #${url.match(/\/pull\/(\d+)/)?.[1] ?? ""}`, url, "info");
       loadPrs(true);

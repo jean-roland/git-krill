@@ -100,6 +100,33 @@ test("a branch pushed without an upstream, on its remote branch's commit, is del
   }
 });
 
+test("a remote whose name holds a slash keeps it whole: its section, its branch's name, the label it shares, a checkout", async () => {
+  const here = join(dir, "tidepool");
+  const f5 = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  git(here, "remote", "add", "team/fork", join(dir, "origin.git"));
+  try {
+    git(here, "push", "-q", "team/fork", "HEAD~1:refs/heads/reef");
+    await f5();
+    const section = '#sidebar [data-key="remote/team/fork"]';
+    await k.until((section) => document.querySelector(section), section);
+    await k.click(`${section} > summary`);
+    // its branch is reef, not fork/reef
+    await k.until((section) => [...document.querySelectorAll(`${section} .item`)].some((r) => r.title === "reef" || r.textContent.trim().startsWith("reef")), section);
+    await k.menu(`${section} .item`, "reef");
+    await k.click("#menu button", "Checkout");
+    await k.until(() => document.getElementById("branch").textContent === "reef");
+    // local reef and team/fork's on one label
+    await k.until(() => [...document.querySelectorAll("#graph .ref")].some((c) => c.querySelector(".ref-name")?.textContent === "reef" && [...c.querySelectorAll("[title]")].some((i) => i.title.includes("team/fork -> reef"))));
+  } finally {
+    git(here, "checkout", "-q", "main");
+    git(here, "branch", "-q", "-D", "reef");
+    git(here, "push", "-q", "team/fork", "--delete", "reef");
+    git(here, "remote", "remove", "team/fork");
+    await f5();
+    await k.until(() => document.getElementById("branch").textContent === "main");
+  }
+});
+
 test("a branch that moved on its remote since the last fetch is not deleted there", async () => {
   const here = join(dir, "tidepool");
   git(here, "branch", "drift", "HEAD~1");

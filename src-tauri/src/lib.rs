@@ -2375,9 +2375,15 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "lfs-untrack" => return lfs_untrack(&repo, &arg),
         // the LFS objects of the commits in `arg` for the files in `arg2`, comma separated; git-lfs takes refs only after a remote: the branch's own, else origin
         "lfs-fetch" => {
-            let up = git(&repo, &["rev-parse", "--abbrev-ref", "@{u}"]).unwrap_or_default();
+            // the remote by its configured name, which may hold a slash
+            let head = git(&repo, &["symbolic-ref", "-q", "HEAD"]).unwrap_or_default();
+            let up = if head.trim().is_empty() { String::new() } else { git(&repo, &["for-each-ref", "--format=%(upstream:remotename)", head.trim()]).unwrap_or_default() };
+            let remote = match up.trim() {
+                "" => "origin",
+                r => r,
+            };
             let include = format!("--include={arg2}");
-            let mut args = vec!["--no-literal-pathspecs", "lfs", "fetch", &include, up.split_once('/').map_or("origin", |(r, _)| r)];
+            let mut args = vec!["--no-literal-pathspecs", "lfs", "fetch", &include, remote];
             for rev in arg.split_whitespace() {
                 args.push(not_option(rev)?);
             }
