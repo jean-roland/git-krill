@@ -219,7 +219,8 @@ export function renderSide() {
     d.dataset.key = key;
     return d;
   };
-  const local: string[][] = [], tags: string[][] = [], remotes = new Map<string, string[][]>();
+  // every configured remote, one without branches yet too: its menu edits a mistyped URL
+  const local: string[][] = [], tags: string[][] = [], remotes = new Map<string, string[][]>(refs.remotes.map((r) => [r, []]));
   for (const r of refs.refs) {
     if (r.name.startsWith("refs/heads/")) local.push([r.name.slice("refs/heads/".length), r.hash, r.track, r.name]);
     else if (r.name.startsWith("refs/remotes/")) {
@@ -343,7 +344,7 @@ export function renderSide() {
   paintRepoName();
   $("sidebar").replaceChildren(
     section("local", "Local", local.length, () => local.map(localRow), true, "local", "Branches of the repository present on this computer"),
-    section("remote", "Remote", remotes.size, () => [...remotes].map(([name, rows]) => remoteSection(section(`remote/${name}`, name, rows.length, () => rows.map(remoteRow), false, "globe", `Branches on ${name}, as the last fetch saw them`), name)), true, "remote", "Remotes of the repository and their branches"),
+    addButton(section("remote", "Remote", remotes.size, () => [...remotes].map(([name, rows]) => remoteSection(section(`remote/${name}`, name, rows.length, () => rows.map(remoteRow), false, "globe", `Branches on ${name}, as the last fetch saw them`), name)), true, "remote", "Remotes of the repository and their branches"), "Add a remote", addRemote),
     section("tags", "Tags", tags.length, () => tags.map(tagRow), false, "tag", "Tags of the repository"),
     section("stashes", "Stashes", refs.stashes.length, () => refs.stashes.map(stashRow), false, "stash", "Changes put aside with Stash, newest first"),
     // shown even empty, for their +: folded until opened
@@ -366,6 +367,11 @@ function addSubmodule() {
   dialog("Add a submodule", [["URL", ""], ["Folder (empty: named after the repository)", ""]], "Add", ([url, path]) =>
     url && gitOp("submodule-add", [url, path || url.replace(/(\.git)?\/*$/, "").split(/[/:]/).pop()!]),
   );
+}
+
+/** `git remote add`, fetched at once; the first one named origin by default. */
+function addRemote() {
+  dialog("Add a remote", [["Name", refs.remotes.length ? "" : "origin"], ["URL", ""]], "Add", ([name, url]) => name && url && gitOp("remote-add", [name, url]));
 }
 
 /** A submodule's state icon, its class and what it means. */
@@ -508,6 +514,7 @@ function remoteSection(d: HTMLElement, name: string) {
       ["Fetch", () => gitOp("fetch-remote", name)],
       ["Edit", () => editRemote(name)],
       [hidden ? "Show" : "Hide", () => toggleRemote(name)],
+      ["Remove", () => ask(`Remove remote ${name}? Its branches as last fetched go from this computer, and the branches following them lose their upstream. Nothing changes on ${name} itself.`, "Remove").then((ok) => ok && gitOp("remote-remove", name))],
       null,
       ["Copy link", async () => copy(await webUrl(name))],
     ]);

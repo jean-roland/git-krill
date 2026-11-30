@@ -127,6 +127,32 @@ test("a remote whose name holds a slash keeps it whole: its section, its branch'
   }
 });
 
+test("a remote added from the Remote section's + is fetched; one whose fetch fails is listed all the same, and removed from its menu", async () => {
+  const here = join(dir, "tidepool");
+  const add = async (name, url) => {
+    await k.js(() => document.querySelector('#sidebar [data-key="remote"] > summary .add').click());
+    await k.until(() => document.querySelector("#dialog input"));
+    await k.js((name, url) => ([...document.querySelectorAll("#dialog input")].forEach((i, n) => (i.value = [name, url][n]))), name, url);
+    await k.click("#dialog button.primary");
+  };
+  try {
+    await add("mirror", join(dir, "origin.git"));
+    await k.until(() => document.querySelector('#sidebar [data-key="remote/mirror"] .n')?.textContent > 0);
+    await add("typo", join(dir, "nowhere.git"));
+    await toast("does not appear to be a git repository");
+    // listed without branches: its menu removes it
+    await k.menu('#sidebar [data-key="remote/typo"] > summary', "typo");
+    await k.click("#menu button", "Remove");
+    await k.click("#dialog button.primary");
+    await toast("Removed remote typo");
+    await k.until(() => !document.querySelector('#sidebar [data-key="remote/typo"]'));
+  } finally {
+    for (const r of git(here, "remote").split("\n").filter((r) => r === "mirror" || r === "typo")) git(here, "remote", "remove", r);
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.until(() => !document.querySelector('#sidebar [data-key="remote/typo"]'));
+  }
+});
+
 test("a branch that moved on its remote since the last fetch is not deleted there", async () => {
   const here = join(dir, "tidepool");
   git(here, "branch", "drift", "HEAD~1");

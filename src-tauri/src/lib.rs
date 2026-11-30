@@ -2475,6 +2475,9 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
             None => vec!["push", not_option(&arg)?, "--delete", not_option(doomed)?],
         },
         "fetch-remote" => vec!["fetch", "--prune", not_option(&arg)?],
+        // added even when its fetch fails: the sidebar lists it to edit the URL
+        "remote-add" => vec!["remote", "add", "-f", not_option(&arg)?, not_option(&arg2)?],
+        "remote-remove" => vec!["remote", "remove", not_option(&arg)?],
         // first push of a branch: arg is the remote, arg2 the branch name there
         "push-upstream" => vec!["push", "-u", not_option(&arg)?, not_option(&arg2).map(|_| upstream.as_str())?],
         // a branch by name, checked out or not: arg is the branch

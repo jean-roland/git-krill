@@ -74,6 +74,7 @@ const DONE: Record<string, (arg: string, arg2: string, branch: string, upstream:
   "lfs-fetch": () => "Downloaded the LFS files",
   "lfs-prune": () => "Pruned the LFS files",
   "submodule-add": (_url, path) => `Added submodule ${path}: commit to record it`,
+  "remote-remove": (name) => `Removed remote ${name}`,
 };
 // lib.rs restore_autostash's line when the changes kept aside would come back with conflicts
 const KEPT = "krill: changes kept in the stash";
@@ -95,7 +96,7 @@ export function lfsChip() {
 // what may change the remotes' tags, or the list of them
 // a push refused for the branch itself: GitHub's protection and rulesets, GitLab, Bitbucket
 const PROTECTED = /GH006|Changes must be made through a pull request|protected branch|can only be modified through pull requests/i;
-const NET_OPS = new Set(["fetch", "fetch-remote", "pr-checkout", "pull", "push", "push-upstream", "push-branch", "push-branch-force", "push-branch-upstream", "pull-branch", "tag-push", "push-delete", "tag-rename"]);
+const NET_OPS = new Set(["fetch", "fetch-remote", "remote-add", "pr-checkout", "pull", "push", "push-upstream", "push-branch", "push-branch-force", "push-branch-upstream", "pull-branch", "tag-push", "push-delete", "tag-rename"]);
 // how Pull reconciles a diverged branch, by git_op's pull argument
 const PULLS: Record<string, string> = { "": "fast-forward if possible", "ff-only": "fast-forward only", rebase: "rebase" };
 
