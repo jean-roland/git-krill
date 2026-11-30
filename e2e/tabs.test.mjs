@@ -296,3 +296,15 @@ test("a folder without a repository, opened, offers to init one there, then open
   await k.keys("\uE009", "w");
   await k.until((n) => document.querySelectorAll("#tablist .tab").length === n, before);
 });
+
+test("a worktree whose repository moved is not offered an init: it leaves the recent list", async () => {
+  const broken = join(home, "stranded");
+  mkdirSync(broken);
+  writeFileSync(join(broken, ".git"), "gitdir: /nowhere/.git/worktrees/stranded\n");
+  await k.js((p) => localStorage.setItem("recent", JSON.stringify([p, ...JSON.parse(localStorage.getItem("recent") ?? "[]")])), broken);
+  await k.keys("\uE009", "t");
+  await k.click("#recent .recent", "stranded");
+  await k.until(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Removed stranded from the recent list")));
+  assert.equal(await k.js(() => document.getElementById("dialog").hidden), true);
+  await k.keys("\uE009", "w");
+});

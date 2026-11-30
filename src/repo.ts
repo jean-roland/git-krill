@@ -1227,7 +1227,8 @@ export async function openRepo(path: string): Promise<boolean> {
         invoke("trust_folder", { dir: safe }).then(() => openRepo(path), (e) => (say(String(e), true), false));
     }
     // a folder without a repository: one made there on demand
-    if (/not a git repository/.test(String(e))) {
+    // a worktree whose repository moved says "not a git repository: <its gitdir>": init cannot mend it
+    if (/not a git repository \(or any/.test(String(e))) {
       $("splash").hidden = true;
       return (await ask(`${path} is not a git repository. Init one there?`, "Init repository")) &&
         invoke("init", { path }).then(() => openRepo(path), (e) => (say(String(e), true), false));
