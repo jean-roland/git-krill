@@ -113,6 +113,27 @@ test("a pull request shows its checks, description, review thread and files, the
   await k.shot("pull-request");
 });
 
+test("a pull request whose commits come by a slow fetch shows its page first, its files after", async () => {
+  // the remote answering after 6 s, then failing: past the page's wait for its files
+  git("config", "protocol.ext.allow", "always");
+  git("config", "url.ext::sh -c sleep% 6% #.insteadOf", "https://github.invalid/");
+  const prs = readFileSync(join(gh, "prs.json"), "utf8");
+  const far = { ...JSON.parse(prs)[0], number: 9, title: "Chart the far shore", headRefName: "far/shore", headRefOid: "0123456789abcdef0123456789abcdef01234567", statusCheckRollup: [] };
+  writeFileSync(join(gh, "prs.json"), JSON.stringify([...JSON.parse(prs), far]));
+  await k.click("#pr-refresh");
+  const failed = () => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Files of #9 not found"));
+  await k.click('#sidebar [data-key="pulls"] .item', "Chart the far shore");
+  await k.until(() => document.querySelector("#pr-page h1")?.textContent.includes("#9"));
+  assert.equal(await k.js(failed), false);
+  await k.until(failed);
+  git("config", "--unset", "protocol.ext.allow");
+  git("config", "--remove-section", "url.ext::sh -c sleep% 6% #");
+  writeFileSync(join(gh, "prs.json"), prs);
+  await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+  await k.click("#pr-refresh");
+  await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length === 3);
+});
+
 test("a thread's file opens in the diff, without reverting; Esc steps back out", async () => {
   await k.click("#pr-page .thread a", "tide.rs:3");
   await k.until(() => !document.getElementById("diff").hidden && document.getElementById("diff-path").textContent.includes("tide.rs"));

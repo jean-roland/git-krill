@@ -227,6 +227,8 @@ function createPr(branch: string) {
 
 // the pull request on show
 let onShow: Pr | null = null;
+// past it, the page shows without its files, which follow: fetching commits not here yet takes the remote's time; TODO: bench
+const FILES_WAIT_MS = 2000;
 
 /** A pull request's page in the middle, its changed files in the panel: from where it left its base branch to its head. */
 export async function openPr(pr: Pr, again = false) {
@@ -262,16 +264,20 @@ export async function openPr(pr: Pr, again = false) {
   const page = Promise.all([api<Review[]>(`pulls/${pr.number}/reviews`), api<Note[]>(`issues/${pr.number}/comments`), api<Inline[]>(`pulls/${pr.number}/comments`)])
     .then(([reviews, notes, inline]) => pageOf(pr, reviews, notes, inline))
     .catch((e) => `<p>${esc(HELP[String(e)] ?? String(e))}</p>`);
-  // the files and the page drawn together, once both have come
-  const [base, html] = await busy(Promise.all([files, page]));
-  if (onShow !== pr) return;
-  const same = kept && selection.pr?.base === base && selection.pr.title === pr.title;
-  if (base !== null && !same) {
+  // the panel's files from `base`; asked again on the same commit and title, they stay
+  const paintFiles = async (base: string | null) => {
+    const same = kept && selection.pr?.base === base && selection.pr.title === pr.title;
+    if (onShow !== pr || base === null || same) return;
     selection.pr = { number: pr.number, hash: pr.headRefOid, base, title: pr.title };
     await renderPanel();
-    if (onShow !== pr) return;
-  }
-  showPage(pr, html);
+  };
+  // the files and the page drawn together, unless the files take past FILES_WAIT_MS
+  const soon = Promise.race([files, new Promise<undefined>((r) => setTimeout(r, FILES_WAIT_MS))]);
+  const [base, html] = await busy(Promise.all([soon, page]));
+  if (onShow !== pr) return;
+  if (base === undefined) files.then(paintFiles);
+  else await paintFiles(base);
+  if (onShow === pr) showPage(pr, html);
 }
 
 /** Pull request `n` asked again: the list for its title and checks, then its page. */
