@@ -898,8 +898,8 @@ function paintSvgView(shown: boolean, image: boolean, path: string, binary = fal
   binaryView = binary;
   const [kind, view, label] = binary ? ["", "", "Symbols"] : MD.test(path) ? ["Markdown", "rendered", "Preview"] : PAGE.test(path) ? ["HTML", "as a page", "Page"] : ["SVG", "as image", "Image"];
   const [text, drawn] = document.querySelectorAll<HTMLElement>("[data-svg]");
-  text.title = binary ? "Display as a hex dump" : `Display ${kind} as text`;
-  drawn.title = binary ? "Display sections and symbols with their sizes" : `Display ${kind} ${view}`;
+  text.title = `${binary ? "Display as a hex dump" : `Display ${kind} as text`} (Alt+P)`;
+  drawn.title = `${binary ? "Display sections and symbols with their sizes" : `Display ${kind} ${view}`} (Alt+P)`;
   text.querySelector("span")!.textContent = binary ? "Hex" : "Text";
   drawn.querySelector("span")!.textContent = label;
   document.querySelectorAll<HTMLElement>("[data-svg]").forEach((b) => b.classList.toggle("on", (b.dataset.svg === "image") === image));

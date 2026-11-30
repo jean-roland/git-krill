@@ -30,7 +30,7 @@ function pdfFixture(label) {
   return Buffer.from(`${pdf}\0`, "binary");
 }
 
-test("a Markdown diff shows its preview, then its text again where it was", async () => {
+test("a Markdown diff shows its preview, then with Alt+P its text again where it was", async () => {
   await k.click("#graph .row", "docs: --json in the README");
   await k.click("#commit-files .file", "README.md");
   await k.until(() => !document.getElementById("svg-view").hidden);
@@ -38,7 +38,7 @@ test("a Markdown diff shows its preview, then its text again where it was", asyn
   const h = await k.until(() => [...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("h1, h2")?.textContent);
   assert.match(h, /tidepool/i);
   await k.shot("markdown-preview");
-  await k.click('[data-svg="text"]');
+  await k.keys("\uE00A", "p");
   // Monaco draws the rows a moment after the editor shows
   await k.until(() => !document.getElementById("diff-editor").hidden && document.querySelector("#diff-editor").textContent.includes("--json"));
 });

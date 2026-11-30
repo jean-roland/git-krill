@@ -410,6 +410,8 @@ addEventListener("keydown", (e) => {
     else goForward();
   }
   else if (e.altKey && !mod(e) && key === "z" && $("wrap").offsetParent) (e.preventDefault(), $("wrap").click());
+  // text or preview, hex or symbols: the half of the switch not lit
+  else if (e.altKey && !mod(e) && key === "p" && $("svg-view").offsetParent) (e.preventDefault(), $("svg-view").querySelector<HTMLElement>("[data-svg]:not(.on)")?.click());
   else if (mod(e) && !e.altKey && !e.shiftKey && key === "b" && [...foldButtons].some((b) => b.offsetParent)) (e.preventDefault(), flipFold());
   // the rebase plan's keys, unless a dialog, a menu, a diff over it or a field has them
   else if ($("dialog").hidden && $("menu").hidden && $("diff").hidden && !(e.target as HTMLElement).closest?.("select, input, textarea") && rebaseKey(e)) e.preventDefault();
