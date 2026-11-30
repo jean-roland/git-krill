@@ -380,6 +380,8 @@ addEventListener("focus", refresh);
 // a text selection dragged out of a menu's name box keeps the menu
 addEventListener("click", (e) => {
   const dragOut = pressedOn?.closest("#menu") && !(e.target as Element).closest("#menu");
+  // a later click from a key or a script has no press of its own
+  pressedOn = null;
   if (!dragOut) $("menu").hidden = $("submenu").hidden = true;
 });
 // any press outside closes the tab search, even one a button keeps to itself: its list would be stale
