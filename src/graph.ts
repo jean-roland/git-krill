@@ -1058,9 +1058,10 @@ function pullItem(name: string, up: string, track: string): MenuItem {
 function branchMenu(name: string, remote: boolean): MenuItem[] {
   const ref = findRef(remote ? `refs/remotes/${name}` : `refs/heads/${name}`);
   const sha = ref?.hash ?? "", current = !remote && name === status?.branch;
-  // where the branch lives on a remote: itself, or its upstream of the same name on the same commit, as their shared label shows
-  const up = ref?.upstream ?? "";
-  const onRemote = remote ? name : up.slice(up.indexOf("/") + 1) === name && findRef(`refs/remotes/${up}`)?.hash === sha ? up : "";
+  // where the branch lives on a remote: itself, or a remote branch of the same name on the same commit, its upstream's remote first, as their shared label shows
+  const up = ref?.upstream ?? "", upRemote = up.slice(0, up.indexOf("/"));
+  const sameOn = remote ? "" : ([upRemote, ...refs.remotes].find((r) => r && findRef(`refs/remotes/${r}/${name}`)?.hash === sha) ?? "");
+  const onRemote = remote ? name : sameOn && `${sameOn}/${name}`;
   const slash = onRemote.indexOf("/"), rem = onRemote.slice(0, slash), remBranch = onRemote.slice(slash + 1);
   // a remote branch checks out as the local one of the same name
   const local = remote ? remBranch : name, [newBranch, newTag] = createItems(sha);

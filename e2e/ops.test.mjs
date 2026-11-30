@@ -70,6 +70,21 @@ test("a tag made on a commit is pushed to the remote, then deleted here", async 
   await k.until((tag) => ![...document.querySelectorAll(tag)].some((r) => r.textContent.includes("v0.2.1")), tag);
 });
 
+test("a branch pushed without an upstream, on its remote branch's commit, is deleted there from its own menu", async () => {
+  const here = join(dir, "tidepool");
+  git(here, "branch", "lone", "HEAD~1");
+  // as a terminal's push without -u leaves it: origin/lone beside it, no upstream
+  git(here, "push", "-q", "origin", "lone");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.until(() => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].some((r) => r.textContent.includes("lone")));
+  await k.menu('#sidebar [data-key="local"] .item', "lone");
+  await k.click("#menu button", "Delete on origin");
+  await k.click("#dialog button.primary");
+  await toast("Deleted refs/heads/lone on origin");
+  assert.doesNotMatch(git(dir, "ls-remote", "--heads", "origin.git"), /refs\/heads\/lone/);
+  git(here, "branch", "-D", "lone");
+});
+
 test("a stash applies from the sidebar, then is dropped", async () => {
   await k.click('#sidebar details[data-key="stashes"] > summary');
   await k.menu('#sidebar [data-key="stashes"] .item', "station search");
