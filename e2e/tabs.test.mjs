@@ -309,7 +309,7 @@ test("a worktree whose repository moved is not offered an init: it leaves the re
   await k.keys("\uE009", "w");
 });
 
-test("a newer release is said at startup; the Settings switch turns the check off", async () => {
+test("a newer release is said at startup; the Settings switch turns the check off, Check now asks all the same", async () => {
   const newer = { KRILL_UPDATE_URL: 'data:application/json,{"tag_name":"v99.0.0"}' };
   const said = () => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Git Krill 99.0.0 is out"));
   const repository = `${demo()}/tidepool`;
@@ -328,7 +328,15 @@ test("a newer release is said at startup; the Settings switch turns the check of
     // its startup done: nothing said
     await new Promise((r) => setTimeout(r, 1500));
     assert.equal(await again.js(said), false);
+    await again.click("#settings-btn");
+    await again.click("#settings-box .set-again", "Check now");
+    await again.until(said);
+    assert.match(await again.js(() => document.querySelector(".toast a")?.textContent), /^https:\/\/jean-roland\.github\.io\/git-krill\/$/);
   } finally {
     await again.quit();
   }
+  // no answer: said so
+  await k.click("#settings-btn");
+  await k.click("#settings-box .set-again", "Check now");
+  await k.until(() => document.getElementById("status").textContent.startsWith("GitHub did not answer"));
 });

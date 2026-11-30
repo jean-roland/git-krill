@@ -35,15 +35,33 @@ const isNewer = (a: string, b: string) => {
   return at >= 0 && x[at] > (y[at] ?? 0);
 };
 
-/** At startup, unless turned off in Settings: a toast, kept until dismissed, when a release newer than this build is out. Offline or refused, it says nothing. */
+/** The latest published release's version, read from `url`; "" when it could not be read. */
+async function latestVersion(url: string) {
+  try {
+    const latest = (await (await fetch(url)).json()) as { tag_name?: string };
+    return latest.tag_name?.replace(/^v/, "") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+// kept until dismissed: it says where the downloads are
+const newerToast = (v: string) => toast(`Git Krill ${v} is out`, `This is ${__BUILD__.version}. Get the new one at https://jean-roland.github.io/git-krill/`, "info", true);
+
+/** At startup, unless turned off in Settings: a toast when a release newer than this build is out. Offline or refused, it says nothing. */
 export async function checkUpdate() {
   const url = await invoke<string>("update_url");
   if (!url || store("update-check") === "off") return;
-  try {
-    const latest = (await (await fetch(url)).json()) as { tag_name?: string };
-    const v = latest.tag_name?.replace(/^v/, "") ?? "";
-    if (isNewer(v, __BUILD__.version)) toast(`Git Krill ${v} is out`, `This is ${__BUILD__.version}. Get the new one at https://github.com/jean-roland/git-krill/releases/latest`, "info", true);
-  } catch {}
+  const v = await latestVersion(url);
+  if (isNewer(v, __BUILD__.version)) newerToast(v);
+}
+
+/** Settings' Check now: the same question, answered either way, the startup switch aside. */
+async function checkNow() {
+  const url = await invoke<string>("update_url");
+  const v = url ? await latestVersion(url) : "";
+  if (isNewer(v, __BUILD__.version)) newerToast(v);
+  else say(v ? `Git Krill ${__BUILD__.version} is up to date` : "GitHub did not answer: try again later");
 }
 
 const state = (ok: boolean, text: string) => h("span", { className: ok ? "set-ok" : "set-bad", textContent: `${ok ? "✓" : "✗"} ${text}` });
@@ -57,7 +75,7 @@ export function renderSettings() {
     tools,
     h("div", { className: "head", textContent: "Background fetch" }),
     ...fetchRows(),
-    h("div", { className: "head", textContent: "Updates" }),
+    h("div", { className: "head" }, "Updates ", h("button", { className: "set-again", innerHTML: `${svg(ICONS.sync)}Check now`, title: "Ask GitHub for the latest release now", onclick: checkNow })),
     updateRow(),
     h("div", { className: "head", textContent: "Tabs" }),
     groupRow(),
