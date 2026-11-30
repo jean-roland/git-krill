@@ -28,9 +28,27 @@ const hint = (text: string) => h("small", { className: "set-hint", textContent: 
 const note = (text: string) => h("small", { className: "set-note", textContent: text });
 // "git-lfs/3.4.1 (GitHub; linux amd64; go 1.22.2)" says 3.4.1
 const version = (line: string) => line.match(/\d+(\.\d+)+/)?.[0] ?? line;
+/** Whether version `a` ("0.6.10") is past `b` ("0.6.2"), part by part. */
+const isNewer = (a: string, b: string) => {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  const at = x.findIndex((n, i) => n !== (y[i] ?? 0));
+  return at >= 0 && x[at] > (y[at] ?? 0);
+};
+
+/** At startup, unless turned off in Settings: a toast, kept until dismissed, when a release newer than this build is out. Offline or refused, it says nothing. */
+export async function checkUpdate() {
+  const url = await invoke<string>("update_url");
+  if (!url || store("update-check") === "off") return;
+  try {
+    const latest = (await (await fetch(url)).json()) as { tag_name?: string };
+    const v = latest.tag_name?.replace(/^v/, "") ?? "";
+    if (isNewer(v, __BUILD__.version)) toast(`Git Krill ${v} is out`, `This is ${__BUILD__.version}. Get the new one at https://github.com/jean-roland/git-krill/releases/latest`, "info", true);
+  } catch {}
+}
+
 const state = (ok: boolean, text: string) => h("span", { className: ok ? "set-ok" : "set-bad", textContent: `${ok ? "✓" : "✗"} ${text}` });
 
-/** The Settings tab: the tools krill leans on, background fetch, tab groups, the editor, the folder pickers' start, the global git identity, conflict replay and this build. */
+/** The Settings tab: the tools krill leans on, background fetch, the update check, tab groups, the editor, the folder pickers' start, the global git identity, conflict replay and this build. */
 export function renderSettings() {
   const tools = h("div", {}, ...checking()), global = globalRows();
   $("settings-box").replaceChildren(
@@ -39,6 +57,8 @@ export function renderSettings() {
     tools,
     h("div", { className: "head", textContent: "Background fetch" }),
     ...fetchRows(),
+    h("div", { className: "head", textContent: "Updates" }),
+    updateRow(),
     h("div", { className: "head", textContent: "Tabs" }),
     groupRow(),
     h("div", { className: "head", textContent: "Editor and folders" }),
@@ -99,6 +119,12 @@ function fetchRows() {
     row("Fetch", h("label", {}, on, " Fetch the remotes of the open repository in the background")),
     row("Every", every, note("Also when the window or a tab comes back, at most once a minute.")),
   ];
+}
+
+function updateRow() {
+  const on = h("input", { type: "checkbox", checked: store("update-check") !== "off" });
+  on.onchange = () => store("update-check", on.checked ? "on" : "off");
+  return row("Check", h("label", {}, on, " At startup, say when a newer release is out"), hint("One request to GitHub per start."));
 }
 
 function groupRow() {

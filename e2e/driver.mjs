@@ -100,6 +100,8 @@ export async function launch(repo, more = {}, home = mkdtempSync(join(tmpdir(), 
     XDG_RUNTIME_DIR: run,
     LANG: "C.UTF-8",
     MESA_SHADER_CACHE_DISABLE: "true",
+    // no update check against GitHub: a test sets its own answer
+    KRILL_UPDATE_URL: "",
     ...more,
   };
   // a display and ports of its own: test files run side by side

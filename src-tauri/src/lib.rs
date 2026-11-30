@@ -295,6 +295,12 @@ fn tracing() -> bool {
     trace_file().is_some()
 }
 
+/// \brief Where the startup update check reads the latest published release: KRILL_UPDATE_URL when set, an empty one for no check (the tests' default).
+#[tauri::command]
+fn update_url() -> String {
+    std::env::var("KRILL_UPDATE_URL").unwrap_or_else(|_| "https://api.github.com/repos/jean-roland/git-krill/releases/latest".into())
+}
+
 /// \brief A diff as compared across commits, byte for byte: whitespace, line endings, context lines and modes exact; without the hunks' line numbers and the blob ids, which shift with what came before.
 fn change_key(diff: &[u8]) -> Vec<u8> {
     let mut key = Vec::new();
@@ -2580,7 +2586,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             already_in,
             initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
-            is_merged, has_identity, revert_lines, index_tree, stash_print, clone_cancel, tracing, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote,
+            is_merged, has_identity, revert_lines, index_tree, stash_print, clone_cancel, tracing, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote,
             pty::pty_spawn, pty::pty_write, pty::pty_resize, pty::pty_kill, askpass::askpass_reply
         ])
         .build(tauri::generate_context!())

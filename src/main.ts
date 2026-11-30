@@ -7,7 +7,7 @@ import { SORTS, amending, commit, conflictCount, emptyStep, fileLists, filterFil
 import { $, ICONS, ask, closeDialog, dismissToast, hideBanner, input, mod, onCtrlEnter, pickDir, popup, say, store, svg, warnNoGit } from "./ui";
 import { closeFind, drawRows, findStep, findTyped, stepBack, laneBarScrolled, openFind, paintSelection, refsFit, scrollLanes, showRow, shown, wheelLanes } from "./graph";
 import { Change, Tab, active, addTab, autoFetch, cloneDialog, closeTab, fetchMinutes, gitOp, opInfo, newTabMenu, nextTab, openPicked, openRepo, openSettings, paintPull, pull, pullMenu, push, refresh, renderTabHits, reopenTab, repo, restoreTabs, run, selection, status, switchTab, tabs, undoMenu, undoRedo } from "./repo";
-import { askIdentity, checkTools, noIdentity } from "./settings";
+import { askIdentity, checkTools, checkUpdate, noIdentity } from "./settings";
 import { terms, toggleTerm } from "./terminal";
 import { closePr, followPrLink, loadPrs } from "./pr";
 
@@ -452,6 +452,8 @@ addEventListener("keydown", (e) => {
 
 // Monaco and its diff worker warmed up under the splash: a cold first diff took ~0.5 s, and a file opened during the warm-up drew wrong
 const restored = restoreTabs(loadMonaco().then(() => (diffEditor ? undefined : warmDiff())).catch(() => {}));
+// a newer release said once the window is up
+restored.then(checkUpdate, () => {});
 // once a run, as soon as it starts: git missing is said before any repository fails on it
 checkTools().then(async (t) => {
   if (!t.git) return warnNoGit(t.gitHelp);

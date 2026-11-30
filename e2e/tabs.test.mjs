@@ -308,3 +308,27 @@ test("a worktree whose repository moved is not offered an init: it leaves the re
   assert.equal(await k.js(() => document.getElementById("dialog").hidden), true);
   await k.keys("\uE009", "w");
 });
+
+test("a newer release is said at startup; the Settings switch turns the check off", async () => {
+  const newer = { KRILL_UPDATE_URL: 'data:application/json,{"tag_name":"v99.0.0"}' };
+  const said = () => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Git Krill 99.0.0 is out"));
+  const repository = `${demo()}/tidepool`;
+  // quit whatever happens: a window left open keeps the test file running
+  const u = await launch(repository, newer);
+  try {
+    await u.until(said);
+    await u.click("#settings-btn");
+    await u.click("#settings-box label", "newer release is out");
+    assert.equal(await u.js(() => localStorage.getItem("update-check")), "off");
+  } finally {
+    await u.quit(true);
+  }
+  const again = await launch(repository, newer, u.home);
+  try {
+    // its startup done: nothing said
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(await again.js(said), false);
+  } finally {
+    await again.quit();
+  }
+});
