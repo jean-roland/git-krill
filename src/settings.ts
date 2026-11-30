@@ -82,7 +82,7 @@ export function renderSettings() {
     h("div", { className: "head", textContent: "Editor and folders" }),
     editorRow(),
     openDirRow(),
-    h("div", { className: "head" }, "Git global config", note("A repository's own settings win over these.")),
+    h("div", { className: "head" }, "Git global config", note("Repository settings take priority over these.")),
     ...global.git,
   );
   paintTools(tools);
