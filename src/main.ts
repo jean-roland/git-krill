@@ -409,9 +409,10 @@ addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft") goBack();
     else goForward();
   }
-  else if (e.altKey && !mod(e) && key === "z" && $("wrap").offsetParent) (e.preventDefault(), $("wrap").click());
+  // Option+Z and Option+P type Ω and π on macOS: matched by the key's place too
+  else if (e.altKey && !mod(e) && (key === "z" || e.code === "KeyZ") && $("wrap").offsetParent) (e.preventDefault(), $("wrap").click());
   // text or preview, hex or symbols: the half of the switch not lit
-  else if (e.altKey && !mod(e) && key === "p" && $("svg-view").offsetParent) (e.preventDefault(), $("svg-view").querySelector<HTMLElement>("[data-svg]:not(.on)")?.click());
+  else if (e.altKey && !mod(e) && !asking && (key === "p" || e.code === "KeyP") && $("svg-view").offsetParent) (e.preventDefault(), $("svg-view").querySelector<HTMLElement>("[data-svg]:not(.on)")?.click());
   else if (mod(e) && !e.altKey && !e.shiftKey && key === "b" && [...foldButtons].some((b) => b.offsetParent)) (e.preventDefault(), flipFold());
   // the rebase plan's keys, unless a dialog, a menu, a diff over it or a field has them
   else if ($("dialog").hidden && $("menu").hidden && $("diff").hidden && !(e.target as HTMLElement).closest?.("select, input, textarea") && rebaseKey(e)) e.preventDefault();

@@ -41,6 +41,16 @@ test("a Markdown diff shows its preview, then with Alt+P its text again where it
   await k.keys("\uE00A", "p");
   // Monaco draws the rows a moment after the editor shows
   await k.until(() => !document.getElementById("diff-editor").hidden && document.querySelector("#diff-editor").textContent.includes("--json"));
+  // macOS's Option+P and Option+Z type π and Ω: the key's place still counts
+  const option = (key, code) => k.js((key, code) => document.dispatchEvent(new KeyboardEvent("keydown", { key, code, altKey: true, bubbles: true })), key, code);
+  await option("Ω", "KeyZ");
+  await k.until(() => document.getElementById("wrap").classList.contains("on"));
+  await option("Ω", "KeyZ");
+  await k.until(() => !document.getElementById("wrap").classList.contains("on"));
+  await option("π", "KeyP");
+  await k.until(() => document.querySelector('[data-svg="image"]').classList.contains("on"));
+  await k.click('[data-svg="text"]');
+  await k.until(() => !document.getElementById("diff-editor").hidden && document.querySelector("#diff-editor").textContent.includes("--json"));
 });
 
 test("Ctrl+= and Ctrl+wheel zoom a diff's text a step each, Reset back to its size", async () => {
