@@ -93,7 +93,7 @@
           </div>
           <div id="diff" hidden>
             <div class="bar">
-              <button class="icon" id="fold-sidebar" title="Fold the sidebar while a file is open (Ctrl+B)"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16"/></svg></button>
+              <button class="icon fold-sidebar" id="fold-sidebar" title="Fold the sidebar while a file is open (Ctrl+B)"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16"/></svg></button>
               <span id="diff-path"></span>
               <span class="edit-tag" id="diff-editable" title="Type in the working tree file to change it, then Save" hidden><svg data-icon="m"></svg>Editable</span>
               <button id="diff-save" class="primary" title="Write your edits to the working tree file" hidden disabled><svg data-icon="save"></svg>Save</button>
@@ -136,6 +136,7 @@
           </div>
           <div id="merge" hidden>
             <div class="bar">
+              <button class="icon fold-sidebar" id="m-fold-sidebar" title="Fold the sidebar while a file is open (Ctrl+B)"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16"/></svg></button>
               <span id="m-path"></span>
               <span id="m-count"></span>
               <button id="m-sync" class="toggle" title="Scroll the three panes together"><svg viewBox="0 0 24 24"><path d="M8 3v18M16 3v18M4 17l4 4 4-4M12 17l4 4 4-4"/></svg>Sync scrolling</button>

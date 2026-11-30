@@ -249,10 +249,12 @@ zoom(Number(store("zoom") ?? 1) || 1);
 const wrap = (on: boolean) => (store("word-wrap", on ? "on" : "off"), $("wrap").classList.toggle("on", on), setWordWrap(on));
 wrap(store("word-wrap") === "on");
 $("wrap").onclick = () => wrap(!$("wrap").classList.contains("on"));
-// the sidebar folded beside an open file, or kept open: the text nearer the middle on a wide window
-const foldSidebar = (on: boolean) => (store("fold-sidebar", on ? "on" : "off"), $("fold-sidebar").classList.toggle("on", on), paintRail());
+// the sidebar folded beside an open file or merge, or kept open: the text nearer the middle on a wide window
+const foldButtons = document.querySelectorAll<HTMLElement>(".fold-sidebar");
+const foldSidebar = (on: boolean) => (store("fold-sidebar", on ? "on" : "off"), foldButtons.forEach((b) => b.classList.toggle("on", on)), paintRail());
+const flipFold = () => foldSidebar(!foldButtons[0].classList.contains("on"));
 foldSidebar(store("fold-sidebar") !== "off");
-$("fold-sidebar").onclick = () => foldSidebar(!$("fold-sidebar").classList.contains("on"));
+foldButtons.forEach((b) => (b.onclick = flipFold));
 $("zoom").onclick = () => zoomShown() && ($("zoom-pop").hidden ? showZoom() : hideZoom());
 $("zoom-in").onclick = () => zoomBy(1);
 $("zoom-out").onclick = () => zoomBy(-1);
@@ -408,7 +410,7 @@ addEventListener("keydown", (e) => {
     else goForward();
   }
   else if (e.altKey && !mod(e) && key === "z" && $("wrap").offsetParent) (e.preventDefault(), $("wrap").click());
-  else if (mod(e) && !e.altKey && !e.shiftKey && key === "b" && $("fold-sidebar").offsetParent) (e.preventDefault(), $("fold-sidebar").click());
+  else if (mod(e) && !e.altKey && !e.shiftKey && key === "b" && [...foldButtons].some((b) => b.offsetParent)) (e.preventDefault(), flipFold());
   // the rebase plan's keys, unless a dialog, a menu, a diff over it or a field has them
   else if ($("dialog").hidden && $("menu").hidden && $("diff").hidden && !(e.target as HTMLElement).closest?.("select, input, textarea") && rebaseKey(e)) e.preventDefault();
   else if (e.key === "F5") (e.preventDefault(), refresh());
