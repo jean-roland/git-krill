@@ -227,7 +227,7 @@ function createPr(branch: string) {
 
 // the pull request on show
 let onShow: Pr | null = null;
-// past it, the page shows without its files, which follow: fetching commits not here yet takes the remote's time; TODO: bench
+// how long a page ready waits for its files before it shows, they following: fetching commits not here yet takes the remote's time; TODO: bench
 const FILES_WAIT_MS = 2000;
 
 /** A pull request's page in the middle, its changed files in the panel: from where it left its base branch to its head. */
@@ -271,9 +271,9 @@ export async function openPr(pr: Pr, again = false) {
     selection.pr = { number: pr.number, hash: pr.headRefOid, base, title: pr.title };
     await renderPanel();
   };
-  // the files and the page drawn together, unless the files take past FILES_WAIT_MS
-  const soon = Promise.race([files, new Promise<undefined>((r) => setTimeout(r, FILES_WAIT_MS))]);
-  const [base, html] = await busy(Promise.all([soon, page]));
+  // the files and the page drawn together, unless the files come FILES_WAIT_MS past the page
+  const html = await busy(page);
+  const base = await Promise.race([files, new Promise<undefined>((r) => setTimeout(r, FILES_WAIT_MS))]);
   if (onShow !== pr) return;
   if (base === undefined) files.then(paintFiles);
   else await paintFiles(base);
