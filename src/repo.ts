@@ -1226,6 +1226,12 @@ export async function openRepo(path: string): Promise<boolean> {
       return (await ask(`Git refuses ${path}: its folder belongs to another user, as a WSL or network folder does. Trust it from now on?`, "Trust folder")) &&
         invoke("trust_folder", { dir: safe }).then(() => openRepo(path), (e) => (say(String(e), true), false));
     }
+    // a folder without a repository: one made there on demand
+    if (/not a git repository/.test(String(e))) {
+      $("splash").hidden = true;
+      return (await ask(`${path} is not a git repository. Init one there?`, "Init repository")) &&
+        invoke("init", { path }).then(() => openRepo(path), (e) => (say(String(e), true), false));
+    }
     // a recent repository that moved or was deleted leaves the list
     if (!recentRepos().includes(path)) {
       say(String(e), true);

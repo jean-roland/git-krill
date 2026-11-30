@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { demo, launch } from "./driver.mjs";
@@ -279,4 +279,20 @@ test("a tab closed in a group, then the group closed, both come back in one grou
   await k.keys("\uE009", "\uE008", "t");
   await k.until(() => document.querySelector("#tablist .tab.on.grouped")?.title.endsWith("-moon"));
   assert.equal(await works(), 1);
+});
+
+test("a folder without a repository, opened, offers to init one there, then opens it", async () => {
+  const plain = join(home, "notes");
+  mkdirSync(plain);
+  const before = (await tabs()).length;
+  // in the home screen's Recent list, as a folder picked once
+  await k.js((p) => localStorage.setItem("recent", JSON.stringify([p, ...JSON.parse(localStorage.getItem("recent") ?? "[]")])), plain);
+  await k.keys("\uE009", "t");
+  await k.click("#recent .recent", "notes");
+  await k.until(() => document.querySelector("#dialog:not([hidden])")?.textContent.includes("is not a git repository"));
+  await k.click("#dialog button.primary");
+  await k.until(() => document.querySelector("#tablist .tab.on")?.textContent.includes("notes"));
+  assert.ok(existsSync(join(plain, ".git")));
+  await k.keys("\uE009", "w");
+  await k.until((n) => document.querySelectorAll("#tablist .tab").length === n, before);
 });
