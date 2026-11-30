@@ -720,9 +720,9 @@ function groupChip(g: TabGroup) {
       onpointerdown: (e: PointerEvent) => dragTabs(e, own, g),
       oncontextmenu: (e: MouseEvent) => popup(e, groupMenu(g)),
     },
-    h("span", { className: "label", textContent: g.name }),
-    // a click folds: the chevron of a tree's branch
+    // a click folds: the chevron of a tree's branch, before its name, pointing at it folded
     ico(ICONS.caret),
+    h("span", { className: "label", textContent: g.name }),
   );
 }
 
