@@ -38,6 +38,13 @@ test("a Markdown diff shows its preview, then with Alt+P its text again where it
   const h = await k.until(() => [...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("h1, h2")?.textContent);
   assert.match(h, /tidepool/i);
   await k.shot("markdown-preview");
+  // a click in the page: it takes the keys and says so, until a click outside it
+  const page = await k.until(() => [...document.querySelectorAll("#diff-binary iframe")].pop());
+  await k.cmd("POST", "actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", origin: page, x: 0, y: 0 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+  await k.cmd("DELETE", "actions");
+  await k.until(() => document.querySelector(".img-side.keys-in"));
+  await k.click("#diff-path");
+  await k.until(() => !document.querySelector(".img-side.keys-in"));
   await k.keys("\uE00A", "p");
   // Monaco draws the rows a moment after the editor shows
   await k.until(() => !document.getElementById("diff-editor").hidden && document.querySelector("#diff-editor").textContent.includes("--json"));

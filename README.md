@@ -71,7 +71,9 @@ Needs `git` (tested with 2.43; before 2.40 a commit's files lack their LFS chip)
 | Space | Fit a zoomed image back (the mouse wheel zooms, a drag pans) |
 | Ctrl+click, Shift+click | Pick several files of a WIP list, to stage, discard, stash or ignore them together, or several rows of an interactive rebase |
 
-On macOS, Cmd in place of Ctrl, but for Ctrl+Tab and Ctrl+`.
+On macOS, Cmd in place of Ctrl, but for Ctrl+Tab and Ctrl+`, and Option for Alt.
+
+After a click in a Markdown, HTML or PDF page, keys go to that page, outlined meanwhile: click outside it for these.
 
 ## Build
 
