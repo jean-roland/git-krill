@@ -134,6 +134,32 @@ test("a pull request whose commits come by a slow fetch shows its page first, it
   await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length === 3);
 });
 
+test("a pull request opened again on the same commit shows its page and files at once, then asks again", async () => {
+  await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
+  await k.until(() => document.querySelector("#pr-page h1")?.textContent.includes("#8"));
+  // gh slow from here: what shows within a second comes from the last look
+  writeFileSync(join(gh, "slow"), "");
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    assert.ok(await k.js(() => document.querySelector("#pr-page h1")?.textContent.includes("#7")));
+    const files = await k.js(
+      () =>
+        new Promise((done) => {
+          const end = performance.now() + 1000;
+          const look = () => {
+            if (document.querySelectorAll("#commit-files .file").length === 2) return done(true);
+            if (performance.now() > end) return done(false);
+            requestAnimationFrame(look);
+          };
+          look();
+        }),
+    );
+    assert.ok(files);
+  } finally {
+    rmSync(join(gh, "slow"));
+  }
+});
+
 test("a thread's file opens in the diff, without reverting; Esc steps back out", async () => {
   await k.click("#pr-page .thread a", "tide.rs:3");
   await k.until(() => !document.getElementById("diff").hidden && document.getElementById("diff-path").textContent.includes("tide.rs"));

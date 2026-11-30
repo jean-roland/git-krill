@@ -229,6 +229,8 @@ function createPr(branch: string) {
 let onShow: Pr | null = null;
 // how long a page ready waits for its files before it shows, they following: fetching commits not here yet takes the remote's time; TODO: bench
 const FILES_WAIT_MS = 2000;
+// each pull request's page and files as last drawn, by repository and number: opened again on the same commit, they show at once while it is asked again
+const drawn = new Map<string, { head: string; base: string; title: string; html: string }>();
 
 /** A pull request's page in the middle, its changed files in the panel: from where it left its base branch to its head. */
 export async function openPr(pr: Pr, again = false) {
@@ -238,9 +240,14 @@ export async function openPr(pr: Pr, again = false) {
   if (planOpen()) return say("Close the interactive rebase first", true);
   // its own answers only, wherever the page goes: a worktree's tab takes it along
   onShow = pr;
+  // drawn before on this commit: shown at once, then asked again as a refresh is
+  const key = `${p.slug}#${pr.number}`, seen = drawn.get(key);
+  const early = !again && seen?.head === pr.headRefOid ? seen : null;
+  if (early) selection.pr = { number: pr.number, hash: pr.headRefOid, base: early.base, title: early.title };
   // the last one's files go now, not once this one's come; asked again on the same commit, they stay
-  const kept = again && selection.pr?.number === pr.number && selection.pr.hash === pr.headRefOid;
+  const kept = (again || !!early) && selection.pr?.number === pr.number && selection.pr.hash === pr.headRefOid;
   if (selection.pr && !kept) (selection.pr = null), renderPanel();
+  else if (early) renderPanel();
   $("pr").hidden = false;
   $("pr-title").replaceChildren(ico(ICONS.pr), `Pull request #${pr.number}`);
   $("pr-checkout").onclick = () => checkoutPr(pr);
@@ -249,7 +256,8 @@ export async function openPr(pr: Pr, again = false) {
   $("pr-refresh").onclick = () => refreshPr(pr.number);
   paintPrBar();
   // asked again: the page stays, scrolled where it is, until the new one comes
-  if (!again) showPage(pr, `<p class="dim">Loading…</p>`);
+  if (early) showPage(pr, early.html);
+  else if (!again) showPage(pr, `<p class="dim">Loading…</p>`);
   const slash = p.slug.indexOf("/");
   const api = <T>(path: string) => run<string>("gh", { args: ["api", "--hostname", p.slug.slice(0, slash), `repos/${p.slug.slice(slash + 1)}/${path}?per_page=100`] }, true).then((o) => JSON.parse(o) as T);
   // from where the server last saw its base branch: the local one may be behind
@@ -260,19 +268,25 @@ export async function openPr(pr: Pr, again = false) {
       if (onShow === pr) toast(`Files of #${pr.number} not found`, String(e), "err");
       return null;
     });
+  // a page that failed is not kept for the next open
+  let failed = false;
   // ponytail: the first 100 of each, --paginate's pages would need --slurp, newer than some distributions' gh
   const page = Promise.all([api<Review[]>(`pulls/${pr.number}/reviews`), api<Note[]>(`issues/${pr.number}/comments`), api<Inline[]>(`pulls/${pr.number}/comments`)])
     .then(([reviews, notes, inline]) => pageOf(pr, reviews, notes, inline))
-    .catch((e) => `<p>${esc(HELP[String(e)] ?? String(e))}</p>`);
-  // the panel's files from `base`; asked again on the same commit and title, they stay
+    .catch((e) => {
+      failed = true;
+      return `<p>${esc(HELP[String(e)] ?? String(e))}</p>`;
+    });
+  const html = await busy(page);
+  // the panel's files from `base`, the page kept with them; asked again on the same commit and title, they stay
   const paintFiles = async (base: string | null) => {
+    if (!failed && base !== null) drawn.set(key, { head: pr.headRefOid, base, title: pr.title, html });
     const same = kept && selection.pr?.base === base && selection.pr.title === pr.title;
     if (onShow !== pr || base === null || same) return;
     selection.pr = { number: pr.number, hash: pr.headRefOid, base, title: pr.title };
     await renderPanel();
   };
   // the files and the page drawn together, unless the files come FILES_WAIT_MS past the page
-  const html = await busy(page);
   const base = await Promise.race([files, new Promise<undefined>((r) => setTimeout(r, FILES_WAIT_MS))]);
   if (onShow !== pr) return;
   if (base === undefined) files.then(paintFiles);

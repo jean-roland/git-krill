@@ -24,6 +24,8 @@ try {
 } catch {}
 // gh/signed-out there: every call but --version fails as a signed-out gh does
 if (cmd !== "--version" && read("signed-out", null) !== null) fail("To get started with GitHub CLI, please run:  gh auth login");
+// gh/slow there: every API answer takes 2 s
+if (cmd === "api" && read("slow", null) !== null) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
 if (cmd === "--version") console.log("gh version 2.0.0 (e2e)");
 else if (cmd === "auth") console.log("github.com\n  ✓ Logged in to github.com account krill-e2e (keyring)");
 else if (cmd === "pr" && sub === "list") process.stdout.write(args.includes("merged") ? read("prs-merged.json", "[]") : read("prs.json"));
