@@ -379,9 +379,16 @@ $("init-repo").onclick = async () => {
 };
 $("clone-btn").onclick = cloneDialog;
 addEventListener("focus", refresh);
-// a page focused takes the keys, a script-less frame passing none on: outlined, and said under it, until a click outside it
-addEventListener("blur", () => document.activeElement?.closest(".img-side")?.classList.add("keys-in"));
-addEventListener("focus", () => document.querySelectorAll(".keys-in").forEach((f) => f.classList.remove("keys-in")));
+// a page focused takes the keys, a script-less frame passing none on: its edge lit, and said under it, until a click outside it
+const paintKeysIn = () => {
+  const side = document.activeElement?.closest(".img-side");
+  document.querySelectorAll(".keys-in").forEach((s) => s !== side && s.classList.remove("keys-in"));
+  side?.classList.add("keys-in");
+};
+// a click from one page to the other tells the window nothing: looked up again while the window is away
+let keysWatch = 0;
+addEventListener("blur", () => (paintKeysIn(), clearInterval(keysWatch), (keysWatch = setInterval(paintKeysIn, 200))));
+addEventListener("focus", () => (clearInterval(keysWatch), paintKeysIn()));
 // a text selection dragged out of a menu's name box keeps the menu
 addEventListener("click", (e) => {
   const dragOut = pressedOn?.closest("#menu") && !(e.target as Element).closest("#menu");

@@ -38,11 +38,18 @@ test("a Markdown diff shows its preview, then with Alt+P its text again where it
   const h = await k.until(() => [...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("h1, h2")?.textContent);
   assert.match(h, /tidepool/i);
   await k.shot("markdown-preview");
-  // a click in the page: it takes the keys and says so, until a click outside it
-  const page = await k.until(() => [...document.querySelectorAll("#diff-binary iframe")].pop());
-  await k.cmd("POST", "actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", origin: page, x: 0, y: 0 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
-  await k.cmd("DELETE", "actions");
-  await k.until(() => document.querySelector(".img-side.keys-in"));
+  // a click in a page: it takes the keys and says so, the other page then, until a click outside them
+  const clickIn = async (i) => {
+    const page = await k.until((i) => document.querySelectorAll("#diff-binary iframe")[i], i);
+    await k.cmd("POST", "actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", origin: page, x: 0, y: 0 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+    await k.cmd("DELETE", "actions");
+  };
+  // the sides lit, left then right
+  const lit = (want) => k.until((want) => JSON.stringify([...document.querySelectorAll("#diff-binary .img-side")].map((s) => s.classList.contains("keys-in"))) === want, want);
+  await clickIn(1);
+  await lit("[false,true]");
+  await clickIn(0);
+  await lit("[true,false]");
   await k.click("#diff-path");
   await k.until(() => !document.querySelector(".img-side.keys-in"));
   await k.keys("\uE00A", "p");
