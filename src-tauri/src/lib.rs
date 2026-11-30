@@ -2353,6 +2353,11 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
     let arg2 = arg2.unwrap_or_default();
     let upstream = format!("HEAD:refs/heads/{arg2}");
     let tag = format!("refs/tags/{arg2}");
+    // push-delete's arg2 as "<ref>:<object seen at the last fetch>": the ref goes only while the remote still has that object, else git refuses it as stale info; a bare ref goes whatever it holds
+    let (doomed, lease) = match arg2.rsplit_once(':') {
+        Some((r, seen)) => (r, Some(format!("--force-with-lease={r}:{seen}"))),
+        None => (arg2.as_str(), None),
+    };
     // git titles a merge with the name it is given: the short one when it reaches the same branch
     let short = arg.strip_prefix("refs/heads/").or_else(|| arg.strip_prefix("refs/remotes/")).unwrap_or(&arg);
     let merged = if op == "merge" && git(&repo, &["rev-parse", "--symbolic-full-name", short]).is_ok_and(|r| r.trim() == arg) { short } else { &arg };
@@ -2458,8 +2463,11 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "tag-delete" => vec!["tag", "-d", not_option(&arg)?],
         // arg is the remote, arg2 the tag
         "tag-push" => vec!["push", not_option(&arg)?, not_option(&arg2).map(|_| tag.as_str())?],
-        // arg is the remote, arg2 the full ref on it
-        "push-delete" => vec!["push", not_option(&arg)?, "--delete", not_option(&arg2)?],
+        // arg is the remote, arg2 the full ref on it, with the object it should still hold
+        "push-delete" => match &lease {
+            Some(lease) => vec!["push", not_option(&arg)?, lease, "--delete", not_option(doomed)?],
+            None => vec!["push", not_option(&arg)?, "--delete", not_option(doomed)?],
+        },
         "fetch-remote" => vec!["fetch", "--prune", not_option(&arg)?],
         // first push of a branch: arg is the remote, arg2 the branch name there
         "push-upstream" => vec!["push", "-u", not_option(&arg)?, not_option(&arg2).map(|_| upstream.as_str())?],

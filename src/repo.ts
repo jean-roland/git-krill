@@ -57,7 +57,7 @@ const DONE: Record<string, (arg: string, arg2: string, branch: string, upstream:
   "push-branch-upstream": (remote, spec) => `Pushed ${spec.replace(":", ` to ${remote}/`)}`,
   "pull-branch": (b) => `Pulled ${b}`,
   "push-upstream": (remote, name, branch) => `Pushed ${branch} to ${remote}/${name}`,
-  "push-delete": (remote, name) => `Deleted ${name.replace(/^refs\/tags\//, "tag ")} on ${remote}`,
+  "push-delete": (remote, name) => `Deleted ${name.replace(/:.*/, "").replace(/^refs\/tags\//, "tag ").replace(/^refs\/heads\//, "branch ")} on ${remote}`,
   "tag-push": (remote, name) => `Pushed tag ${name} to ${remote}`,
   "tag-delete": (name) => `Deleted tag ${name}`,
   "tag-rename": (name, to) => `Renamed tag ${name} to ${JSON.parse(to)[0]}`,

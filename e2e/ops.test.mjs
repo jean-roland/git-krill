@@ -80,7 +80,7 @@ test("a branch pushed without an upstream, on its remote branch's commit, is del
   await k.menu('#sidebar [data-key="local"] .item', "lone");
   await k.click("#menu button", "Delete on origin");
   await k.click("#dialog button.primary");
-  await toast("Deleted refs/heads/lone on origin");
+  await toast("Deleted branch lone on origin");
   assert.doesNotMatch(git(dir, "ls-remote", "--heads", "origin.git"), /refs\/heads\/lone/);
   // a remote whose name holds a slash: named whole, not cut at it
   git(here, "remote", "add", "team/fork", join(dir, "origin.git"));
@@ -98,6 +98,26 @@ test("a branch pushed without an upstream, on its remote branch's commit, is del
     git(here, "branch", "-D", "lone");
     await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   }
+});
+
+test("a branch that moved on its remote since the last fetch is not deleted there", async () => {
+  const here = join(dir, "tidepool");
+  git(here, "branch", "drift", "HEAD~1");
+  git(here, "push", "-q", "origin", "drift");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.until(() => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].some((r) => r.textContent.includes("drift")));
+  // a colleague's push, not fetched here: the remote's branch is elsewhere now
+  git(dir, "--git-dir", "origin.git", "update-ref", "refs/heads/drift", git(here, "rev-parse", "HEAD~2").trim());
+  await k.menu('#sidebar [data-key="local"] .item', "drift");
+  await k.click("#menu button", "Delete on origin");
+  await k.click("#dialog button.primary");
+  await toast("nothing was deleted");
+  assert.match(git(dir, "ls-remote", "--heads", "origin.git"), /refs\/heads\/drift/);
+  // an error stays until dismissed: it would cover the sidebar's last rows
+  await k.click(".toast.err .x");
+  git(dir, "--git-dir", "origin.git", "update-ref", "-d", "refs/heads/drift");
+  git(here, "branch", "-D", "drift");
+  git(here, "update-ref", "-d", "refs/remotes/origin/drift");
 });
 
 test("a stash applies from the sidebar, then is dropped", async () => {
