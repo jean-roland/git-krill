@@ -406,6 +406,7 @@ addEventListener("keydown", (e) => {
     else goForward();
   }
   else if (e.altKey && !mod(e) && key === "z" && $("wrap").offsetParent) (e.preventDefault(), $("wrap").click());
+  else if (mod(e) && !e.altKey && !e.shiftKey && key === "b" && $("fold-sidebar").offsetParent) (e.preventDefault(), $("fold-sidebar").click());
   // the rebase plan's keys, unless a dialog, a menu, a diff over it or a field has them
   else if ($("dialog").hidden && $("menu").hidden && $("diff").hidden && !(e.target as HTMLElement).closest?.("select, input, textarea") && rebaseKey(e)) e.preventDefault();
   else if (e.key === "F5") (e.preventDefault(), refresh());

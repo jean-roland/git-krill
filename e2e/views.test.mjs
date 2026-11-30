@@ -327,7 +327,7 @@ test("the rail's peek opens though the pointer left through the window's left ed
   await k.keys("\uE00C");
 });
 
-test("the fold button keeps the sidebar open beside a file, the next one too; pressed again, it folds", async () => {
+test("the fold button keeps the sidebar open beside a file, the next one too; Ctrl+B folds it again", async () => {
   await k.click('#commit-files .file[data-path="src/tide.rs"]');
   await k.until(() => document.querySelector("main.rail"));
   await k.click("#fold-sidebar");
@@ -339,7 +339,7 @@ test("the fold button keeps the sidebar open beside a file, the next one too; pr
   await k.until(() => !document.getElementById("diff").hidden && !document.getElementById("diff").classList.contains("blank"));
   await k.settle();
   assert.equal(await k.js(() => document.querySelector("main").classList.contains("rail")), false);
-  await k.click("#fold-sidebar");
+  await k.keys("\uE009", "b");
   await k.until(() => document.querySelector("main.rail"));
   await k.keys("\uE00C");
 });
