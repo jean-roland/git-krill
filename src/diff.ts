@@ -2152,10 +2152,10 @@ export async function leaveHistory() {
   if (!from || !f) return closeHistory();
   // the history stays in sight until that diff is drawn, not the graph: openDiff takes a still copy over and drops it then
   const r = $("hist").getBoundingClientRect(), copy = still($("hist"))!;
-  // fixed over the window: closed, the history gives its width back to the sidebar and the details; its File | Diff switch is the history's own
+  // fixed over the window: closed, the history gives its width back to the sidebar and the details; the bar's File | Diff switch and sidebar button, hidden in a history, stay so
   Object.assign(copy.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px` });
   document.body.append(copy);
-  copy.querySelector("#diff-view")?.remove();
+  copy.querySelectorAll("#diff-view, .fold-sidebar").forEach((e) => e.remove());
   leavingHistory = true;
   await closeHistory();
   await openDiff(from.kind, f, from.c).finally(() => (leavingHistory = false));
