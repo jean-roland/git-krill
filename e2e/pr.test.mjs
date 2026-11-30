@@ -88,10 +88,23 @@ test("the open pull requests are listed, their numbers on their branches", async
   await k.until(() => !document.querySelector('#sidebar [data-key="remote/backup"]'));
 });
 
-test("a pull request shows its checks, description, review thread and files", async () => {
+test("a pull request shows its checks, description, review thread and files, the page and the files in one frame", async () => {
+  // the frame each first shows in
+  await k.js(() => {
+    const seen = (window.prSeen = {});
+    let frame = 0;
+    const tick = () => ((frame += 1), requestAnimationFrame(tick));
+    requestAnimationFrame(tick);
+    new MutationObserver(() => {
+      seen.page ??= document.querySelector("#pr-page .thread") ? frame : undefined;
+      seen.files ??= document.querySelector('#commit-files .file[data-path="moon.md"]') ? frame : undefined;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
   await k.until(() => !!document.querySelector("#pr-page .thread .reply + .reply"));
   await k.until(() => document.querySelectorAll("#commit-files .file").length === 2);
+  const seen = await k.js(() => window.prSeen);
+  assert.equal(seen.page, seen.files, JSON.stringify(seen));
   const text = await k.js(() => document.getElementById("pr-page").textContent);
   for (const t of ["1 of 2 checks failed", "The tide follows the moon", "Does it hold at neap tide?", "Why plus one?", "The moon rises later each day.", "approved", "started a review, not submitted yet"]) assert.ok(text.includes(t), t);
   assert.ok(!text.includes("NaN"));

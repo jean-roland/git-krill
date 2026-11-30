@@ -251,24 +251,27 @@ export async function openPr(pr: Pr, again = false) {
   const slash = p.slug.indexOf("/");
   const api = <T>(path: string) => run<string>("gh", { args: ["api", "--hostname", p.slug.slice(0, slash), `repos/${p.slug.slice(slash + 1)}/${path}?per_page=100`] }, true).then((o) => JSON.parse(o) as T);
   // from where the server last saw its base branch: the local one may be behind
-  api<{ base?: { sha?: string } }>(`pulls/${pr.number}`)
+  const files = api<{ base?: { sha?: string } }>(`pulls/${pr.number}`)
     .catch(() => null)
     .then((info) => run<string>("pr_base", { remote: p.remote, number: pr.number, head: pr.headRefOid, base: pr.baseRefName, baseSha: info?.base?.sha ?? null }))
-    .then(
-      (base) => {
-        if (onShow !== pr || (kept && selection.pr?.base === base && selection.pr.title === pr.title)) return;
-        selection.pr = { number: pr.number, hash: pr.headRefOid, base, title: pr.title };
-        renderPanel();
-      },
-      (e) => onShow === pr && toast(`Files of #${pr.number} not found`, String(e), "err"),
-    );
-  try {
-    // ponytail: the first 100 of each, --paginate's pages would need --slurp, newer than some distributions' gh
-    const [reviews, notes, inline] = await busy(Promise.all([api<Review[]>(`pulls/${pr.number}/reviews`), api<Note[]>(`issues/${pr.number}/comments`), api<Inline[]>(`pulls/${pr.number}/comments`)]));
-    if (onShow === pr) showPage(pr, await pageOf(pr, reviews, notes, inline));
-  } catch (e) {
-    if (onShow === pr) showPage(pr, `<p>${esc(HELP[String(e)] ?? String(e))}</p>`);
+    .catch((e) => {
+      if (onShow === pr) toast(`Files of #${pr.number} not found`, String(e), "err");
+      return null;
+    });
+  // ponytail: the first 100 of each, --paginate's pages would need --slurp, newer than some distributions' gh
+  const page = Promise.all([api<Review[]>(`pulls/${pr.number}/reviews`), api<Note[]>(`issues/${pr.number}/comments`), api<Inline[]>(`pulls/${pr.number}/comments`)])
+    .then(([reviews, notes, inline]) => pageOf(pr, reviews, notes, inline))
+    .catch((e) => `<p>${esc(HELP[String(e)] ?? String(e))}</p>`);
+  // the files and the page drawn together, once both have come
+  const [base, html] = await busy(Promise.all([files, page]));
+  if (onShow !== pr) return;
+  const same = kept && selection.pr?.base === base && selection.pr.title === pr.title;
+  if (base !== null && !same) {
+    selection.pr = { number: pr.number, hash: pr.headRefOid, base, title: pr.title };
+    await renderPanel();
+    if (onShow !== pr) return;
   }
+  showPage(pr, html);
 }
 
 /** Pull request `n` asked again: the list for its title and checks, then its page. */
