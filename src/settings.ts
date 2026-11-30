@@ -19,7 +19,7 @@ let identityToast: { dismiss: () => void } | null = null;
 /** Settings opened on a missing identity, a red toast saying why. */
 export function askIdentity() {
   openSettings();
-  identityToast = toast("Git identity missing", "Commits need your name and email: fill them in under Git, for every repository.", "err");
+  identityToast = toast("Git identity missing", "Commits need your name and email: fill them in under Git global config.", "err");
 }
 
 const row = (label: string, ...kids: (Node | string)[]) => h("div", { className: "set-row" }, h("span", { className: "set-label", textContent: label }), h("div", {}, ...kids));
@@ -82,7 +82,7 @@ export function renderSettings() {
     h("div", { className: "head", textContent: "Editor and folders" }),
     editorRow(),
     openDirRow(),
-    h("div", { className: "head" }, "Git, for every repository", note("A repository's own settings win over these.")),
+    h("div", { className: "head" }, "Git global config", note("A repository's own settings win over these.")),
     ...global.git,
   );
   paintTools(tools);
