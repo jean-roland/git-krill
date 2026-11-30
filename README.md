@@ -66,7 +66,7 @@ Needs `git` (tested with 2.43; before 2.40 a commit's files lack their LFS chip)
 | P, N | Previous, next change in a diff |
 | Ctrl+=, Ctrl+-, Ctrl+0, Ctrl+wheel | Text zoom in a diff or a file's history: in, out, back to 100% |
 | Alt+Z | Word wrap in a diff or a file's history |
-| Ctrl+B | Fold the sidebar beside a diff or a file's history, or keep it open |
+| Ctrl+B | Fold the sidebar beside a diff, or keep it open |
 | Space | Fit a zoomed image back (the mouse wheel zooms, a drag pans) |
 | Ctrl+click, Shift+click | Pick several files of a WIP list, to stage, discard, stash or ignore them together, or several rows of an interactive rebase |
 

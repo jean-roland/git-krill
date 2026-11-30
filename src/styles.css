@@ -271,7 +271,7 @@ body.home .col-grip { display: none; }
 body.history main { grid-template-columns: 1fr; }
 body.history #sidebar, body.history #details, body.history main > .col-grip { display: none; }
 /* the history has its own File and Diff */
-body.history #diff-view { display: none; }
+body.history #diff-view, body.history #fold-sidebar { display: none; }
 #center { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
 #view { position: relative; flex: 1; min-height: 0; }
 #term { position: relative; display: flex; flex-direction: column; flex: none; height: 260px; background: var(--bg); border-top: 1px solid var(--border); }

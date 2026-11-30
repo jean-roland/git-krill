@@ -28,6 +28,10 @@ test("a file's history shows each version with its blame, then each commit's cha
   });
   await k.click('[data-hview="diff"]');
   await k.until(() => !document.getElementById("diff-editor").hidden && document.querySelector("#diff-editor").textContent.replace(/\u00a0/g, " ").includes("Tide tables"));
+  // no sidebar in a history: nothing to fold, Ctrl+B leaves the setting as it was
+  assert.equal(await k.js(() => document.getElementById("fold-sidebar").offsetParent), null);
+  await k.keys("\uE009", "b");
+  assert.equal(await k.js(() => localStorage.getItem("fold-sidebar") ?? "on"), "on");
   await k.shot("history-diff");
 });
 
