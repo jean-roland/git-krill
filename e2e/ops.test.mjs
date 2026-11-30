@@ -82,7 +82,22 @@ test("a branch pushed without an upstream, on its remote branch's commit, is del
   await k.click("#dialog button.primary");
   await toast("Deleted refs/heads/lone on origin");
   assert.doesNotMatch(git(dir, "ls-remote", "--heads", "origin.git"), /refs\/heads\/lone/);
-  git(here, "branch", "-D", "lone");
+  // a remote whose name holds a slash: named whole, not cut at it
+  git(here, "remote", "add", "team/fork", join(dir, "origin.git"));
+  try {
+    git(here, "push", "-q", "team/fork", "lone");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.until(() => document.querySelector('#sidebar [data-key^="remote/team"]'));
+    await k.menu('#sidebar [data-key="local"] .item', "lone");
+    assert.ok(await k.js(() => [...document.querySelectorAll("#menu button")].some((b) => b.textContent === "Delete on team/fork")));
+    await k.keys("\uE00C");
+  } finally {
+    // the remote shares origin's repository: the branch goes from both
+    git(here, "push", "-q", "team/fork", "--delete", "lone");
+    git(here, "remote", "remove", "team/fork");
+    git(here, "branch", "-D", "lone");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  }
 });
 
 test("a stash applies from the sidebar, then is dropped", async () => {

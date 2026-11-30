@@ -1059,10 +1059,11 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
   const ref = findRef(remote ? `refs/remotes/${name}` : `refs/heads/${name}`);
   const sha = ref?.hash ?? "", current = !remote && name === status?.branch;
   // where the branch lives on a remote: itself, or a remote branch of the same name on the same commit, its upstream's remote first, as their shared label shows
-  const up = ref?.upstream ?? "", upRemote = up.slice(0, up.indexOf("/"));
+  const up = ref?.upstream ?? "", upRemote = refs.remotes.find((r) => up.startsWith(`${r}/`)) ?? "";
   const sameOn = remote ? "" : ([upRemote, ...refs.remotes].find((r) => r && findRef(`refs/remotes/${r}/${name}`)?.hash === sha) ?? "");
-  const onRemote = remote ? name : sameOn && `${sameOn}/${name}`;
-  const slash = onRemote.indexOf("/"), rem = onRemote.slice(0, slash), remBranch = onRemote.slice(slash + 1);
+  // a local branch's remote is known whole: its name may hold a slash
+  const slash = name.indexOf("/");
+  const [rem, remBranch] = remote ? [name.slice(0, slash), name.slice(slash + 1)] : [sameOn, name];
   // a remote branch checks out as the local one of the same name
   const local = remote ? remBranch : name, [newBranch, newTag] = createItems(sha);
   // Pull and Push: the checked out branch's as on the toolbar; another local one's by name, its pull a fast-forward only
@@ -1086,7 +1087,7 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
       ? []
       : ([current ? ["Delete local", null, "Can't delete the checked out branch: check out another one first"] : ["Delete local", () => deleteBranch(name, findRef(`refs/remotes/${up}`) ? up : "")]] as MenuItem[])),
     // a local branch's upstream too, one menu for both: git deletes it even with the local one checked out
-    ...(onRemote
+    ...(rem
       ? ([[`Delete on ${rem}`, () => ask(`Delete branch ${remBranch} on ${rem}? This pushes the deletion.`, "Delete").then((ok) => ok && gitOp("push-delete", [rem, `refs/heads/${remBranch}`]))]] as MenuItem[])
       : []),
     ...(current || !ref ? [] : [hideItem(ref.name)]),
