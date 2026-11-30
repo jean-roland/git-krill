@@ -123,7 +123,8 @@ test("a preview gives way to the next file's text with no copy of its pages over
     const t0 = performance.now();
     const tick = () => {
       window.framed.push([...document.querySelectorAll(".still iframe")].some((f) => getComputedStyle(f).visibility !== "hidden"));
-      if (performance.now() - t0 < 1500) requestAnimationFrame(tick);
+      // 1.5 s, and past 30 frames on a slow runner
+      if (performance.now() - t0 < 1500 || window.framed.length <= 30) requestAnimationFrame(tick);
     };
     tick();
   });
