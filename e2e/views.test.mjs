@@ -327,6 +327,23 @@ test("the rail's peek opens though the pointer left through the window's left ed
   await k.keys("\uE00C");
 });
 
+test("the fold button keeps the sidebar open beside a file, the next one too; pressed again, it folds", async () => {
+  await k.click('#commit-files .file[data-path="src/tide.rs"]');
+  await k.until(() => document.querySelector("main.rail"));
+  await k.click("#fold-sidebar");
+  await k.until(() => !document.querySelector("main.rail"));
+  assert.equal(await k.js(() => localStorage.getItem("fold-sidebar")), "off");
+  await k.keys("\uE00C");
+  await k.until(() => document.getElementById("diff").hidden);
+  await k.click('#commit-files .file[data-path="src/tide.rs"]');
+  await k.until(() => !document.getElementById("diff").hidden && !document.getElementById("diff").classList.contains("blank"));
+  await k.settle();
+  assert.equal(await k.js(() => document.querySelector("main").classList.contains("rail")), false);
+  await k.click("#fold-sidebar");
+  await k.until(() => document.querySelector("main.rail"));
+  await k.keys("\uE00C");
+});
+
 test("Back closes the file view and Forward opens it again, from the arrows, the mouse's side buttons or Alt+arrows", async () => {
   await k.click("#graph .row", "docs: chart Dover beside Brest");
   await k.click("#commit-files .file");
