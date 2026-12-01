@@ -782,13 +782,17 @@ function clickGroup(g: TabGroup) {
 
 /** Fold or open group `g` until it is as its clicks last asked. */
 async function settleGroup(g: TabGroup) {
-  for (let asked = foldAsked.get(g)!; asked !== g.folded; asked = foldAsked.get(g)!) {
-    const was = g.folded;
-    await foldGroup(g, asked);
-    // unsaved edits kept it as it was
-    if (g.folded === was) break;
+  try {
+    for (let asked = foldAsked.get(g)!; asked !== g.folded; asked = foldAsked.get(g)!) {
+      const was = g.folded;
+      await foldGroup(g, asked);
+      // unsaved edits kept it as it was
+      if (g.folded === was) break;
+    }
+  } finally {
+    // a failed switch leaves the chip answering clicks
+    foldAsked.delete(g);
   }
-  foldAsked.delete(g);
 }
 
 /** Fold group `g`'s tabs away (`fold`), or back; one group open at a time, it opens on its last tab, the others folding. The open tab folded away hands over to the next tab in view, else to a new tab. */
