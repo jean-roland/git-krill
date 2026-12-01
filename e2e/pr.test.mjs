@@ -183,15 +183,17 @@ test("a pull request's last commit shows in the graph", async () => {
   await k.until(() => document.getElementById("pr").hidden && document.querySelector("#graph .row.sel")?.textContent.includes("Follow the moon"));
 });
 
-test("a draft pull request comes from a branch's menu, its title from the last commit", async () => {
+test("a draft pull request comes from a branch's menu, its title from the last commit, its base picked from the remote's branches", async () => {
   await k.menu("#graph .ref", "fix/typo");
   await k.click("#menu button", "Create pull request");
   assert.equal(await k.js(() => document.querySelector("#dialog input").value), "Say what the tide counts");
+  assert.deepEqual(await k.js(() => [...document.querySelectorAll("#dialog select option")].map((o) => o.value)), ["", "docs/tides", "feature/moon", "main"]);
   await k.type("#dialog textarea", "Hours, not tides.");
+  await k.js(() => (document.querySelector("#dialog select").value = "docs/tides"));
   await k.click("#dialog button", "Create draft");
   await k.until(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Created pull request #9")));
   const args = JSON.parse(readFileSync(join(gh, "created"), "utf8"));
-  for (const a of ["--head=fix/typo", "--title=Say what the tide counts", "--body=Hours, not tides.", "--draft"]) assert.ok(args.includes(a), a);
+  for (const a of ["--head=fix/typo", "--title=Say what the tide counts", "--body=Hours, not tides.", "--base=docs/tides", "--draft"]) assert.ok(args.includes(a), a);
 });
 
 test("a pull request checks out from its page, its button then greyed with why", async () => {

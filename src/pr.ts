@@ -197,6 +197,14 @@ const pushed = (branch: string) => {
 /** `gh pr create` from local `branch`, pushed first when the server lacks it; title and description from its last commit. */
 function createPr(branch: string) {
   const p = pulls.get(repo)!, tip = commits.find((c) => c.hash === findRef(`refs/heads/${branch}`)?.hash);
+  const onServer = findRef(`refs/heads/${branch}`)?.upstream ?? "";
+  // the pull request's repository's branches, as last fetched, but the head itself
+  const prefix = `refs/remotes/${p.remote}/`;
+  const bases = refs.refs
+    .filter((r) => r.name.startsWith(prefix))
+    .map((r) => r.name.slice(prefix.length))
+    .filter((b) => b !== "HEAD" && `${p.remote}/${b}` !== onServer)
+    .map((b): [string, string] => [b, b]);
   const make = async ([title, body, base]: string[], draft: boolean) => {
     if (!title) return;
     if (!pushed(branch)) {
@@ -218,7 +226,7 @@ function createPr(branch: string) {
   };
   dialog(
     `Create a pull request from ${branch}`,
-    [["Title", tip?.subject ?? branch], ["Description", tip?.body ?? "", "textarea"], ["Base branch (empty: the default branch)", ""]],
+    [["Title", tip?.subject ?? branch], ["Description", tip?.body ?? "", "textarea"], ["Base branch", "", "select", [["", "Default branch"], ...bases]]],
     "Create",
     (v) => make(v, false),
     [["Create draft", (v) => make(v, true)]],

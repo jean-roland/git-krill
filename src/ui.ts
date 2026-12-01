@@ -303,16 +303,21 @@ export function closeDialog() {
   cancel?.();
 }
 
-/** A dialog of `fields` ([label, value, input type or "textarea"]); a password is kept as typed, the rest trimmed. The `more` actions get the values too. */
+/** A dialog of `fields` ([label, value, input type, "textarea" or "select" with its [value, text] options]); a password is kept as typed, the rest trimmed. The `more` actions get the values too. */
 export function dialog(
   title: string,
-  fields: [string, string, string?][],
+  fields: [string, string, string?, [string, string][]?][],
   action: string,
   save: (values: string[]) => unknown,
   more: [string, (values: string[]) => unknown][] = [],
   cancel?: () => unknown,
 ) {
-  const inputs = fields.map(([, value, type = "text"]) => (type === "textarea" ? h("textarea", { value }) : h("input", { value, type, spellcheck: false })));
+  const field = ([, value, type = "text", options = []]: (typeof fields)[number]) => {
+    if (type === "textarea") return h("textarea", { value });
+    if (type === "select") return h("select", {}, ...options.map(([v, text]) => h("option", { value: v, textContent: text, selected: v === value })));
+    return h("input", { value, type, spellcheck: false });
+  };
+  const inputs = fields.map(field);
   const values = () => inputs.map((i) => (i.type === "password" ? i.value : i.value.trim()));
   const submit = () => {
     hideDialog();
