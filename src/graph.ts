@@ -547,9 +547,11 @@ function remoteSection(d: HTMLElement, name: string) {
 
 async function removeRemote(name: string) {
   const ok = await ask(`Remove remote ${name}? Its branches as last fetched go from this computer, and the branches following them lose their upstream. Nothing changes on ${name} itself.`, "Remove");
+  // the repository asked from, another tab perhaps open once the op ends
+  const key = `hidden-remotes:${repo}`;
   if (!ok || !(await gitOp("remote-remove", name))) return;
   // one added again under this name shows
-  store(`hidden-remotes:${repo}`, JSON.stringify(hiddenRemotes().filter((r) => r !== name)));
+  store(key, JSON.stringify((JSON.parse(store(key) ?? "[]") as string[]).filter((r) => r !== name)));
 }
 
 async function editRemote(name: string) {
