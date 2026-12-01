@@ -2561,6 +2561,14 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "pull-branch" => return pull_branch(&repo, &arg),
         // a branch's first push: arg is the remote, arg2 "branch:its name there"
         "push-branch-upstream" => return push_branch_as(&repo, &arg, &arg2, &["-u"]),
+        // a push elsewhere than its own, once: arg the remote, arg2 "branch:its name there"; its upstream and push remote stay
+        "push-branch-to" => return push_branch_as(&repo, &arg, &arg2, &[]),
+        // arg the remote branch arg2 pushes to from now on, under its own name, its upstream kept for pulls
+        "push-branch-remote" => {
+            let b = branch_name(&repo, &arg2)?;
+            git(&repo, &["config", &format!("branch.{b}.pushRemote"), not_option(&arg)?])?;
+            return push_branch(&repo, b, &[]);
+        }
         // worktree only: the restored file shows up unstaged, for review
         "restore-file" => vec!["restore", "--source", not_option(&arg)?, "--", &arg2],
         "checkout" => vec!["checkout", not_option(&arg)?],

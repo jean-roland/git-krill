@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { layoutGraph } from "./core.js";
 import { closeRebase, ontoRange, openRebase, rebaseRange } from "./rebase";
-import { Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, opInfo, openRepo, paintRepoName, pull, push, pushBranch, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
+import { Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, opInfo, openRepo, paintRepoName, pull, push, pushBranch, pushTo, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
 import { $, COLORS, ICONS, MenuItem, ask, askName, basename, copy, dateTimeText, dialog, h, hideBanner, ico, input, mod, plural, popup, say, short, showBanner, spriteId, store, svg, toast } from "./ui";
 import { dropTerm } from "./terminal";
 import { closePr, mergedHeads, newPr, prChip, prItems, prOf, prRows, pullsHere } from "./pr";
@@ -1105,8 +1105,8 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
   const local = remote ? remBranch : name, [newBranch, newTag] = createItems(sha);
   // Pull and Push: the checked out branch's as on the toolbar; another local one's by name, its pull a fast-forward only
   let sync: MenuItem[] = [];
-  if (current) sync = [["Pull", pull], ["Push", push], null];
-  else if (!remote) sync = [pullItem(name, up, ref?.track ?? ""), ["Push", () => pushBranch(name)], null];
+  if (current) sync = [["Pull", pull], ["Push", push], ["Push to…", () => pushTo(name)], null];
+  else if (!remote) sync = [pullItem(name, up, ref?.track ?? ""), ["Push", () => pushBranch(name)], ["Push to…", () => pushTo(name)], null];
   return [
     { title: name, icon: ICONS.branch },
     ...refMenu(name, remote),

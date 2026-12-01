@@ -366,3 +366,56 @@ test("a commit's hooks are counted in their toast, one line each", async () => {
   assert.equal(await k.js(() => [...document.querySelectorAll(".toast")].find((t) => t.textContent.includes("Hooks passed")).querySelector("pre").textContent), "✓ trim trailing whitespace\n– check yaml (skipped)");
   rmSync(hook);
 });
+
+test("Push to sends a branch to another remote once, or from now on under its own name, its upstream kept; Push's toast names where it went", async () => {
+  const top = join(dir, "tidepool"), fork = join(dir, "fork.push.git"), b = "reef-fork";
+  const f5 = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  // the banner from the branch's menu, on the remote "mine"
+  const pushTo = async () => {
+    await k.menu('#sidebar [data-key="local"] .item', b);
+    await k.click("#menu button", "Push to…");
+    await k.until(() => document.querySelector("#banner select"));
+    await k.js(() => (document.querySelector("#banner select").value = "mine"));
+  };
+  git(dir, "init", "-q", "--bare", fork);
+  git(top, "remote", "add", "mine", fork);
+  git(top, "branch", "-q", "--track", b, "origin/main");
+  try {
+    await f5();
+    await pushTo();
+    // another name: pushed once, "From now on" greyed
+    assert.equal(await k.js(() => {
+      const name = document.querySelector("#banner input:not([type=checkbox])");
+      name.value = "reef-copy";
+      name.dispatchEvent(new Event("input"));
+      return document.querySelector("#banner input[type=checkbox]").disabled;
+    }), true);
+    await k.click("#banner button.primary");
+    await toast(`Pushed ${b} to mine/reef-copy`);
+    assert.match(git(dir, "--git-dir", fork, "branch", "--list"), /reef-copy/);
+    assert.throws(() => git(top, "config", `branch.${b}.pushRemote`));
+    // its own name, from now on
+    await pushTo();
+    await k.js(() => document.querySelector("#banner input[type=checkbox]").click());
+    await k.click("#banner button.primary");
+    await toast(`Pushed ${b} to mine/${b}, and its next pushes`);
+    assert.equal(git(top, "config", `branch.${b}.pushRemote`).trim(), "mine");
+    assert.equal(git(top, "rev-parse", "--abbrev-ref", `${b}@{upstream}`).trim(), "origin/main");
+    // checked out, a new commit: Push sends it to mine, its toast says so
+    git(top, "checkout", "-q", b);
+    git(top, "commit", "-q", "--allow-empty", "-m", "chore: for the fork");
+    await f5();
+    await k.until((b) => document.getElementById("branch").textContent === b, b);
+    await k.click('[data-op="push"]');
+    // its title whole: the toast before ends the same way
+    await k.until((t) => [...document.querySelectorAll(".toast b")].some((e) => e.textContent === t), `Pushed ${b} to mine/${b}`);
+    assert.equal(git(dir, "--git-dir", fork, "rev-parse", b).trim(), git(top, "rev-parse", b).trim());
+  } finally {
+    git(top, "checkout", "-q", "main");
+    git(top, "branch", "-q", "-D", b);
+    git(top, "remote", "remove", "mine");
+    rmSync(fork, { recursive: true, force: true });
+    await f5();
+    await k.until(() => document.getElementById("branch").textContent === "main");
+  }
+});

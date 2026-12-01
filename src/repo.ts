@@ -48,7 +48,7 @@ const KEEP_INDEX = new Set(["commit", "amend", "reword", "reset-soft", "reset-mi
 // ops named in the Undo menu by the commit they made
 const MAKE_COMMIT = new Set(["commit", "amend", "reword", "revert", "cherry-pick"]);
 // an op's name in its failure's title, where its own name is not words
-const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "pull-branch": "Pull" };
+const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "push-branch-to": "Push", "push-branch-remote": "Push", "pull-branch": "Pull" };
 // ops whose result is on a remote or gone from view: a toast confirms them, from (arg, arg2, branch, where its push goes)
 const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo: string) => string> = {
   push: (_a, _b, branch, pushedTo) => `Pushed ${branch} to ${pushedTo}`,
@@ -56,6 +56,8 @@ const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo:
   "push-branch": (b) => `Pushed ${b}`,
   "push-branch-force": (b) => `Force pushed ${b}`,
   "push-branch-upstream": (remote, spec) => `Pushed ${spec.replace(":", ` to ${remote}/`)}`,
+  "push-branch-to": (remote, spec) => `Pushed ${spec.replace(":", ` to ${remote}/`)}`,
+  "push-branch-remote": (remote, b) => `Pushed ${b} to ${remote}/${b}, and its next pushes`,
   "pull-branch": (b) => `Pulled ${b}`,
   "push-upstream": (remote, name, branch) => `Pushed ${branch} to ${remote}/${name}`,
   "push-delete": (remote, name) => `Deleted ${name.replace(/:.*/, "").replace(/^refs\/tags\//, "tag ").replace(/^refs\/heads\//, "branch ")} on ${remote}`,
@@ -97,7 +99,7 @@ export function lfsChip() {
 // what may change the remotes' tags, or the list of them
 // a push refused for the branch itself: GitHub's protection and rulesets, GitLab, Bitbucket
 const PROTECTED = /GH006|Changes must be made through a pull request|protected branch|can only be modified through pull requests/i;
-const NET_OPS = new Set(["fetch", "fetch-remote", "remote-add", "remote-remove", "pr-checkout", "pull", "push", "push-upstream", "push-branch", "push-branch-force", "push-branch-upstream", "pull-branch", "tag-push", "push-delete", "tag-rename"]);
+const NET_OPS = new Set(["fetch", "fetch-remote", "remote-add", "remote-remove", "push-branch-to", "push-branch-remote", "pr-checkout", "pull", "push", "push-upstream", "push-branch", "push-branch-force", "push-branch-upstream", "pull-branch", "tag-push", "push-delete", "tag-rename"]);
 // how Pull reconciles a diverged branch, by git_op's pull argument
 const PULLS: Record<string, string> = { "": "fast-forward if possible", "ff-only": "fast-forward only", rebase: "rebase" };
 const STASHES: Record<string, string> = { "": "at once", ask: "asking a message first" };
@@ -201,7 +203,7 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
     const what = FAIL_NAMES[name] ?? name[0].toUpperCase() + name.slice(1).replace(/-/g, " ");
     // the branch a push or pull acts on: named in arg1, or in arg2's "branch:its name there" for a first push
     let target = branch;
-    if (name === "push-branch-upstream") target = arg2.split(":")[0];
+    if (name === "push-branch-upstream" || name === "push-branch-to" || name === "push-branch-remote") target = arg2.split(":")[0];
     else if (/^(push|pull)-branch/.test(name)) target = arg1;
     const onBranch = /^(push|pull)/.test(name) && target ? `: ${target}` : "";
     // stopping on conflicts is no failure: the WIP panel takes over
@@ -365,9 +367,25 @@ export function pushBranch(branch: string) {
   pushBanner(branch, `Where should "${branch}" push to and pull from?`, refs.remotes.includes("origin") ? "origin" : refs.remotes[0], [], (remote, to) => gitOp("push-branch-upstream", [remote, `${branch}:${to}`]));
 }
 
-/** A banner asking where `branch` goes: a remote, `start` picked first, and its name there, `extra` before the Push button, which hands both to `push`. */
+/** Push `branch` once to a remote and a name picked in a banner, its upstream kept; "From now on", its name kept, makes that remote its push remote. */
+export function pushTo(branch: string) {
+  const ref = findRef(`refs/heads/${branch}`), upRemote = ref?.upstream ? splitRemote(ref.upstream)[0] : "";
+  const later = h("input", { type: "checkbox" }) as HTMLInputElement;
+  const from = h("label", { title: "Its next pushes go there too; Pull still takes from its upstream" }, later, " From now on");
+  const name = pushBanner(branch, `Push "${branch}" to`, refs.remotes.find((r) => r !== upRemote) ?? refs.remotes[0], [from], (remote, to) =>
+    later.checked && to === branch ? gitOp("push-branch-remote", [remote, branch]) : gitOp("push-branch-to", [remote, `${branch}:${to}`]),
+  );
+  // its next pushes go under its own name: another one is pushed once
+  if (!name) return;
+  name.oninput = () => {
+    later.disabled = name.value.trim() !== branch;
+    if (later.disabled) later.checked = false;
+  };
+}
+
+/** A banner asking where `branch` goes: a remote, `start` picked first, and its name there, `extra` before the Push button, which hands both to `push`; returns the name field, none without a remote. */
 function pushBanner(branch: string, question: string, start: string, extra: HTMLElement[], push: (remote: string, to: string) => unknown) {
-  if (!refs.remotes.length) return toast(`Push failed: ${branch}`, "This repository has no remote.", "err");
+  if (!refs.remotes.length) return void toast(`Push failed: ${branch}`, "This repository has no remote.", "err");
   const remote = h("select", {}, ...refs.remotes.map((r) => h("option", { value: r, textContent: r })));
   remote.value = start;
   const name = h("input", { value: branch, spellcheck: false });
@@ -382,6 +400,7 @@ function pushBanner(branch: string, question: string, start: string, extra: HTML
   };
   showBanner(h("span", { textContent: question }), remote, h("span", { textContent: "/" }), name, ...extra, h("button", { className: "primary", textContent: "Push", onclick: submit }));
   name.select();
+  return name;
 }
 
 /** Undo (or redo) the last HEAD move krill made, if nothing moved HEAD since. */
