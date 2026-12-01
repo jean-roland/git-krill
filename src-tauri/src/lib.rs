@@ -2438,6 +2438,7 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "lfs-track" => vec!["lfs", "track", "--", &arg],
         "lfs-prune" => vec!["lfs", "prune"],
         // its own `git clean -- :/` of the untracked files it saved: under literal pathspecs it removes none
+        "stash-push" if !arg.is_empty() => vec!["--no-literal-pathspecs", "stash", "push", "-u", "-m", &arg],
         "stash-push" => vec!["--no-literal-pathspecs", "stash", "push", "-u"],
         "stash-files" => paths(&["stash", "push", "-u", "--"]),
         "stage" => paths(&["add", "-A", "--"]),

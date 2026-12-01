@@ -184,7 +184,7 @@ test("a stash applies from the sidebar, then is dropped", async () => {
   await k.until(() => document.querySelector('#sidebar [data-key="stashes"] .n').textContent === "0");
 });
 
-test("the Local, Tags and Stashes sections' + create a branch and a tag on the checked out commit, and stash the changes", async () => {
+test("the Local, Tags and Stashes sections' + create a branch and a tag on the checked out commit, and stash the changes under a message", async () => {
   const here = join(dir, "tidepool"), head = git(here, "rev-parse", "HEAD").trim(), stashes = git(here, "stash", "list");
   const plus = (key) => k.js((key) => document.querySelector(`#sidebar [data-key="${key}"] > summary .add`).click(), key);
   const name = async (n) => (await k.type("#dialog input", n), await k.click("#dialog button.primary"));
@@ -200,8 +200,10 @@ test("the Local, Tags and Stashes sections' + create a branch and a tag on the c
     await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
     await k.until(() => document.querySelector('#unstaged .file[data-path="plus-note.txt"]'));
     await plus("stashes");
+    await name("plus aside");
     await k.until(() => !document.querySelector('#unstaged .file[data-path="plus-note.txt"]'));
     assert.equal(git(here, "stash", "list").split("\n").length, stashes.split("\n").length + 1);
+    assert.match(git(here, "stash", "list").split("\n")[0], /: plus aside$/);
   } finally {
     // the changes back, the demo's own among them
     if (git(here, "stash", "list") !== stashes) git(here, "stash", "pop", "-q");
