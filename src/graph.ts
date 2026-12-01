@@ -446,10 +446,13 @@ export async function openWorktree(path: string, parent = "") {
   if (!(await dropEdits())) return;
   // the shell ran in the old folder
   dropTerm(tabs[active]);
+  // the sidebar stays where it was: a worktree lists the same rows, the one just opened among them
+  const sideAt = $("sidebar").scrollTop;
   // the tab as it was comes back on the way out: its draft, undo steps, selection
   // newTab's own object: its worktree check fills it in later
   replaceTab(Object.assign(newTab(path, parent), { back: keepTab() }));
   await switchTab(active, false);
+  $("sidebar").scrollTop = sideAt;
 }
 
 /** `git worktree add` of `branch`, or of a new branch from commit `from`, by default in a folder beside the repository's; this tab then shows it. */

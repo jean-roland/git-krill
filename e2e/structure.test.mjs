@@ -277,3 +277,32 @@ test("a clean worktree with a checked out submodule is removed; one whose submod
   assert.ok(!existsSync(wt));
   git(top, "branch", "-q", "-D", "subs");
 });
+
+test("a worktree opened by a double-click in the sidebar keeps the sidebar where it was", async () => {
+  const top = join(dir, "tidepool"), wt = join(dir, "tidepool-keep");
+  execFileSync("git", ["worktree", "add", "-q", "-b", "keep", wt, "main"], { cwd: top });
+  const rect = await k.cmd("GET", "window/rect");
+  try {
+    // a short window: the sidebar scrolls
+    await k.cmd("POST", "window/rect", { width: rect.width, height: 420 });
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.js(() => (document.querySelector('#sidebar [data-key="worktrees"]').open = true));
+    await k.until(() => [...document.querySelectorAll('#sidebar [data-key="worktrees"] .item')].some((r) => r.textContent.includes("keep")));
+    const was = await k.js(() => {
+      const row = [...document.querySelectorAll('#sidebar [data-key="worktrees"] .item')].find((r) => r.textContent.includes("keep"));
+      row.scrollIntoView({ block: "end" });
+      row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      return document.getElementById("sidebar").scrollTop;
+    });
+    assert.ok(was > 0, `${was}`);
+    await k.until(() => document.getElementById("branch").textContent === "keep");
+    await k.settle();
+    assert.equal(await k.js(() => document.getElementById("sidebar").scrollTop), was);
+  } finally {
+    await k.cmd("POST", "window/rect", { width: rect.width, height: rect.height });
+    await k.click("#nav-back");
+    await k.until(() => document.getElementById("branch").textContent === "main");
+    execFileSync("git", ["worktree", "remove", wt], { cwd: top });
+    execFileSync("git", ["branch", "-q", "-D", "keep"], { cwd: top });
+  }
+});
