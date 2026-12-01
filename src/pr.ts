@@ -338,12 +338,17 @@ export function closePr(paint = true) {
 const VERBS: Record<string, [string, string]> = { APPROVED: ["approved", "good"], CHANGES_REQUESTED: ["requested changes", "bad"], DISMISSED: ["reviewed (dismissed)", ""], PENDING: ["started a review, not submitted yet", ""] };
 const MARKS: Record<string, string> = { pass: "✓", fail: "✗", wait: "●", skip: "–" };
 
-/** The page of `pr`: its checks, description, then its comments and reviews by time, each review with its threads on the code. */
-async function pageOf(pr: Pr, reviews: Review[], notes: Note[], inline: Inline[]) {
+/** A Markdown renderer as the server's, its links made absolute from `base`. */
+async function markdown(base: string) {
   const { lexer, parser } = await import("monaco-editor/esm/vs/base/common/marked/marked.js");
   // a line break is one, as on the server
   // cleaned alone, closed: a stray end tag cannot leave its box
-  const md = (text: string) => `<div class="md">${clean(parser(lexer(text ?? "", { gfm: true, breaks: true }), { gfm: true, breaks: true }), pr.url, false).innerHTML}</div>`;
+  return (text: string) => `<div class="md">${clean(parser(lexer(text ?? "", { gfm: true, breaks: true }), { gfm: true, breaks: true }), base, false).innerHTML}</div>`;
+}
+
+/** The page of `pr`: its checks, description, then its comments and reviews by time, each review with its threads on the code. */
+async function pageOf(pr: Pr, reviews: Review[], notes: Note[], inline: Inline[]) {
+  const md = await markdown(pr.url);
   const when = (iso: string) => dateTimeText(Date.parse(iso) / 1000);
   const who = (u: User) => `<b>${esc(u?.login ?? "ghost")}</b>`;
   const roots = inline.filter((c) => !c.in_reply_to_id);
