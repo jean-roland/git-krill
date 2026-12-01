@@ -299,9 +299,9 @@ export function recordUndo(t: Tab, step: UndoStep) {
 
 export const pull = () => gitOp("pull", store("pull-mode") ?? "");
 
-/** A toolbar caret's modes, stored under `key`, the current one ticked: picking one makes it the default and runs it. */
-const modeItems = (modes: Record<string, string>, key: string, verb: string, paint: () => unknown, go: () => unknown) =>
-  Object.entries(modes).map(([k, label]): MenuItem => [`${verb}, ${label}${k === (store(key) ?? "") ? "  ✓" : ""}`, () => (store(key, k), paint(), go())]);
+/** A toolbar caret's modes, stored under `key`, the current one ticked: picking one makes it the default and, given `go`, runs it. */
+const modeItems = (modes: Record<string, string>, key: string, verb: string, paint: () => unknown, go?: () => unknown) =>
+  Object.entries(modes).map(([k, label]): MenuItem => [`${verb}, ${label}${k === (store(key) ?? "") ? "  ✓" : ""}`, () => (store(key, k), paint(), go?.())]);
 
 /** `items` in a menu under the toolbar button `e` came from. */
 function menuUnder(e: MouseEvent, items: MenuItem[]) {
@@ -328,8 +328,8 @@ export const stashAsking = () => dialog("Stash all changes", [["Message (empty: 
 
 export const stash = () => (store("stash-mode") ? stashAsking() : gitOp("stash-push"));
 
-/** The Stash modes under the toolbar's caret: picking one makes it the default and stashes. */
-export const stashMenu = (e: MouseEvent) => menuUnder(e, modeItems(STASHES, "stash-mode", "Stash", paintStash, stash));
+/** The Stash modes under the toolbar's caret: picking one makes it the default, nothing stashed yet. */
+export const stashMenu = (e: MouseEvent) => menuUnder(e, modeItems(STASHES, "stash-mode", "Stash", paintStash));
 
 export const paintStash = () => ($("stash").title = `Stash all changes, ${STASHES[store("stash-mode") ?? ""]}`);
 
