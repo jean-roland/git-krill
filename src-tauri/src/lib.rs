@@ -1743,9 +1743,19 @@ fn worktree_losses(path: String) -> Result<String, String> {
     let mut repos = Vec::new();
     module_repos(&Path::new(gitdir.trim()).join("modules"), "", &mut repos);
     repos.sort();
-    // a changed line whose path holds a .git is a submodule's
-    let changed = git(path, &["status", "--porcelain", "--ignore-submodules=none"])?;
-    let mut out: String = changed.lines().filter(|l| l.len() > 3 && Path::new(path).join(&l[3..]).join(".git").exists()).map(|l| format!("{l}\n")).collect();
+    // a changed entry whose path holds a .git is a submodule's; -z: paths unquoted
+    let changed = git(path, &["status", "--porcelain", "-z", "--ignore-submodules=none"])?;
+    let mut out = String::new();
+    let mut entries = changed.split('\0');
+    while let Some(e) = entries.next() {
+        // a rename's or a copy's old path follows it
+        if e.starts_with('R') || e.starts_with('C') {
+            entries.next();
+        }
+        if e.len() > 3 && Path::new(path).join(&e[3..]).join(".git").exists() {
+            out += &format!("{e}\n");
+        }
+    }
     for (name, dir) in repos {
         let dir = dir.to_string_lossy();
         let commits = git(&dir, &["log", "--oneline", "HEAD", "--branches", "--tags", "--not", "--remotes"])?;
