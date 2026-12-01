@@ -248,9 +248,11 @@ export function setMode(m: Mode) {
   store("diff-mode", m);
   applyMode();
   if (!keep) return;
-  // the folds open or close with the diff's next layout: the line is put back after it
-  const me = editor().getModifiedEditor();
-  requestAnimationFrame(() => me.setScrollTop(me.getTopForLineNumber(keep.line) - keep.offset));
+  // the folds open or close with the diff's next layout: the line is put back after it, unless another diff opened meanwhile
+  const me = editor().getModifiedEditor(), view = diffView;
+  requestAnimationFrame(() => {
+    if (diffView === view) me.setScrollTop(me.getTopForLineNumber(keep.line) - keep.offset);
+  });
 }
 
 /** Hunk `c` in the whole file: Inline, its first line where it was. */
