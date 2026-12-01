@@ -298,21 +298,24 @@ export function recordUndo(t: Tab, step: UndoStep) {
 
 export const pull = () => gitOp("pull", store("pull-mode") ?? "");
 
-/** The Pull modes under the toolbar's caret: picking one makes it the default and pulls. */
-export function pullMenu(e: MouseEvent) {
+/** A toolbar caret's modes, stored under `key`, the current one ticked: picking one makes it the default and runs it. */
+const modeItems = (modes: Record<string, string>, key: string, verb: string, paint: () => unknown, go: () => unknown) =>
+  Object.entries(modes).map(([k, label]): MenuItem => [`${verb}, ${label}${k === (store(key) ?? "") ? "  ✓" : ""}`, () => (store(key, k), paint(), go())]);
+
+/** `items` in a menu under the toolbar button `e` came from. */
+function menuUnder(e: MouseEvent, items: MenuItem[]) {
   e.stopPropagation();
-  const mode = store("pull-mode") ?? "", r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  showMenu(
-    [
-      ...Object.entries(PULLS).map(([k, label]): MenuItem => [`Pull, ${label}${k === mode ? "  ✓" : ""}`, () => (store("pull-mode", k), paintPull(), pull())]),
-      // the files a clone or checkout left as pointers
-      ...(refs.lfs ? ([null, ["Pull LFS files", () => gitOp("lfs-pull")], ["Prune LFS files", pruneLfs]] as MenuItem[]) : []),
-    ],
-    r.left,
-    r.bottom,
-    e.currentTarget as HTMLElement,
-  );
+  const b = e.currentTarget as HTMLElement, r = b.getBoundingClientRect();
+  showMenu(items, r.left, r.bottom, b);
 }
+
+/** The Pull modes under the toolbar's caret: picking one makes it the default and pulls. */
+export const pullMenu = (e: MouseEvent) =>
+  menuUnder(e, [
+    ...modeItems(PULLS, "pull-mode", "Pull", paintPull, pull),
+    // the files a clone or checkout left as pointers
+    ...(refs.lfs ? ([null, ["Pull LFS files", () => gitOp("lfs-pull")], ["Prune LFS files", pruneLfs]] as MenuItem[]) : []),
+  ]);
 
 /** git-lfs keeps what is checked out, recent or not pushed yet: the rest can download again. */
 const pruneLfs = () => ask("Delete the local copies of old LFS file versions? The checked out, recent and unpushed ones stay; the others download again when needed.", "Prune").then((ok) => ok && gitOp("lfs-prune"));
