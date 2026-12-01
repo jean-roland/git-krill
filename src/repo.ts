@@ -323,19 +323,25 @@ const pruneLfs = () => ask("Delete the local copies of old LFS file versions? Th
 
 export const paintPull = () => ($("pull").title = `Pull, ${PULLS[store("pull-mode") ?? ""]}`);
 
+/** Whether there is a change to stash; an empty status is read again first: the click that focused the window lands before its refresh. */
+async function hasChanges() {
+  const any = () => !!(status?.staged.length || status?.unstaged.length);
+  if (!any()) await refresh();
+  return any();
+}
+
 // no change to put aside: a toast says so, nothing asked
-const hasChanges = () => !!(status?.staged.length || status?.unstaged.length);
 const nothingToStash = () => toast("Nothing to stash", "The working tree has no changes.", "info");
 
 /** Stash every change under a message asked first; left empty, git's own. */
-export function stashAsking() {
-  if (!hasChanges()) return nothingToStash();
+export async function stashAsking() {
+  if (!(await hasChanges())) return nothingToStash();
   dialog("Stash all changes", [["Message (empty: git's own, WIP on the branch)", ""]], "Stash", ([m]) => gitOp("stash-push", m));
 }
 
-export function stash() {
+export async function stash() {
   if (store("stash-mode")) return stashAsking();
-  if (!hasChanges()) return nothingToStash();
+  if (!(await hasChanges())) return nothingToStash();
   return gitOp("stash-push");
 }
 

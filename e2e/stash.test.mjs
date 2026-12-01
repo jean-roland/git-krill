@@ -55,6 +55,11 @@ test("a Stash mode picked from the caret stashes nothing; asking a message first
   await k.click("#stash");
   await k.until(() => [...document.querySelectorAll("#toasts .toast b")].some((b) => b.textContent === "Nothing to stash"));
   assert.equal(await k.js(() => document.getElementById("dialog").hidden), true);
+  // a change made since the last refresh, unseen yet: read again before deciding
+  writeFileSync(join(dir, "tide.txt"), "neap\n");
+  await k.click("#stash");
+  await k.until(() => !document.getElementById("dialog").hidden);
+  await k.keys("\uE00C");
   await k.menu("#stash");
   await k.click("#menu button", "Stash, at once");
   await k.until(() => document.getElementById("stash").title === "Stash all changes, at once");
