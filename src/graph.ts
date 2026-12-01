@@ -490,6 +490,8 @@ async function removeWorktree(w: Worktree, branchToo = false) {
   const r = repo;
   const removed = `Removed worktree ${basename(w.path)}`;
   const remove = (andBranch: boolean) => async () => {
+    // the refresh between the two ops finds the branch free of its worktree: not offered as gone on its remote, it is deleted next
+    if (andBranch) goneSeen.add(`${r}\0${w.branch}`);
     // one toast for both, the branch's: git's line there has its last commit
     if (!(await gitOp(dirty ? "worktree-force-remove" : "worktree-remove", w.path, true, andBranch ? "" : undefined)) || !andBranch) return;
     // still in the tab it was asked from; else, or the branch kept, the removal is told alone

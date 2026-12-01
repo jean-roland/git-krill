@@ -226,3 +226,24 @@ test("branches deleted on their remote and merged are offered for deletion in on
   assert.equal(await k.js(() => [...document.querySelectorAll("#toasts .toast")].filter((t) => t.textContent.includes("deleted on origin")).length), 0);
   git("branch", "-D", "abandoned");
 });
+
+test("a worktree removed with its squash merged branch, gone on its remote, is not followed by an offer to delete that branch", async () => {
+  const top = join(dir, "tidepool");
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", ...args], { cwd: top }).toString().trim();
+  // squash merged, as its pull request says: removed with a forced delete
+  const tip = git("commit-tree", "--no-gpg-sign", "main^{tree}", "-p", "main", "-m", "shipped");
+  git("branch", "shipped", tip);
+  writeFileSync(join(dir, "gh", "prs-merged.json"), JSON.stringify([{ headRefOid: tip }]));
+  git("push", "-q", "-u", "origin", "shipped");
+  git("push", "-q", "origin", "--delete", "shipped");
+  git("worktree", "add", "-q", join(dir, "tidepool-shipped"), "shipped");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.js(() => (document.querySelector('#sidebar [data-key="worktrees"]').open = true));
+  await k.menu('#sidebar [data-key="worktrees"] .item', "shipped");
+  await k.click("#menu button", "Remove worktree");
+  await k.click("#dialog button", "Remove and force delete branch");
+  await k.until(() => [...document.querySelectorAll("#toasts .toast b")].some((b) => b.textContent.endsWith("deleted branch shipped")));
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.settle();
+  assert.equal(await k.js(() => [...document.querySelectorAll("#toasts .toast b")].filter((b) => b.textContent.includes("shipped was deleted")).length), 0);
+});
