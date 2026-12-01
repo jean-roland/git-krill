@@ -57,7 +57,7 @@ const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo:
   "push-branch-force": (b) => `Force pushed ${b}`,
   "push-branch-upstream": (remote, spec) => `Pushed ${spec.replace(":", ` to ${remote}/`)}`,
   "push-branch-to": (remote, spec) => `Pushed ${spec.replace(":", ` to ${remote}/`)}`,
-  "push-branch-remote": (remote, b) => `Pushed ${b} to ${remote}/${b}, and its next pushes`,
+  "push-branch-remote": (remote, b) => `Pushed ${b} to ${remote}/${b}`,
   "pull-branch": (b) => `Pulled ${b}`,
   "push-upstream": (remote, name, branch) => `Pushed ${branch} to ${remote}/${name}`,
   "push-delete": (remote, name) => `Deleted ${name.replace(/:.*/, "").replace(/^refs\/tags\//, "tag ").replace(/^refs\/heads\//, "branch ")} on ${remote}`,

@@ -371,7 +371,7 @@ test("Push to sends a branch to another remote from now on under its own name, o
   const top = join(dir, "tidepool"), fork = join(dir, "fork.push.git"), b = "reef-fork";
   const f5 = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   // the banner from the branch's menu, on the remote "mine"
-  const pushTo = async () => {
+  const pushTo = async (b) => {
     await k.menu('#sidebar [data-key="local"] .item', b);
     await k.click("#menu button", "Push to…");
     await k.until(() => document.querySelector("#banner select"));
@@ -382,7 +382,7 @@ test("Push to sends a branch to another remote from now on under its own name, o
   git(top, "branch", "-q", "--track", b, "origin/main");
   try {
     await f5();
-    await pushTo();
+    await pushTo(b);
     // another name: pushed once
     await k.js(() => (document.querySelector("#banner input").value = "reef-copy"));
     await k.click("#banner button.primary");
@@ -390,9 +390,11 @@ test("Push to sends a branch to another remote from now on under its own name, o
     assert.match(git(dir, "--git-dir", fork, "branch", "--list"), /reef-copy/);
     assert.throws(() => git(top, "config", `branch.${b}.pushRemote`));
     // its own name: from now on
-    await pushTo();
+    await pushTo(b);
     await k.click("#banner button.primary");
-    await toast(`Pushed ${b} to mine/${b}, and its next pushes`);
+    // a toast's title whole, and its body: the toasts before may end the same way
+    const told = (title, body = "") => k.until(([title, body]) => [...document.querySelectorAll(".toast")].filter((t) => t.querySelector("b")?.textContent === title && t.textContent.includes(body)).length, [title, body]);
+    await told(`Pushed ${b} to mine/${b}`, "Its next pushes go to mine too");
     assert.equal(git(top, "config", `branch.${b}.pushRemote`).trim(), "mine");
     assert.equal(git(top, "rev-parse", "--abbrev-ref", `${b}@{upstream}`).trim(), "origin/main");
     // its row says where it pushes, beside its counts and in its tooltip
@@ -404,13 +406,31 @@ test("Push to sends a branch to another remote from now on under its own name, o
     await f5();
     await k.until((b) => document.getElementById("branch").textContent === b, b);
     assert.equal(await k.js(() => document.getElementById("push").title), `Push to mine/${b}`);
+    const before = await told(`Pushed ${b} to mine/${b}`);
     await k.click('[data-op="push"]');
-    // its title whole: the toast before ends the same way
-    await k.until((t) => [...document.querySelectorAll(".toast b")].some((e) => e.textContent === t), `Pushed ${b} to mine/${b}`);
+    await k.until(([title, n]) => [...document.querySelectorAll(".toast b")].filter((e) => e.textContent === title).length > n, [`Pushed ${b} to mine/${b}`, before]);
     assert.equal(git(dir, "--git-dir", fork, "rev-parse", b).trim(), git(top, "rev-parse", b).trim());
+    // a branch with no upstream: pushed under its name all the same, marked, git's push remote set
+    git(top, "branch", "-q", "lone-fork", "main");
+    await f5();
+    await pushTo("lone-fork");
+    await k.click("#banner button.primary");
+    await told("Pushed lone-fork to mine/lone-fork", "Its next pushes go to mine too");
+    assert.equal(git(top, "config", "branch.lone-fork.pushRemote").trim(), "mine");
+    await k.until(() => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].find((r) => r.querySelector(".label").textContent === "lone-fork")?.querySelector("small").textContent.endsWith("→ mine"));
+    // its upstream's own remote under another name than its upstream's: pushed there, not refused as having nowhere to go
+    git(top, "branch", "-q", "--track", "solo-track", "origin/main");
+    await f5();
+    await pushTo("solo-track");
+    await k.js(() => (document.querySelector("#banner select").value = "origin"));
+    await k.click("#banner button.primary");
+    await told("Pushed solo-track to origin/solo-track", "Its next pushes go to origin too");
   } finally {
     git(top, "checkout", "-q", "main");
     git(top, "branch", "-q", "-D", b);
+    if (git(top, "branch", "--list", "lone-fork").trim()) git(top, "branch", "-q", "-D", "lone-fork");
+    if (git(top, "branch", "--list", "solo-track").trim()) git(top, "branch", "-q", "-D", "solo-track");
+    if (git(top, "ls-remote", "--heads", "origin", "solo-track").trim()) git(top, "push", "-q", "origin", "--delete", "solo-track");
     git(top, "remote", "remove", "mine");
     rmSync(fork, { recursive: true, force: true });
     await f5();

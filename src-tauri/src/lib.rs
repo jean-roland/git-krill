@@ -2383,8 +2383,10 @@ fn push_dest(remote: &str, tracking: &str, upstream: &str, b: &str, simple: bool
     if let Some(there) = tracking.strip_prefix(&format!("refs/remotes/{remote}/")) {
         return Some((remote.to_string(), format!("refs/heads/{there}")));
     }
-    // git leaves @{push} empty for push.default simple to another remote than the upstream's, where `git push` sends the branch under its own name
-    (simple && !remote.is_empty() && !upstream.is_empty() && remote != upstream).then(|| (remote.to_string(), format!("refs/heads/{b}")))
+    // git leaves @{push} empty for push.default simple to another remote than the upstream's, where `git push` sends the branch under its own name;
+    // with no upstream, git weighs the push remote against origin
+    let pulls_from = if upstream.is_empty() { "origin" } else { upstream };
+    (simple && !remote.is_empty() && remote != pulls_from).then(|| (remote.to_string(), format!("refs/heads/{b}")))
 }
 
 /// Branch `b`'s upstream: (remote, full ref there), the remote "." for a local branch; or None.
@@ -2563,11 +2565,17 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "push-branch-upstream" => return push_branch_as(&repo, &arg, &arg2, &["-u"]),
         // a push elsewhere than its own, once: arg the remote, arg2 "branch:its name there"; its upstream and push remote stay
         "push-branch-to" => return push_branch_as(&repo, &arg, &arg2, &[]),
-        // arg the remote branch arg2 pushes to from now on, under its own name, its upstream kept for pulls
+        // arg the remote branch arg2 is pushed to under its own name, then its push remote, its upstream kept for pulls;
+        // set once the push went through, and not where push.default lets no push remote differ from the upstream's
         "push-branch-remote" => {
             let b = branch_name(&repo, &arg2)?;
+            let out = push_branch_as(&repo, &arg, &format!("{b}:{b}"), &[])?;
+            let mode = git(&repo, &["config", "push.default"]).unwrap_or_default();
+            if matches!(mode.trim(), "upstream" | "nothing") {
+                return Ok(format!("{out}\nIts next pushes stay with push.default {}", mode.trim()));
+            }
             git(&repo, &["config", &format!("branch.{b}.pushRemote"), not_option(&arg)?])?;
-            return push_branch(&repo, b, &[]);
+            return Ok(format!("{out}\nIts next pushes go to {arg} too"));
         }
         // worktree only: the restored file shows up unstaged, for review
         "restore-file" => vec!["restore", "--source", not_option(&arg)?, "--", &arg2],
