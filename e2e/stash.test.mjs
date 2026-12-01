@@ -38,7 +38,7 @@ test("a single file stashes from its own menu", async () => {
   assert.equal(await stashes(), 2);
 });
 
-test("a Stash mode picked from the caret stashes nothing; asking a message first, the next Stash asks; the button's right-click sets it back", async () => {
+test("a Stash mode picked from the caret stashes nothing; asking a message first, the next Stash asks, unless there is nothing to stash; the button's right-click sets it back", async () => {
   writeFileSync(join(dir, "tide.txt"), "flood\n");
   await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   await k.until(() => document.querySelector('#unstaged .file[data-path="tide.txt"]'));
@@ -51,6 +51,10 @@ test("a Stash mode picked from the caret stashes nothing; asking a message first
   await k.click("#dialog button.primary");
   await k.until(() => !document.querySelector('#unstaged .file[data-path="tide.txt"]'));
   assert.match(execFileSync("git", ["stash", "list"], { cwd: dir }).toString().split("\n")[0], /: flood aside$/);
+  // nothing left to stash: said, not asked
+  await k.click("#stash");
+  await k.until(() => [...document.querySelectorAll("#toasts .toast b")].some((b) => b.textContent === "Nothing to stash"));
+  assert.equal(await k.js(() => document.getElementById("dialog").hidden), true);
   await k.menu("#stash");
   await k.click("#menu button", "Stash, at once");
   await k.until(() => document.getElementById("stash").title === "Stash all changes, at once");

@@ -323,10 +323,21 @@ const pruneLfs = () => ask("Delete the local copies of old LFS file versions? Th
 
 export const paintPull = () => ($("pull").title = `Pull, ${PULLS[store("pull-mode") ?? ""]}`);
 
-/** Stash every change under a message asked first; left empty, git's own. */
-export const stashAsking = () => dialog("Stash all changes", [["Message (empty: git's own, WIP on the branch)", ""]], "Stash", ([m]) => gitOp("stash-push", m));
+// no change to put aside: a toast says so, nothing asked
+const hasChanges = () => !!(status?.staged.length || status?.unstaged.length);
+const nothingToStash = () => toast("Nothing to stash", "The working tree has no changes.", "info");
 
-export const stash = () => (store("stash-mode") ? stashAsking() : gitOp("stash-push"));
+/** Stash every change under a message asked first; left empty, git's own. */
+export function stashAsking() {
+  if (!hasChanges()) return nothingToStash();
+  dialog("Stash all changes", [["Message (empty: git's own, WIP on the branch)", ""]], "Stash", ([m]) => gitOp("stash-push", m));
+}
+
+export function stash() {
+  if (store("stash-mode")) return stashAsking();
+  if (!hasChanges()) return nothingToStash();
+  return gitOp("stash-push");
+}
 
 /** The Stash modes under the toolbar's caret: picking one makes it the default, nothing stashed yet. */
 export const stashMenu = (e: MouseEvent) => menuUnder(e, modeItems(STASHES, "stash-mode", "Stash", paintStash));
