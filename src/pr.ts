@@ -171,14 +171,15 @@ export const prChip = (pr: Pr) =>
     ondblclick: (e: MouseEvent) => e.stopPropagation(),
   });
 
-/** A branch menu's pull request item: its open one, else a new one from a local branch, greyed with the reason it cannot be. */
+/** A branch menu's pull request item: its open one, else a new one, greyed with the reason it cannot be. */
 export function prItems(name: string, remote: boolean, hash: string): MenuItem[] {
   const p = pulls.get(repo), pr = prOf(remote ? splitRemote(name)[1] : name, hash);
   if (pr) return [[`Open pull request #${pr.number}`, () => openPr(pr)]];
-  if (remote) return [];
+  const repoWhy = !p ? HELP.loading : p.why ? (HELP[p.why] ?? p.why) : "";
+  if (remote) return [["Create pull request…", repoWhy ? null : () => createPr(`refs/remotes/${name}`), repoWhy]];
   // the current branch is pushed on the way: another one would need its own checkout
-  const why = !p ? HELP.loading : p.why ? (HELP[p.why] ?? p.why) : pushed(name) || name === status?.branch ? "" : "Check it out and push it first";
-  return [["Create pull request…", why ? null : () => createPr(name), why]];
+  const why = repoWhy || (pushed(name) || name === status?.branch ? "" : "Check it out and push it first");
+  return [["Create pull request…", why ? null : () => createPr(`refs/heads/${name}`), why]];
 }
 
 /** The section's +: a pull request from the checked out branch, its open one if any, else why not. */
@@ -194,10 +195,11 @@ const pushed = (branch: string) => {
   return !!r?.upstream && !/ahead|gone/.test(r.track);
 };
 
-/** `gh pr create` from local `branch`, pushed first when the server lacks it; title and description from its last commit. */
-function createPr(branch: string) {
-  const p = pulls.get(repo)!, tip = commits.find((c) => c.hash === findRef(`refs/heads/${branch}`)?.hash);
-  const onServer = findRef(`refs/heads/${branch}`)?.upstream ?? "";
+/** `gh pr create` from branch `ref`, a local one pushed first when the server lacks it; title and description from its last commit. */
+function createPr(ref: string) {
+  const p = pulls.get(repo)!, tip = commits.find((c) => c.hash === findRef(ref)?.hash);
+  const local = ref.startsWith("refs/heads/"), name = ref.replace(/^refs\/(heads|remotes)\//, "");
+  const branch = local ? name : splitRemote(name)[1], onServer = local ? (findRef(ref)?.upstream ?? "") : name;
   // the pull request's repository's branches, as last fetched, but the head itself
   const prefix = `refs/remotes/${p.remote}/`;
   const bases = refs.refs
@@ -207,12 +209,12 @@ function createPr(branch: string) {
     .map((b): [string, string] => [b, b]);
   const make = async ([title, body, base]: string[], draft: boolean) => {
     if (!title) return;
-    if (!pushed(branch)) {
-      const r = findRef(`refs/heads/${branch}`);
+    if (local && !pushed(branch)) {
+      const r = findRef(ref);
       const ok = r?.upstream && r.track !== "[gone]" ? await gitOp("push") : await gitOp("push-upstream", [refs.remotes.includes("origin") ? "origin" : p.remote, branch]);
       if (!ok) return;
     }
-    const up = findRef(`refs/heads/${branch}`)?.upstream ?? "", [remote, upBranch] = splitRemote(up);
+    const [remote, upBranch] = splitRemote(local ? (findRef(ref)?.upstream ?? "") : name);
     try {
       // from a fork: its owner names the branch
       const owner = remote === p.remote ? "" : `${(await webUrl(remote)).split("/").slice(-2)[0]}:`;
@@ -225,7 +227,7 @@ function createPr(branch: string) {
     }
   };
   dialog(
-    `Create a pull request from ${branch}`,
+    `Create a pull request from ${name}`,
     [["Title", tip?.subject ?? branch], ["Description", tip?.body ?? "", "textarea"], ["Base branch", "", "select", [["", "Default branch"], ...bases]]],
     "Create",
     (v) => make(v, false),

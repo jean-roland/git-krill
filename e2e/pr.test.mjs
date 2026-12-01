@@ -196,6 +196,25 @@ test("a draft pull request comes from a branch's menu, its title from the last c
   for (const a of ["--head=fix/typo", "--title=Say what the tide counts", "--body=Hours, not tides.", "--base=docs/tides", "--draft"]) assert.ok(args.includes(a), a);
 });
 
+test("a fork remote's branch opens a pull request too, its owner naming the head, the same name a base", async () => {
+  git("remote", "add", "mine", "https://github.invalid/reef/tides.git");
+  git("update-ref", "refs/remotes/mine/main", "main");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.click('#sidebar [data-key="remote/mine"] summary');
+  await k.menu('#sidebar [data-key="remote/mine"] .item[title="main"]');
+  await k.click("#menu button", "Create pull request");
+  assert.equal(await k.js(() => document.querySelector("#dialog .dlg-head b").textContent), "Create a pull request from mine/main");
+  await k.js(() => (document.querySelector("#dialog select").value = "main"));
+  await k.click("#dialog button.primary", "Create");
+  await k.until(() => [...document.querySelectorAll(".toast")].filter((t) => t.textContent.includes("Created pull request #9")).length === 2);
+  const args = JSON.parse(readFileSync(join(gh, "created"), "utf8").trim().split("\n").at(-1));
+  for (const a of ["--head=reef:main", "--base=main"]) assert.ok(args.includes(a), a);
+  assert.ok(!args.includes("--draft"));
+  git("remote", "remove", "mine");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.until(() => !document.querySelector('#sidebar [data-key="remote/mine"]'));
+});
+
 test("a pull request checks out from its page, its button then greyed with why", async () => {
   await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
   await k.click("#pr-checkout");
