@@ -82,6 +82,8 @@ struct Ref {
     hash: String,
     upstream: String,
     track: String,
+    // where a push sends a local branch, "<remote>/<name there>"; empty for none, a remote branch or a tag
+    push: String,
 }
 
 #[derive(Serialize)]
@@ -558,9 +560,10 @@ fn refs(repo: String) -> Result<Refs, String> {
     // off the async pool while the threads run, as each git run is
     let (remotes, out, stashes, worktrees, superproject, submodules) = tokio::task::block_in_place(|| std::thread::scope(|s| {
         let run = |args: &'static [&'static str]| s.spawn(move || git(repo, args));
+        let push_simple = s.spawn(|| is_push_simple(repo));
         let [remotes, out, stashes, worktrees] = [
             run(&["remote"]),
-            run(&["for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track)", "refs/heads", "refs/remotes", "refs/tags"]),
+            run(&["for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track)%00%(push:remotename)%00%(push)%00%(upstream:remotename)", "refs/heads", "refs/remotes", "refs/tags"]),
             run(&["stash", "list", "--format=%gd%x00%H%x00%P%x00%gs"]),
             run(&["worktree", "list", "--porcelain"]),
         ];
@@ -568,7 +571,7 @@ fn refs(repo: String) -> Result<Refs, String> {
         let gone = |_| "a git run crashed".to_string();
         (
             remotes.join().map_err(gone),
-            out.join().map_err(gone),
+            out.join().map_err(gone).map(|out| (out, push_simple.join().unwrap_or(true))),
             stashes.join().map_err(gone),
             worktrees.join().map_err(gone),
             superproject.join().map_err(gone),
@@ -578,16 +581,19 @@ fn refs(repo: String) -> Result<Refs, String> {
     let remotes: Vec<String> = remotes??.lines().map(String::from).collect();
     // refs/remotes/<x>/ of no configured remote: the `repo` tool's m/<branch> pointer
     let stray = |name: &str| name.strip_prefix("refs/remotes/").is_some_and(|r| !remotes.iter().any(|m| r.starts_with(&format!("{m}/"))));
-    let refs = out??
+    let (out, push_simple) = out?;
+    let refs = out?
         .lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split('\0').collect();
+            let push = f.get(5..8).zip(f[0].strip_prefix("refs/heads/")).and_then(|(p, b)| push_dest(p[0], p[1], p[2], b, push_simple));
             // annotated tags point at the tag object, the commit is the peeled one
-            (f.len() == 5 && !f[0].ends_with("/HEAD") && !stray(f[0])).then(|| Ref {
+            (f.len() == 8 && !f[0].ends_with("/HEAD") && !stray(f[0])).then(|| Ref {
                 name: f[0].to_string(),
                 hash: if f[2].is_empty() { f[1] } else { f[2] }.to_string(),
                 upstream: f[3].to_string(),
                 track: f[4].to_string(),
+                push: push.map(|(remote, there)| format!("{remote}/{}", there.trim_start_matches("refs/heads/"))).unwrap_or_default(),
             })
         })
         .collect();

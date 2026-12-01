@@ -18,7 +18,8 @@ export type Change = { path: string; old: string | null; code: string; conflict?
 type OpInfo = { state: string; current: string; incoming: string; currentCommit: string; incomingCommit: string; step: string; message: string };
 export type Commit = { hash: string; parents: string[]; author: string; time: number; refs: string[]; subject: string; body: string };
 export type Status = { branch: string; state: string; ahead: number | null; behind: number | null; staged: Change[]; unstaged: Change[] };
-type Ref = { name: string; hash: string; upstream: string; track: string };
+// push: where a push sends a local branch, "<remote>/<name there>"; empty for none
+type Ref = { name: string; hash: string; upstream: string; track: string; push: string };
 export type Stash = { name: string; hash: string; parents: string[]; subject: string };
 export type Worktree = { path: string; head: string; branch: string; locked: boolean; prunable: boolean };
 // head: the commit checked out in it, empty when not initialized
@@ -48,9 +49,9 @@ const KEEP_INDEX = new Set(["commit", "amend", "reword", "reset-soft", "reset-mi
 const MAKE_COMMIT = new Set(["commit", "amend", "reword", "revert", "cherry-pick"]);
 // an op's name in its failure's title, where its own name is not words
 const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "pull-branch": "Pull" };
-// ops whose result is on a remote or gone from view: a toast confirms them, from (arg, arg2, branch, its upstream)
-const DONE: Record<string, (arg: string, arg2: string, branch: string, upstream: string) => string> = {
-  push: (_a, _b, branch, upstream) => `Pushed ${branch} to ${upstream}`,
+// ops whose result is on a remote or gone from view: a toast confirms them, from (arg, arg2, branch, where its push goes)
+const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo: string) => string> = {
+  push: (_a, _b, branch, pushedTo) => `Pushed ${branch} to ${pushedTo}`,
   // a branch named: where it went is git's own line under the title
   "push-branch": (b) => `Pushed ${b}`,
   "push-branch-force": (b) => `Force pushed ${b}`,
@@ -189,8 +190,8 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
     toastHooks(out);
     // what the server says on push (pull request links, warnings) deserves more than the status bar
     const remote = out.split("\n").flatMap((l) => (l.startsWith("remote:") && l.slice(7).trim() ? [l.slice(7).trim()] : []));
-    const upstream = findRef(`refs/heads/${branch}`)?.upstream ?? "";
-    done ??= DONE[name]?.(arg1, arg2, branch, upstream);
+    const ref = findRef(`refs/heads/${branch}`);
+    done ??= DONE[name]?.(arg1, arg2, branch, ref?.push || ref?.upstream || "");
     // git said nothing: the title is all there is
     if (done) toast(done, remote.length ? remote.join("\n") : out.trim() ? last : "", "info");
     else if (remote.length) toast("Message from the remote", remote.join("\n"), "info");
