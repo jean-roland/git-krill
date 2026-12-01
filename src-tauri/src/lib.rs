@@ -1713,16 +1713,25 @@ fn edit_remote(repo: String, name: String, new_name: String, fetch: String, push
     Ok(())
 }
 
-/// \brief Remove the clean worktree at `path`. git refuses one with checked out submodules unless forced, as forcing drops their own repositories under its git dir:
-/// forced only when git's clean check, submodules included, and each submodule's commits on no remote and stashes find nothing.
+// per checked out submodule with any: "<its path>:" then its changes, its commits on no remote and its stashes
+const SUBMODULE_LOSSES: &str = r#"lost=$(git status --porcelain; git log --oneline HEAD --branches --not --remotes; git stash list); [ -z "$lost" ] || printf '%s:\n%s\n' "$displaypath" "$lost""#;
+
+/// \brief What removing the worktree at `path` would lose in its checked out submodules, whose own repositories live in its git dir; empty when nothing.
+#[tauri::command(async)]
+fn worktree_losses(path: String) -> Result<String, String> {
+    git(not_option(&path)?, &["submodule", "foreach", "--quiet", "--recursive", SUBMODULE_LOSSES])
+}
+
+/// \brief Remove the clean worktree at `path`. git refuses one with checked out submodules unless forced, as forcing drops their repositories:
+/// forced only when the worktree's changes, submodules included, and its submodules' losses are all none.
 fn worktree_remove(repo: &str, path: &str) -> Result<String, String> {
     let path = not_option(path)?;
     match git_with_stderr(repo, &["worktree", "remove", path]) {
         Err(e) if e.contains("working trees containing submodules cannot be moved or removed") => {
             let changed = git(path, &["status", "--porcelain", "--ignore-submodules=none"])?;
-            let unpushed = git(path, &["submodule", "foreach", "--quiet", "--recursive", "git log --oneline HEAD --branches --not --remotes; git stash list"])?;
-            if !changed.trim().is_empty() || !unpushed.trim().is_empty() {
-                return Err(format!("{path} holds submodules with changes, or with commits or stashes on no remote, which removing it would lose:\n{changed}{unpushed}"));
+            let losses = worktree_losses(path.to_string())?;
+            if !changed.trim().is_empty() || !losses.trim().is_empty() {
+                return Err(format!("{path} holds changes, or submodules with commits or stashes on no remote, which removing it would lose:\n{changed}{losses}"));
             }
             git_with_stderr(repo, &["worktree", "remove", "--force", path])
         }
@@ -2621,7 +2630,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             already_in,
             initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
-            is_merged, has_identity, revert_lines, index_tree, stash_print, clone_cancel, tracing, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote,
+            is_merged, has_identity, revert_lines, index_tree, stash_print, clone_cancel, tracing, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
             pty::pty_spawn, pty::pty_write, pty::pty_resize, pty::pty_kill, askpass::askpass_reply
         ])
         .build(tauri::generate_context!())

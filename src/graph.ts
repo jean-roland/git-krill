@@ -486,8 +486,16 @@ export async function stepBack() {
 
 /** `git worktree remove`, forced after a warning when it has changes; its branch can go too. */
 async function removeWorktree(w: Worktree, branchToo = false) {
-  const [s, merged] = await Promise.all([invoke<Status>("status", { repo: w.path }).catch(() => null), !w.branch || run<boolean>("is_merged", { branch: w.branch }).catch(() => false)]);
-  const dirty = !!s && s.staged.length + s.unstaged.length > 0;
+  const [s, merged, losses] = await Promise.all([
+    invoke<Status>("status", { repo: w.path }).catch(() => null),
+    !w.branch || run<boolean>("is_merged", { branch: w.branch }).catch(() => false),
+    invoke<string>("worktree_losses", { path: w.path }).then((l) => l.trim(), () => ""),
+  ]);
+  const changed = !!s && s.staged.length + s.unstaged.length > 0;
+  // git removes a worktree with checked out submodules only by force, their own repositories with it: what they hold is listed, a long list cut
+  const force = changed || !!losses;
+  const lost = [changed && "its uncommitted changes", losses && "what its submodules hold"].filter(Boolean).join(" and ");
+  const lines = losses.split("\n"), held = lines.length > 12 ? [...lines.slice(0, 12), `… ${lines.length - 12} more lines`] : lines;
   // this one question covers the branch too: unmerged commits are named in it
   const unmerged = merged ? "" : ` (not merged into ${findRef(`refs/heads/${w.branch}`)?.upstream || status?.branch || "HEAD"})`;
   const r = repo;
@@ -497,7 +505,7 @@ async function removeWorktree(w: Worktree, branchToo = false) {
     const seen = `${r}\0${w.branch}`;
     if (andBranch) goneSeen.add(seen);
     // one toast for both, the branch's: git's line there has its last commit
-    const isRemoved = await gitOp(dirty ? "worktree-force-remove" : "worktree-remove", w.path, true, andBranch ? "" : undefined);
+    const isRemoved = await gitOp(force ? "worktree-force-remove" : "worktree-remove", w.path, true, andBranch ? "" : undefined);
     // the worktree kept: its branch is offered again once free
     if (!isRemoved && andBranch) goneSeen.delete(seen);
     if (!isRemoved || !andBranch) return;
@@ -506,10 +514,11 @@ async function removeWorktree(w: Worktree, branchToo = false) {
   };
   const branch = `${merged ? "delete" : "force delete"} branch`;
   // the question bold, what goes with it under it
-  const question = `Remove worktree ${basename(w.path)}${dirty ? " and lose its uncommitted changes" : ""}?\n`;
+  const question = `Remove worktree ${basename(w.path)}${lost ? ` and lose ${lost}` : ""}?\n`;
+  const inSubmodules = losses ? `\n\nIn its submodules, on no remote:\n${held.join("\n")}` : "";
   // asked from the branch: git deletes none a worktree has checked out
-  if (branchToo) return dialog(`${question}${w.branch} is checked out there: its folder is deleted, the branch with it${unmerged}.`, [], `Remove and ${branch}`, remove(true));
-  dialog(`${question}Its folder is deleted${w.branch ? `, its branch ${w.branch} stays${unmerged}` : ""}.`, [], dirty ? "Force remove" : "Remove", remove(false), w.branch ? [[`Remove and ${branch}`, remove(true)]] : []);
+  if (branchToo) return dialog(`${question}${w.branch} is checked out there: its folder is deleted, the branch with it${unmerged}.${inSubmodules}`, [], `Remove and ${branch}`, remove(true));
+  dialog(`${question}Its folder is deleted${w.branch ? `, its branch ${w.branch} stays${unmerged}` : ""}.${inSubmodules}`, [], force ? "Force remove" : "Remove", remove(false), w.branch ? [[`Remove and ${branch}`, remove(true)]] : []);
 }
 
 /** Eye toggle and menu on a remote's folder in the sidebar. */

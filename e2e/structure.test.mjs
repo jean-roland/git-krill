@@ -248,7 +248,7 @@ test("a worktree removed with its squash merged branch, gone on its remote, is n
   assert.equal(await k.js(() => [...document.querySelectorAll("#toasts .toast b")].filter((b) => b.textContent.includes("shipped was deleted")).length), 0);
 });
 
-test("a clean worktree with a checked out submodule is removed, unless that submodule holds a commit on no remote", async () => {
+test("a clean worktree with a checked out submodule is removed; one whose submodule holds a commit on no remote lists it and asks for Force remove", async () => {
   const top = join(dir, "tidepool"), wt = join(dir, "tidepool-subs");
   const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "protocol.file.allow=always", ...args], { cwd }).toString().trim();
   git(top, "worktree", "add", "-q", "-b", "subs", wt, "main");
@@ -258,19 +258,21 @@ test("a clean worktree with a checked out submodule is removed, unless that subm
   git(sub, "checkout", "-q", "-b", "side");
   git(sub, "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "side work");
   git(sub, "checkout", "-q", "--detach", "HEAD~1");
-  const remove = async () => {
+  // the remove question, its action button's label
+  const ask = async () => {
     await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
     await k.js(() => (document.querySelector('#sidebar [data-key="worktrees"]').open = true));
     await k.menu('#sidebar [data-key="worktrees"] .item', "subs");
     await k.click("#menu button", "Remove worktree");
-    await k.click("#dialog button.primary");
+    return k.until(() => !document.getElementById("dialog").hidden && document.querySelector("#dialog button.primary").textContent);
   };
-  await remove();
-  await k.until(() => [...document.querySelectorAll("#toasts .toast.err pre")].some((p) => p.textContent.includes("on no remote")));
+  assert.equal(await ask(), "Force remove");
+  assert.match(await k.js(() => document.getElementById("dialog").textContent), /vendor\/tidecalc:[\s\S]*side work/);
+  await k.keys("\uE00C");
   assert.ok(existsSync(wt));
-  await k.click(".toast.err .x");
   git(sub, "branch", "-q", "-D", "side");
-  await remove();
+  assert.equal(await ask(), "Remove");
+  await k.click("#dialog button.primary");
   await k.until(() => ![...document.querySelectorAll('#sidebar [data-key="worktrees"] .item')].some((r) => r.textContent.includes("subs")));
   assert.ok(!existsSync(wt));
   git(top, "branch", "-q", "-D", "subs");
