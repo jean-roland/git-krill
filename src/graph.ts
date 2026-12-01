@@ -506,12 +506,13 @@ async function removeWorktree(w: Worktree, branchToo = false) {
   const removed = `Removed worktree ${basename(w.path)}`;
   const remove = (andBranch: boolean) => async () => {
     // the refresh between the two ops finds the branch free of its worktree: not offered as gone on its remote, it is deleted next
-    const seen = `${r}\0${w.branch}`;
-    if (andBranch) goneSeen.add(seen);
+    // the mark set here only: one left by an earlier offer stays
+    const seen = `${r}\0${w.branch}`, marked = andBranch && !goneSeen.has(seen);
+    if (marked) goneSeen.add(seen);
     // one toast for both, the branch's: git's line there has its last commit
     const isRemoved = await gitOp(force ? "worktree-force-remove" : "worktree-remove", w.path, true, andBranch ? "" : undefined);
     // the worktree kept: its branch is offered again once free
-    if (!isRemoved && andBranch) goneSeen.delete(seen);
+    if (!isRemoved && marked) goneSeen.delete(seen);
     if (!isRemoved || !andBranch) return;
     // still in the tab it was asked from; else, or the branch kept, the removal is told alone
     if (repo !== r || !(await gitOp(merged ? "branch-delete" : "branch-force-delete", w.branch, true, `${removed} and deleted branch ${w.branch}`))) toast(removed, "", "info");
