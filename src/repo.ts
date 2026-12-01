@@ -364,28 +364,20 @@ export function pushBranch(branch: string) {
   if (mine && (!branch || up)) return gitOp("push");
   if (up) return gitOp("push-branch", branch);
   // by name: the branch the banner asked about, whichever is checked out by then
-  pushBanner(branch, `Where should "${branch}" push to and pull from?`, refs.remotes.includes("origin") ? "origin" : refs.remotes[0], [], (remote, to) => gitOp("push-branch-upstream", [remote, `${branch}:${to}`]));
+  pushBanner(branch, `Where should "${branch}" push to and pull from?`, refs.remotes.includes("origin") ? "origin" : refs.remotes[0], (remote, to) => gitOp("push-branch-upstream", [remote, `${branch}:${to}`]));
 }
 
-/** Push `branch` once to a remote and a name picked in a banner, its upstream kept; "From now on", its name kept, makes that remote its push remote. */
+/** Push `branch` to a remote and a name picked in a banner, its upstream kept: under its own name, that remote takes its next pushes too; under another, it is pushed once. */
 export function pushTo(branch: string) {
   const ref = findRef(`refs/heads/${branch}`), upRemote = ref?.upstream ? splitRemote(ref.upstream)[0] : "";
-  const later = h("input", { type: "checkbox" }) as HTMLInputElement;
-  const from = h("label", { title: "Its next pushes go there too; Pull still takes from its upstream" }, later, " From now on");
-  const name = pushBanner(branch, `Push "${branch}" to`, refs.remotes.find((r) => r !== upRemote) ?? refs.remotes[0], [from], (remote, to) =>
-    later.checked && to === branch ? gitOp("push-branch-remote", [remote, branch]) : gitOp("push-branch-to", [remote, `${branch}:${to}`]),
+  pushBanner(branch, `Push "${branch}" to`, refs.remotes.find((r) => r !== upRemote) ?? refs.remotes[0], (remote, to) =>
+    to === branch ? gitOp("push-branch-remote", [remote, branch]) : gitOp("push-branch-to", [remote, `${branch}:${to}`]),
   );
-  // its next pushes go under its own name: another one is pushed once
-  if (!name) return;
-  name.oninput = () => {
-    later.disabled = name.value.trim() !== branch;
-    if (later.disabled) later.checked = false;
-  };
 }
 
-/** A banner asking where `branch` goes: a remote, `start` picked first, and its name there, `extra` before the Push button, which hands both to `push`; returns the name field, none without a remote. */
-function pushBanner(branch: string, question: string, start: string, extra: HTMLElement[], push: (remote: string, to: string) => unknown) {
-  if (!refs.remotes.length) return void toast(`Push failed: ${branch}`, "This repository has no remote.", "err");
+/** A banner asking where `branch` goes: a remote, `start` picked first, and its name there, which its Push button hands to `push`. */
+function pushBanner(branch: string, question: string, start: string, push: (remote: string, to: string) => unknown) {
+  if (!refs.remotes.length) return toast(`Push failed: ${branch}`, "This repository has no remote.", "err");
   const remote = h("select", {}, ...refs.remotes.map((r) => h("option", { value: r, textContent: r })));
   remote.value = start;
   const name = h("input", { value: branch, spellcheck: false });
@@ -398,9 +390,8 @@ function pushBanner(branch: string, question: string, start: string, extra: HTML
   name.onkeydown = (e) => {
     if (e.key === "Enter") submit();
   };
-  showBanner(h("span", { textContent: question }), remote, h("span", { textContent: "/" }), name, ...extra, h("button", { className: "primary", textContent: "Push", onclick: submit }));
+  showBanner(h("span", { textContent: question }), remote, h("span", { textContent: "/" }), name, h("button", { className: "primary", textContent: "Push", onclick: submit }));
   name.select();
-  return name;
 }
 
 /** Undo (or redo) the last HEAD move krill made, if nothing moved HEAD since. */
