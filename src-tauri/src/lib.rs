@@ -2276,7 +2276,7 @@ fn git_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         autostash(&repo)?;
     }
     // a fetch runs beside the others: it would bring the changes back under a pull
-    let fetching = op.contains("fetch") || op == "pull-branch";
+    let fetching = op.contains("fetch") || op == "pull-branch" || op == "remote-add";
     let switching = op == "checkout" || op == "branch-create" || op == "pr-checkout";
     let out = match run_op(repo.clone(), op.clone(), arg.clone(), arg2.clone()) {
         // a switch the changes in progress block, which made nothing: they are kept aside around it
