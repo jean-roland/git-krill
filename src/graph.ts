@@ -342,11 +342,13 @@ export function renderSide() {
   fetchButton.classList.toggle("busy", fetchingAll.has(refs.repoTop));
   if (!refs.repoTop) Object.assign(fetchButton, { title: "Nothing to fetch: not a repo tool checkout" }).classList.add("off");
   paintRepoName();
+  // a branch or a tag on the checked out commit, named in a dialog
+  const createHere = (title: string, op: string) => () => dialog(title, [["Name", ""]], "Create", ([n]) => n && gitOp(op, [n, headHash()]));
   $("sidebar").replaceChildren(
-    section("local", "Local", local.length, () => local.map(localRow), true, "local", "Branches of the repository present on this computer"),
+    addButton(section("local", "Local", local.length, () => local.map(localRow), true, "local", "Branches of the repository present on this computer"), "Create a branch on the checked out commit and check it out", createHere("Create a branch", "branch-create")),
     addButton(section("remote", "Remote", remotes.size, () => [...remotes].map(([name, rows]) => remoteSection(section(`remote/${name}`, name, rows.length, () => rows.map(remoteRow), false, "globe", `Branches on ${name}, as the last fetch saw them`), name)), true, "remote", "Remotes of the repository and their branches"), "Add a remote", addRemote),
-    section("tags", "Tags", tags.length, () => tags.map(tagRow), false, "tag", "Tags of the repository"),
-    section("stashes", "Stashes", refs.stashes.length, () => refs.stashes.map(stashRow), false, "stash", "Changes put aside with Stash, newest first"),
+    addButton(section("tags", "Tags", tags.length, () => tags.map(tagRow), false, "tag", "Tags of the repository"), "Create a tag on the checked out commit", createHere("Create a tag", "tag-create")),
+    addButton(section("stashes", "Stashes", refs.stashes.length, () => refs.stashes.map(stashRow), false, "stash", "Changes put aside with Stash, newest first"), "Stash all changes", () => gitOp("stash-push")),
     // shown even empty, for their +: folded until opened
     addButton(section("worktrees", "Worktrees", live.length, () => live.map(worktreeRow), false, "worktree", "Folders checked out from this repository, each on its own branch"), "Create a worktree", () => createWorktree("", headHash(), status?.branch ?? "")),
     addButton(section("submodules", "Submodules", refs.submodules.length, () => refs.submodules.map(submoduleRow), false, "submodule", "Repositories nested in this one, each pinned to a commit"), "Add a submodule", addSubmodule),

@@ -184,6 +184,35 @@ test("a stash applies from the sidebar, then is dropped", async () => {
   await k.until(() => document.querySelector('#sidebar [data-key="stashes"] .n').textContent === "0");
 });
 
+test("the Local, Tags and Stashes sections' + create a branch and a tag on the checked out commit, and stash the changes", async () => {
+  const here = join(dir, "tidepool"), head = git(here, "rev-parse", "HEAD").trim(), stashes = git(here, "stash", "list");
+  const plus = (key) => k.js((key) => document.querySelector(`#sidebar [data-key="${key}"] > summary .add`).click(), key);
+  const name = async (n) => (await k.type("#dialog input", n), await k.click("#dialog button.primary"));
+  try {
+    await plus("local");
+    await name("plus-branch");
+    await k.until(() => document.getElementById("branch").textContent === "plus-branch");
+    await plus("tags");
+    await name("plus-tag");
+    await k.until(() => [...document.querySelectorAll("#graph .row .ref")].some((r) => r.textContent.includes("plus-tag")));
+    assert.equal(git(here, "rev-parse", "plus-tag^{commit}").trim(), head);
+    writeFileSync(join(here, "plus-note.txt"), "aside\n");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.until(() => document.querySelector('#unstaged .file[data-path="plus-note.txt"]'));
+    await plus("stashes");
+    await k.until(() => !document.querySelector('#unstaged .file[data-path="plus-note.txt"]'));
+    assert.equal(git(here, "stash", "list").split("\n").length, stashes.split("\n").length + 1);
+  } finally {
+    // the changes back, the demo's own among them
+    if (git(here, "stash", "list") !== stashes) git(here, "stash", "pop", "-q");
+    rmSync(join(here, "plus-note.txt"), { force: true });
+    git(here, "checkout", "-q", "main");
+    for (const [kind, n] of [["branch", "plus-branch"], ["tag", "plus-tag"]]) if (git(here, kind, "--list", n).trim()) git(here, kind, "-d", n);
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.until(() => document.getElementById("branch").textContent === "main");
+  }
+});
+
 test("Discard hunk takes one change out of the working tree", async () => {
   await k.click('#unstaged .file[data-path="src/tide.rs"]');
   await k.until(() => document.querySelectorAll("#diff-editor .hunk-discard").length === 2);
