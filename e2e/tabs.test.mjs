@@ -26,7 +26,7 @@ test("Settings open in a tab: the identity typed there lands in the global git c
   await k.js(() => [...document.querySelectorAll("#settings-box label")].find((l) => l.textContent.includes("in the background")).querySelector("input").click());
 });
 
-test("a tab opens with Ctrl+T; a repository's tab closed with Ctrl+W comes back with Ctrl+Shift+T", async () => {
+test("a tab opens with Ctrl+T; a repository's tab closed with Ctrl+W comes back with Ctrl+Shift+T, its top line in its badge's colour when open", async () => {
   const before = (await tabs()).length;
   await k.keys("\uE009", "t");
   await k.until((n) => document.querySelectorAll("#tablist .tab").length === n + 1, before);
@@ -38,6 +38,18 @@ test("a tab opens with Ctrl+T; a repository's tab closed with Ctrl+W comes back 
   await k.until((n) => document.querySelectorAll("#tablist .tab").length === n - 1, before);
   await k.keys("\uE009", "\uE008", "t");
   await k.until((n) => document.querySelectorAll("#tablist .tab").length === n && [...document.querySelectorAll("#tablist .tab")].some((t) => t.textContent.includes("tidepool")), before);
+  // open and in no group: its top line in its badge's colour
+  await k.click("#tablist .tab", "tidepool");
+  assert.ok(
+    await k.js(() => {
+      const tab = document.querySelector("#tablist .tab.on:not(.grouped)"), probe = document.createElement("i");
+      probe.style.color = getComputedStyle(tab.querySelector(".tab-badge")).backgroundColor;
+      document.body.append(probe);
+      const rgb = getComputedStyle(probe).color;
+      probe.remove();
+      return getComputedStyle(tab).boxShadow.includes(rgb);
+    }),
+  );
 });
 
 test("after a restart the tabs and settings come back as they were", async () => {
@@ -157,13 +169,13 @@ test("tabs gather under a group's chip, which folds them out of view and out of 
 });
 
 test("a repository's tab takes the color picked in its menu; Automatic gives its own back", async () => {
-  const badge = () => k.js(() => [...document.querySelectorAll("#tablist .tab")].find((e) => e.textContent.includes("tidepool")).querySelector(".tab-badge").style.getPropertyValue("--c").trim());
+  const badge = () => k.js(() => getComputedStyle([...document.querySelectorAll("#tablist .tab")].find((e) => e.textContent.includes("tidepool")).querySelector(".tab-badge")).getPropertyValue("--c").trim());
   const own = await badge();
   for (const [pick, color] of [["Red", "#e0524f"], ["Automatic", own]]) {
     await k.menu("#tablist .tab", "tidepool");
     await k.click("#menu button", "Color");
     await k.click("#submenu button", pick);
-    await k.until((color) => [...document.querySelectorAll("#tablist .tab")].find((e) => e.textContent.includes("tidepool")).querySelector(".tab-badge").style.getPropertyValue("--c").trim() === color, color);
+    await k.until((color) => getComputedStyle([...document.querySelectorAll("#tablist .tab")].find((e) => e.textContent.includes("tidepool")).querySelector(".tab-badge")).getPropertyValue("--c").trim() === color, color);
   }
   assert.equal(await badge(), own);
 });

@@ -715,7 +715,8 @@ function renderTabs() {
           className: `tab${i === active ? " on" : ""}${g ? " grouped" : ""}${picked.has(t) ? " picked" : ""}`,
           title: t.repo,
           hidden: !!g?.folded,
-          style: g ? `--g: ${TAB_COLORS[g.color][1]}` : "",
+          // its badge's colour, its open line's too; a group's line in the group's
+          style: [t.repo && `--c: ${badgeColor(t.parent || t.repo)}`, g && `--g: ${TAB_COLORS[g.color][1]}`].filter(Boolean).join("; "),
           onclick: (e: MouseEvent) => pickOrSwitch(e, i),
           onpointerdown: (e: PointerEvent) => dragTabs(e, [t], null),
           onauxclick: (e: MouseEvent) => e.button === 1 && closeTab(i),
@@ -724,7 +725,7 @@ function renderTabs() {
         // a repo's initial on a colour of its own, so tabs tell apart at a glance
         // a worktree or a submodule wears its repository's badge
         t.repo
-          ? h("span", { className: "tab-badge", textContent: tabName(t)[0]?.toUpperCase() ?? "", style: `--c: ${badgeColor(t.parent || t.repo)}` })
+          ? h("span", { className: "tab-badge", textContent: tabName(t)[0]?.toUpperCase() ?? "" })
           : ico(t.settings ? ICONS.settings : ICONS.home),
         h("span", { className: "tab-name", textContent: tabName(t) }),
         h("button", { className: "x", textContent: "×", title: "Close (Ctrl+W)", onclick: (e: Event) => (e.stopPropagation(), closeTab(i)) }),
