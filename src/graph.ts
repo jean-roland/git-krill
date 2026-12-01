@@ -518,12 +518,19 @@ function remoteSection(d: HTMLElement, name: string) {
       ["Fetch", () => gitOp("fetch-remote", name)],
       ["Edit", () => editRemote(name)],
       [hidden ? "Show" : "Hide", () => toggleRemote(name)],
-      ["Remove", () => ask(`Remove remote ${name}? Its branches as last fetched go from this computer, and the branches following them lose their upstream. Nothing changes on ${name} itself.`, "Remove").then((ok) => ok && gitOp("remote-remove", name))],
+      ["Remove", () => removeRemote(name)],
       null,
       ["Copy link", async () => copy(await webUrl(name))],
     ]);
   d.classList.toggle("hidden-remote", hidden);
   return d;
+}
+
+async function removeRemote(name: string) {
+  const ok = await ask(`Remove remote ${name}? Its branches as last fetched go from this computer, and the branches following them lose their upstream. Nothing changes on ${name} itself.`, "Remove");
+  if (!ok || !(await gitOp("remote-remove", name))) return;
+  // one added again under this name shows
+  store(`hidden-remotes:${repo}`, JSON.stringify(hiddenRemotes().filter((r) => r !== name)));
 }
 
 async function editRemote(name: string) {
