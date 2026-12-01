@@ -227,6 +227,11 @@ class Krill {
   /** The window as an image, against e2e/golden/<name>.png: a few pixels may differ. */
   async shot(name) {
     await this.js(() => document.activeElement?.blur());
+    // the activity sweep comes with any background call past 300 ms, one starting after settle() included: no part of what a shot checks
+    await this.js(() => {
+      if (document.getElementById("e2e-no-sweep")) return;
+      document.head.append(Object.assign(document.createElement("style"), { id: "e2e-no-sweep", textContent: "header::after { animation: none !important; }" }));
+    });
     await this.settle();
     const png = Buffer.from(await this.cmd("GET", "screenshot"), "base64");
     mkdirSync(join(ROOT, "e2e/out"), { recursive: true });
@@ -237,7 +242,8 @@ class Krill {
     const [a, b] = [readFileSync(golden), png].map((p) => PNG.sync.read(p));
     if (a.width !== b.width || a.height !== b.height) throw new Error(`${name}: ${b.width}×${b.height}, the golden is ${a.width}×${a.height}`);
     const diff = new PNG({ width: a.width, height: a.height });
-    const n = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0.1 });
+    // 0.2: the avatars' antialiasing shifts colours under it between runs (measured: 0-1 px left), where a word, a colour or a 2 px move changed stays over 100 px
+    const n = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0.2 });
     // antialiasing moves a few pixels between runs; a word changed is hundreds
     if (n > 100) {
       writeFileSync(join(ROOT, "e2e/out", `${name}.diff.png`), PNG.sync.write(diff));
