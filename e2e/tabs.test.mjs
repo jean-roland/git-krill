@@ -238,6 +238,24 @@ test("tabs Ctrl+clicked go into a new group with the open one, from their menu",
   assert.equal(await k.js(() => document.querySelectorAll("#tablist .tab.picked").length), 0);
 });
 
+test("every click on a group's chip counts, fast ones too: an even number leaves it as it was, an odd one flips it", async () => {
+  const chip = '#tablist .tab-group';
+  const folded = () => k.js(() => [...document.querySelectorAll("#tablist .tab-group")].find((c) => c.textContent === "trio").classList.contains("folded"));
+  // `n` clicks in a row, as fast as a hand: each one the next of a multi-click
+  const clicks = (n) => k.js((n) => { for (let i = 1; i <= n; i++) [...document.querySelectorAll("#tablist .tab-group")].find((c) => c.textContent === "trio").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: i })); }, n);
+  const was = await folded();
+  await k.until((chip) => document.querySelector(chip), chip);
+  await clicks(4);
+  await k.settle();
+  assert.equal(await folded(), was);
+  await clicks(3);
+  await k.until((was) => [...document.querySelectorAll("#tablist .tab-group")].find((c) => c.textContent === "trio").classList.contains("folded") !== was, was);
+  await k.settle();
+  assert.equal(await folded(), !was);
+  await clicks(1);
+  await k.until((was) => [...document.querySelectorAll("#tablist .tab-group")].find((c) => c.textContent === "trio").classList.contains("folded") === was, was);
+});
+
 test("Shift+click picks the tabs in view from the open one to the one clicked; a plain click drops them", async () => {
   for (let i = 0; i < 3; i++) await k.keys("\uE009", "t");
   const n = (await tabs()).length;

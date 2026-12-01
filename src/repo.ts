@@ -746,10 +746,7 @@ function groupChip(g: TabGroup) {
       className: `tab-group${g.folded ? " folded" : ""}`,
       title: own.map(tabName).join("\n"),
       style: `--g: ${TAB_COLORS[g.color][1]}`,
-      // a double-click's second click would fold back what the first opened
-      onclick: (e: MouseEvent) => {
-        if (!dragged && e.detail < 2) foldGroup(g);
-      },
+      onclick: () => dragged || clickGroup(g),
       onpointerdown: (e: PointerEvent) => dragTabs(e, own, g),
       oncontextmenu: (e: MouseEvent) => popup(e, groupMenu(g)),
     },
@@ -773,10 +770,29 @@ function nextShown(from: number, skip: TabGroup | null = null) {
   return shown.find((k) => k >= from) ?? shown.pop();
 }
 
-/** Fold group `g`'s tabs away, or back; one group open at a time, it opens on its last tab, the others folding. The open tab folded away hands over to the next tab in view, else to a new tab. */
-async function foldGroup(g: TabGroup) {
-  // the state asked for: a second click during the switch asks the same
-  const fold = !g.folded;
+// per group, while its fold or open runs: the state the clicks since ask for
+const foldAsked = new Map<TabGroup, boolean>();
+
+/** A click on group `g`'s chip flips the state asked for; clicks while a fold or an open runs count too, the last state asked for reached once it ends. */
+function clickGroup(g: TabGroup) {
+  const running = foldAsked.has(g);
+  foldAsked.set(g, !(running ? foldAsked.get(g)! : g.folded));
+  if (!running) settleGroup(g);
+}
+
+/** Fold or open group `g` until it is as its clicks last asked. */
+async function settleGroup(g: TabGroup) {
+  for (let asked = foldAsked.get(g)!; asked !== g.folded; asked = foldAsked.get(g)!) {
+    const was = g.folded;
+    await foldGroup(g, asked);
+    // unsaved edits kept it as it was
+    if (g.folded === was) break;
+  }
+  foldAsked.delete(g);
+}
+
+/** Fold group `g`'s tabs away (`fold`), or back; one group open at a time, it opens on its last tab, the others folding. The open tab folded away hands over to the next tab in view, else to a new tab. */
+async function foldGroup(g: TabGroup, fold: boolean) {
   if (!fold && oneGroupOpen()) {
     const last = g.last && g.last.group === g ? tabs.indexOf(g.last) : -1;
     return switchTab(last >= 0 ? last : tabs.findIndex((t) => t.group === g));
