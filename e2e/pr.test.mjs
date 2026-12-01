@@ -188,12 +188,18 @@ test("a draft pull request comes from a branch's menu, its title from the last c
   await k.click("#menu button", "Create pull request");
   assert.equal(await k.js(() => document.querySelector("#dialog input").value), "Say what the tide counts");
   assert.deepEqual(await k.js(() => [...document.querySelectorAll("#dialog select option")].map((o) => o.value)), ["", "docs/tides", "feature/moon", "main"]);
-  await k.type("#dialog textarea", "Hours, not tides.");
+  await k.type("#dialog textarea", "Hours, **not** tides.");
+  // the description's Markdown previewed, then written on
+  await k.click("#dialog .dlg-tab", "Preview");
+  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-preview strong")?.textContent), "not");
+  assert.ok(await k.js(() => document.querySelector("#dialog textarea").hidden));
+  await k.click("#dialog .dlg-tab", "Write");
+  assert.ok(await k.js(() => document.querySelector("#dialog .dlg-preview").hidden && document.activeElement === document.querySelector("#dialog textarea")));
   await k.js(() => (document.querySelector("#dialog select").value = "docs/tides"));
   await k.click("#dialog button", "Create draft");
   await k.until(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Created pull request #9")));
   const args = JSON.parse(readFileSync(join(gh, "created"), "utf8"));
-  for (const a of ["--head=fix/typo", "--title=Say what the tide counts", "--body=Hours, not tides.", "--base=docs/tides", "--draft"]) assert.ok(args.includes(a), a);
+  for (const a of ["--head=fix/typo", "--title=Say what the tide counts", "--body=Hours, **not** tides.", "--base=docs/tides", "--draft"]) assert.ok(args.includes(a), a);
 });
 
 test("a fork remote's branch opens a pull request too, its owner naming the head, the same name a base", async () => {

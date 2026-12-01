@@ -233,6 +233,28 @@ function createPr(ref: string) {
     (v) => make(v, false),
     [["Create draft", (v) => make(v, true)]],
   );
+  addPreview($("dialog").querySelector("textarea")!, p.remote);
+}
+
+/** A Preview button on `text`'s label: the description as the server will show it, Write back to the text. */
+function addPreview(text: HTMLTextAreaElement, remote: string) {
+  const view = h("div", { className: "dlg-preview", hidden: true, onclick: followPrLink, onauxclick: followPrLink });
+  const toggle = h("button", { className: "dlg-tab", textContent: "Preview" });
+  toggle.onclick = async () => {
+    const toPreview = view.hidden;
+    if (toPreview) {
+      const md = await markdown(await webUrl(remote));
+      view.innerHTML = md(text.value || "*Nothing to preview*");
+      // the text's height kept: the dialog does not jump
+      view.style.minHeight = `${text.offsetHeight}px`;
+    }
+    view.hidden = !toPreview;
+    text.hidden = toPreview;
+    toggle.textContent = toPreview ? "Write" : "Preview";
+    if (!toPreview) text.focus();
+  };
+  text.previousElementSibling!.append(toggle);
+  text.after(view);
 }
 
 // the pull request on show
