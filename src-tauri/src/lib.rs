@@ -2363,12 +2363,21 @@ fn push_target(repo: &str, b: &str) -> Option<(String, String)> {
     let out = git(repo, &["for-each-ref", "--format=%(push:remotename)%00%(push)%00%(upstream:remotename)", &format!("refs/heads/{b}")]).ok()?;
     let mut fields = out.trim_end().split('\0');
     let (remote, tracking, upstream) = (fields.next()?, fields.next()?, fields.next()?);
+    push_dest(remote, tracking, upstream, b, is_push_simple(repo))
+}
+
+/// \brief Whether push.default is simple, git's default.
+fn is_push_simple(repo: &str) -> bool {
+    git(repo, &["config", "push.default"]).map_or(true, |mode| mode.trim() == "simple")
+}
+
+/// \brief Where `git push` sends branch `b`, from its %(push:remotename), %(push) and %(upstream:remotename): (remote, full ref there), or None.
+fn push_dest(remote: &str, tracking: &str, upstream: &str, b: &str, simple: bool) -> Option<(String, String)> {
     // @{push} names the destination's remote-tracking branch; push:remoteref is set only by a remote's push refspec
     if let Some(there) = tracking.strip_prefix(&format!("refs/remotes/{remote}/")) {
         return Some((remote.to_string(), format!("refs/heads/{there}")));
     }
     // git leaves @{push} empty for push.default simple to another remote than the upstream's, where `git push` sends the branch under its own name
-    let simple = git(repo, &["config", "push.default"]).map_or(true, |mode| mode.trim() == "simple");
     (simple && !remote.is_empty() && !upstream.is_empty() && remote != upstream).then(|| (remote.to_string(), format!("refs/heads/{b}")))
 }
 
@@ -2395,11 +2404,12 @@ fn pull_branch(repo: &str, b: &str) -> Result<String, String> {
     git_with_stderr(repo, &["fetch", not_option(&remote)?, &format!("{there}:refs/heads/{b}")])
 }
 
-/// Push branch `b` to `remote` as `there` (`spec` is "b:there"), set as its upstream: the branch named, whichever is checked out.
-fn push_branch_upstream(repo: &str, remote: &str, spec: &str) -> Result<String, String> {
-    let (b, there) = spec.split_once(':').ok_or("A branch's first push names it and its name on the remote")?;
+/// Push branch `b` to `remote` as `there` (`spec` is "b:there"), `flags` first: the branch named, whichever is checked out.
+fn push_branch_as(repo: &str, remote: &str, spec: &str, flags: &[&str]) -> Result<String, String> {
+    let (b, there) = spec.split_once(':').ok_or("A push to a remote of choice names the branch and its name there")?;
     let refspec = format!("refs/heads/{}:refs/heads/{}", branch_name(repo, b)?, branch_name(repo, there)?);
-    git_with_stderr(repo, &["push", "-u", not_option(remote)?, &refspec])
+    let args: Vec<&str> = ["push"].into_iter().chain(flags.iter().copied()).chain([not_option(remote)?, refspec.as_str()]).collect();
+    git_with_stderr(repo, &args)
 }
 
 fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result<String, String> {
@@ -2544,7 +2554,7 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "push-branch-force" => return push_branch(&repo, &arg, &["--force-with-lease", "--force-if-includes"]),
         "pull-branch" => return pull_branch(&repo, &arg),
         // a branch's first push: arg is the remote, arg2 "branch:its name there"
-        "push-branch-upstream" => return push_branch_upstream(&repo, &arg, &arg2),
+        "push-branch-upstream" => return push_branch_as(&repo, &arg, &arg2, &["-u"]),
         // worktree only: the restored file shows up unstaged, for review
         "restore-file" => vec!["restore", "--source", not_option(&arg)?, "--", &arg2],
         "checkout" => vec!["checkout", not_option(&arg)?],

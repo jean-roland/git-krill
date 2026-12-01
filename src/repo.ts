@@ -360,27 +360,26 @@ export function pushBranch(branch: string) {
   const mine = branch === (status?.branch ?? ""), up = findRef(`refs/heads/${branch}`)?.upstream ?? "";
   if (mine && (!branch || up)) return gitOp("push");
   if (up) return gitOp("push-branch", branch);
+  // by name: the branch the banner asked about, whichever is checked out by then
+  pushBanner(branch, `Where should "${branch}" push to and pull from?`, refs.remotes.includes("origin") ? "origin" : refs.remotes[0], [], (remote, to) => gitOp("push-branch-upstream", [remote, `${branch}:${to}`]));
+}
+
+/** A banner asking where `branch` goes: a remote, `start` picked first, and its name there, `extra` before the Push button, which hands both to `push`. */
+function pushBanner(branch: string, question: string, start: string, extra: HTMLElement[], push: (remote: string, to: string) => unknown) {
   if (!refs.remotes.length) return toast(`Push failed: ${branch}`, "This repository has no remote.", "err");
   const remote = h("select", {}, ...refs.remotes.map((r) => h("option", { value: r, textContent: r })));
-  remote.value = refs.remotes.includes("origin") ? "origin" : refs.remotes[0];
+  remote.value = start;
   const name = h("input", { value: branch, spellcheck: false });
   const submit = () => {
     const to = name.value.trim();
     if (!to) return;
     hideBanner();
-    // by name: the branch the banner asked about, whichever is checked out by then
-    gitOp("push-branch-upstream", [remote.value, `${branch}:${to}`]);
+    push(remote.value, to);
   };
   name.onkeydown = (e) => {
     if (e.key === "Enter") submit();
   };
-  showBanner(
-    h("span", { textContent: `Where should "${branch}" push to and pull from?` }),
-    remote,
-    h("span", { textContent: "/" }),
-    name,
-    h("button", { className: "primary", textContent: "Push", onclick: submit }),
-  );
+  showBanner(h("span", { textContent: question }), remote, h("span", { textContent: "/" }), name, ...extra, h("button", { className: "primary", textContent: "Push", onclick: submit }));
   name.select();
 }
 
