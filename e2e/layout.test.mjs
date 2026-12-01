@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { launch, repo } from "./driver.mjs";
+
+const lines = (n, at) => Array.from({ length: n }, (_, i) => (at.includes(i + 1) ? `line ${i + 1} changed` : `line ${i + 1}`)).join("\n") + "\n";
+
+let k;
+before(async () => {
+  const dir = repo(({ git, commit, write }) => {
+    write("long.txt", lines(400, []));
+    git("add", ".");
+    commit("Add a long file");
+    write("long.txt", lines(400, [100, 300]));
+  });
+  k = await launch(dir);
+});
+after(() => k?.quit());
+
+// where the text of line 300 is on screen, in px from the window's top; null out of view
+// Monaco draws spaces as no-break ones
+const line300 = () => [...document.querySelectorAll("#diff .view-line")].find((l) => l.textContent.replace(/\s+/g, " ").trim() === "line 300 changed")?.getBoundingClientRect().top ?? null;
+const mode = () => k.js(() => document.querySelector("[data-mode].on")?.dataset.mode);
+
+test("a hunk's Inline button and Alt+H, Alt+I, Alt+S switch the layout, the line being read kept where it is on screen", async () => {
+  await k.click('#unstaged .file[data-path="long.txt"]');
+  await k.click('[data-mode="hunk"]');
+  await k.until(() => document.querySelectorAll("#diff .hunk-bar").length === 2);
+  const was = await k.until(line300);
+  await k.js(() => [...document.querySelectorAll("#diff .hunk-bar")].find((b) => b.textContent.includes("+300,")).querySelector(".hunk-inline").click());
+  await k.until(() => document.querySelector('[data-mode="inline"]').classList.contains("on"));
+  await k.settle();
+  // the whole file above it now: without the anchor, line 300 would be far below the view
+  const near = async () => {
+    const at = await k.js(line300);
+    assert.ok(at !== null && Math.abs(at - was) <= 2, `line 300 at ${at}, was ${was}`);
+  };
+  await near();
+  for (const [letter, layout] of [["h", "hunk"], ["s", "split"], ["i", "inline"]]) {
+    await k.keys("", letter);
+    await k.until((layout) => document.querySelector("[data-mode].on")?.dataset.mode === layout, layout);
+    await k.settle();
+    await near();
+  }
+  assert.equal(await mode(), "inline");
+});

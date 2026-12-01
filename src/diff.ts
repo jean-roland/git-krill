@@ -235,9 +235,28 @@ function setOptions(o: Monaco.editor.IDiffEditorOptions) {
   editor().getModifiedEditor().updateOptions({ minimap });
 }
 
+/** The line a layout switch keeps in place, on the new side: the cursor's when in view, else the first in view; and its distance from the view's top, in px. */
+function anchorLine() {
+  const me = editor().getModifiedEditor(), at = me.getPosition()?.lineNumber ?? 0, seen = me.getVisibleRanges();
+  const line = seen.some((r) => r.startLineNumber <= at && at <= r.endLineNumber) ? at : seen[0]?.startLineNumber;
+  return line ? { line, offset: me.getTopForLineNumber(line) - me.getScrollTop() } : null;
+}
+
+/** Hunk, Inline or Split, remembered for the next diffs; the line being read stays where it is on screen. */
 export function setMode(m: Mode) {
+  const keep = diffView ? anchorLine() : null;
   store("diff-mode", m);
   applyMode();
+  if (!keep) return;
+  // the folds open or close with the diff's next layout: the line is put back after it
+  const me = editor().getModifiedEditor();
+  requestAnimationFrame(() => me.setScrollTop(me.getTopForLineNumber(keep.line) - keep.offset));
+}
+
+/** Hunk `c` in the whole file: Inline, its first line where it was. */
+function inlineAt(c: LineChange) {
+  editor().getModifiedEditor().setPosition({ lineNumber: Math.max(c.ms, 1), column: 1 });
+  setMode("inline");
 }
 
 /** The Diff view's layout: images side by side; Monaco cannot fold a file loaded on request, so Inline stands in for Hunk there. */
@@ -266,7 +285,7 @@ function applyMode() {
   const [prev, next, hunk, inline, split] = diffButtons();
   // on top of paintSides' dimming, which clears it for a text diff: no diff to lay out in the File view; images, only side by side and no change to step to; Monaco cannot fold a file that big
   (file ? [prev, next, hunk, inline, split] : d?.drawn ? [prev, next, hunk, inline] : full ? [hunk] : []).forEach((b) => b.classList.add("off"));
-  hunk.dataset.title = full ? "Can't show hunks for files over 10 MB" : "Changed hunks only";
+  hunk.dataset.title = full ? "Can't show hunks for files over 10 MB" : "Changed hunks only (Alt+H)";
   tipDiffOnly(file);
   document.querySelectorAll<HTMLElement>("[data-dview]").forEach((b) => b.classList.toggle("on", (b.dataset.dview === "file") === file));
   const diff = document.querySelector<HTMLElement>('[data-dview="diff"]')!;
@@ -386,7 +405,7 @@ function updateHunkBars() {
   const shown = viewMode() === "hunk" ? hunks : [];
   const bar = (c: LineChange, buttons: boolean) => {
     const count = (s: number, e: number) => (e ? e - s + 1 : 0);
-    const el = h("div", { className: "hunk-bar" }, h("span", { textContent: `@@ -${c.os},${count(c.os, c.oe)} +${c.ms},${count(c.ms, c.me)} @@` }));
+    const el = h("div", { className: "hunk-bar" }, h("span", { textContent: `@@ -${c.os},${count(c.os, c.oe)} +${c.ms},${count(c.ms, c.me)} @@` }), h("button", { className: "hunk-inline", textContent: "Inline", title: "This hunk in the whole file (Alt+I)", onclick: () => inlineAt(c) }));
     if (buttons)
       for (const [act, label] of acts) {
         el.append(h("button", { className: `hunk-${act}`, textContent: label, onclick: () => (act === "revert" ? revertLines(allLines([c]), "a hunk") : applyLines(allLines([c]), act as "stage" | "unstage" | "discard")) }));

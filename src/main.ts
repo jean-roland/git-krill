@@ -82,6 +82,9 @@ addEventListener("focus", () => (autoFetch(), loadPrs()));
 // every minute, a fetch once the Settings tab's interval has passed
 setInterval(() => autoFetch(fetchMinutes() * 60_000), 60_000);
 document.querySelectorAll<HTMLElement>("[data-mode]").forEach((b) => (b.onclick = () => setMode(b.dataset.mode as Mode)));
+// Alt+H, I and S: by the letter, or the key's place for macOS's Option symbols
+const LAYOUT_KEYS: Record<string, Mode> = { h: "hunk", i: "inline", s: "split", KeyH: "hunk", KeyI: "inline", KeyS: "split" };
+const layoutKey = (e: KeyboardEvent): Mode | undefined => LAYOUT_KEYS[e.key.toLowerCase()] ?? LAYOUT_KEYS[e.code];
 document.querySelectorAll<HTMLElement>("[data-dview]").forEach((b) => (b.onclick = () => setFileView(b.dataset.dview === "file")));
 document.querySelectorAll<HTMLElement>("[data-svg]").forEach((b) => (b.onclick = () => setSvgView(b.dataset.svg!)));
 $("new-tab").onclick = addTab;
@@ -428,6 +431,7 @@ addEventListener("keydown", (e) => {
   // text or preview, hex or symbols: the half of the switch not lit
   else if (e.altKey && !mod(e) && !asking && (key === "p" || e.code === "KeyP") && $("svg-view").offsetParent) (e.preventDefault(), $("svg-view").querySelector<HTMLElement>("[data-svg]:not(.on)")?.click());
   else if (mod(e) && !e.altKey && !e.shiftKey && key === "b" && [...foldButtons].some((b) => b.offsetParent)) (e.preventDefault(), flipFold());
+  else if (e.altKey && !mod(e) && !asking && layoutKey(e) && document.querySelector<HTMLElement>(`[data-mode="${layoutKey(e)}"]:not(.off)`)?.offsetParent) (e.preventDefault(), setMode(layoutKey(e)!));
   // the rebase plan's keys, unless a dialog, a menu, a diff over it or a field has them
   else if ($("dialog").hidden && $("menu").hidden && $("diff").hidden && !(e.target as HTMLElement).closest?.("select, input, textarea") && rebaseKey(e)) e.preventDefault();
   else if (e.key === "F5") (e.preventDefault(), refresh());
