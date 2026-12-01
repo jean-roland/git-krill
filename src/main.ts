@@ -6,7 +6,7 @@ import { rebaseKey } from "./rebase";
 import { SORTS, amending, commit, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setMsg } from "./panel";
 import { $, ICONS, ask, closeDialog, dismissToast, hideBanner, input, mod, onCtrlEnter, pickDir, popup, say, store, svg, warnNoGit } from "./ui";
 import { closeFind, drawRows, findStep, findTyped, stepBack, laneBarScrolled, openFind, paintSelection, refsFit, scrollLanes, showRow, shown, wheelLanes } from "./graph";
-import { Change, Tab, active, addTab, autoFetch, cloneDialog, closeTab, fetchMinutes, gitOp, opInfo, newTabMenu, nextTab, openPicked, openRepo, openSettings, paintPull, pull, pullMenu, push, refresh, renderTabHits, reopenTab, repo, restoreTabs, run, selection, status, switchTab, tabs, undoMenu, undoRedo } from "./repo";
+import { Change, Tab, active, addTab, autoFetch, cloneDialog, closeTab, fetchMinutes, gitOp, opInfo, newTabMenu, nextTab, openPicked, openRepo, openSettings, paintPull, paintStash, pull, pullMenu, push, refresh, renderTabHits, reopenTab, repo, restoreTabs, run, selection, stash, stashMenu, status, switchTab, tabs, undoMenu, undoRedo } from "./repo";
 import { askIdentity, checkTools, checkUpdate, noIdentity } from "./settings";
 import { terms, toggleTerm } from "./terminal";
 import { closePr, followPrLink, loadPrs } from "./pr";
@@ -74,6 +74,10 @@ document.querySelectorAll<HTMLElement>("[data-op]").forEach((b) => (b.onclick = 
 $("pull-mode").onclick = pullMenu;
 $("pull").oncontextmenu = (e) => (e.preventDefault(), pullMenu(e));
 paintPull();
+$("stash").onclick = stash;
+$("stash-mode").onclick = stashMenu;
+$("stash").oncontextmenu = (e) => (e.preventDefault(), stashMenu(e));
+paintStash();
 addEventListener("focus", () => (autoFetch(), loadPrs()));
 // every minute, a fetch once the Settings tab's interval has passed
 setInterval(() => autoFetch(fetchMinutes() * 60_000), 60_000);

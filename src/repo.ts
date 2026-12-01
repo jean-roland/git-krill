@@ -99,6 +99,7 @@ const PROTECTED = /GH006|Changes must be made through a pull request|protected b
 const NET_OPS = new Set(["fetch", "fetch-remote", "remote-add", "pr-checkout", "pull", "push", "push-upstream", "push-branch", "push-branch-force", "push-branch-upstream", "pull-branch", "tag-push", "push-delete", "tag-rename"]);
 // how Pull reconciles a diverged branch, by git_op's pull argument
 const PULLS: Record<string, string> = { "": "fast-forward if possible", "ff-only": "fast-forward only", rebase: "rebase" };
+const STASHES: Record<string, string> = { "": "at once", ask: "asking a message first" };
 
 export let tabs: Tab[] = [];
 export let active = 0;
@@ -321,6 +322,16 @@ export const pullMenu = (e: MouseEvent) =>
 const pruneLfs = () => ask("Delete the local copies of old LFS file versions? The checked out, recent and unpushed ones stay; the others download again when needed.", "Prune").then((ok) => ok && gitOp("lfs-prune"));
 
 export const paintPull = () => ($("pull").title = `Pull, ${PULLS[store("pull-mode") ?? ""]}`);
+
+/** Stash every change under a message asked first; left empty, git's own. */
+export const stashAsking = () => dialog("Stash all changes", [["Message (empty: git's own, WIP on the branch)", ""]], "Stash", ([m]) => gitOp("stash-push", m));
+
+export const stash = () => (store("stash-mode") ? stashAsking() : gitOp("stash-push"));
+
+/** The Stash modes under the toolbar's caret: picking one makes it the default and stashes. */
+export const stashMenu = (e: MouseEvent) => menuUnder(e, modeItems(STASHES, "stash-mode", "Stash", paintStash, stash));
+
+export const paintStash = () => ($("stash").title = `Stash all changes, ${STASHES[store("stash-mode") ?? ""]}`);
 
 /** Push; a branch without upstream first asks where to, in a banner. */
 export function push() {

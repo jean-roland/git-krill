@@ -55,7 +55,7 @@ test("Stash puts the rest away, Pop brings it back", async () => {
   // the sidebar's count
   const stashes = () => k.js(() => +[...document.querySelectorAll("#sidebar summary")].find((s) => s.textContent.includes("Stashes")).querySelector(".n").textContent);
   const before = await stashes();
-  await k.click('[data-op="stash-push"]');
+  await k.click("#stash");
   await k.until((n) => +[...document.querySelectorAll("#sidebar summary")].find((s) => s.textContent.includes("Stashes")).querySelector(".n").textContent > n, before);
   await k.click('[data-op="stash-pop"]');
   await k.until(() => document.querySelector('#unstaged .file[data-path="src/units.rs"]')?.getClientRects().length);

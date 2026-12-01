@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -22,7 +23,7 @@ const onWip = () => k.js(() => !!document.querySelector("#graph .row.sel")?.text
 
 test("stashing everything stays on the work in progress, WIP row clicked or not", async () => {
   assert.ok(await onWip());
-  await k.click('[data-op="stash-push"]');
+  await k.click("#stash");
   await k.until(() => +document.querySelector('#sidebar [data-key="stashes"] .n')?.textContent === 1);
   await k.settle();
   assert.ok(await onWip());
@@ -35,4 +36,23 @@ test("a single file stashes from its own menu", async () => {
   await k.click("#menu button", "Stash file");
   await k.until(() => +document.querySelector('#sidebar [data-key="stashes"] .n')?.textContent === 2 && !document.querySelector('#unstaged .file[data-path="tide.txt"]'));
   assert.equal(await stashes(), 2);
+});
+
+test("the Stash caret's mode asks a message first, kept for the next Stash; the button's right-click sets it back", async () => {
+  writeFileSync(join(dir, "tide.txt"), "flood\n");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.until(() => document.querySelector('#unstaged .file[data-path="tide.txt"]'));
+  await k.click("#stash-mode");
+  await k.click("#menu button", "Stash, asking a message first");
+  await k.type("#dialog input", "flood aside");
+  await k.click("#dialog button.primary");
+  await k.until(() => !document.querySelector('#unstaged .file[data-path="tide.txt"]'));
+  assert.match(execFileSync("git", ["stash", "list"], { cwd: dir }).toString().split("\n")[0], /: flood aside$/);
+  await k.click("#stash");
+  await k.until(() => !document.getElementById("dialog").hidden);
+  await k.keys("\uE00C");
+  await k.menu("#stash");
+  await k.click("#menu button", "Stash, at once");
+  await k.until(() => document.getElementById("stash").title === "Stash all changes, at once");
+  assert.equal(await k.js(() => document.getElementById("dialog").hidden), true);
 });
