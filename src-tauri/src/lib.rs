@@ -1713,6 +1713,23 @@ fn edit_remote(repo: String, name: String, new_name: String, fetch: String, push
     Ok(())
 }
 
+/// \brief Remove the clean worktree at `path`. git refuses one with checked out submodules unless forced, as forcing drops their own repositories under its git dir:
+/// forced only when git's clean check, submodules included, and each submodule's commits on no remote and stashes find nothing.
+fn worktree_remove(repo: &str, path: &str) -> Result<String, String> {
+    let path = not_option(path)?;
+    match git_with_stderr(repo, &["worktree", "remove", path]) {
+        Err(e) if e.contains("working trees containing submodules cannot be moved or removed") => {
+            let changed = git(path, &["status", "--porcelain", "--ignore-submodules=none"])?;
+            let unpushed = git(path, &["submodule", "foreach", "--quiet", "--recursive", "git log --oneline HEAD --branches --not --remotes; git stash list"])?;
+            if !changed.trim().is_empty() || !unpushed.trim().is_empty() {
+                return Err(format!("{path} holds submodules with changes, or with commits or stashes on no remote, which removing it would lose:\n{changed}{unpushed}"));
+            }
+            git_with_stderr(repo, &["worktree", "remove", "--force", path])
+        }
+        out => out,
+    }
+}
+
 /// \brief Open `path` with the desktop's default app, or the folder holding it.
 #[tauri::command(async)]
 fn open_default(repo: String, path: String, folder: bool) -> Result<(), String> {
@@ -2394,6 +2411,7 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
             let [branch, from]: [String; 2] = serde_json::from_str(&arg2).map_err(|e| e.to_string())?;
             return git_with_stderr(&repo, &["worktree", "add", "-b", not_option(&branch)?, not_option(&arg)?, not_option(&from)?]);
         }
+        "worktree-remove" => return worktree_remove(&repo, &arg),
         "submodule-delete" => return submodule_delete(&repo, &arg, &arg2),
         // arg the other worktree's folder, arg2 its branch
         "worktree-swap" => return worktree_swap(&repo, &arg, &arg2),
@@ -2499,7 +2517,6 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "branch-force-delete" => vec!["branch", "-D", not_option(&arg)?],
         // the branch names, NUL separated
         "branches-delete" => paths(&["branch", "-D", "--"]),
-        "worktree-remove" => vec!["worktree", "remove", not_option(&arg)?],
         "worktree-force-remove" => vec!["worktree", "remove", "--force", not_option(&arg)?],
         "worktree-prune" => vec!["worktree", "prune"],
         // a branch only on a remote gets its local tracking one
