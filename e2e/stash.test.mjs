@@ -55,4 +55,15 @@ test("the Stash caret's mode asks a message first, kept for the next Stash; the 
   await k.click("#menu button", "Stash, at once");
   await k.until(() => document.getElementById("stash").title === "Stash all changes, at once");
   assert.equal(await k.js(() => document.getElementById("dialog").hidden), true);
+  // that pick stashed too, with nothing left to stash
+  await k.settle();
+});
+
+test("Stash and the toolbar's carets wait while an op runs", async () => {
+  await k.js(() => document.body.classList.add("busy"));
+  try {
+    assert.deepEqual(await k.js(() => ["stash", "stash-mode", "pull-mode"].map((id) => getComputedStyle(document.getElementById(id)).pointerEvents)), ["none", "none", "none"]);
+  } finally {
+    await k.js(() => document.body.classList.remove("busy"));
+  }
 });
