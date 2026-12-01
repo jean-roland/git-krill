@@ -492,7 +492,8 @@ async function removeWorktree(w: Worktree, branchToo = false) {
   const [s, merged, losses] = await Promise.all([
     invoke<Status>("status", { repo: w.path }).catch(() => null),
     !w.branch || run<boolean>("is_merged", { branch: w.branch }).catch(() => false),
-    invoke<string>("worktree_losses", { path: w.path }).then((l) => l.trim(), () => ""),
+    // not read: said, and only a forced removal goes past it
+    invoke<string>("worktree_losses", { path: w.path }).then((l) => l.trim(), (e) => `Not read: ${e}`),
   ]);
   const changed = !!s && s.staged.length + s.unstaged.length > 0;
   // git removes a worktree with checked out submodules only by force, their own repositories with it: what they hold is listed, a long list cut
@@ -518,7 +519,7 @@ async function removeWorktree(w: Worktree, branchToo = false) {
   const branch = `${merged ? "delete" : "force delete"} branch`;
   // the question bold, what goes with it under it
   const question = `Remove worktree ${basename(w.path)}${lost ? ` and lose ${lost}` : ""}?\n`;
-  const inSubmodules = losses ? `\n\nIn its submodules, on no remote:\n${held.join("\n")}` : "";
+  const inSubmodules = losses ? `\n\nIn its submodules:\n${held.join("\n")}` : "";
   // asked from the branch: git deletes none a worktree has checked out
   if (branchToo) return dialog(`${question}${w.branch} is checked out there: its folder is deleted, the branch with it${unmerged}.${inSubmodules}`, [], `Remove and ${branch}`, remove(true));
   dialog(`${question}Its folder is deleted${w.branch ? `, its branch ${w.branch} stays${unmerged}` : ""}.${inSubmodules}`, [], force ? "Force remove" : "Remove", remove(false), w.branch ? [[`Remove and ${branch}`, remove(true)]] : []);

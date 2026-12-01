@@ -1713,13 +1713,43 @@ fn edit_remote(repo: String, name: String, new_name: String, fetch: String, push
     Ok(())
 }
 
-// per checked out submodule with any: "<its path>:" then its changes, its commits on no remote and its stashes
-const SUBMODULE_LOSSES: &str = r#"lost=$(git status --porcelain; git log --oneline HEAD --branches --not --remotes; git stash list); [ -z "$lost" ] || printf '%s:\n%s\n' "$displaypath" "$lost""#;
+/// \brief The submodule repositories under `dir`, a git dir's modules/, as (name, folder): checked out or not any more, nested ones included.
+fn module_repos(dir: &Path, name: &str, out: &mut Vec<(String, PathBuf)>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for p in entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
+        let n = format!("{name}{}", p.file_name().unwrap_or_default().to_string_lossy());
+        // a folder without HEAD is one step of a name holding a slash
+        if p.join("HEAD").is_file() {
+            module_repos(&p.join("modules"), &format!("{n}/"), out);
+            out.push((n, p));
+        } else {
+            module_repos(&p, &format!("{n}/"), out);
+        }
+    }
+}
 
-/// \brief What removing the worktree at `path` would lose in its checked out submodules, whose own repositories live in its git dir; empty when nothing.
+/// \brief What removing the worktree at `path` would lose with its submodules' repositories, which live in its git dir: the checked out ones' changes,
+/// then per repository, checked out or not, its commits on no remote and its stashes; empty when nothing. Reflog-only commits are not counted.
 #[tauri::command(async)]
 fn worktree_losses(path: String) -> Result<String, String> {
-    git(not_option(&path)?, &["submodule", "foreach", "--quiet", "--recursive", SUBMODULE_LOSSES])
+    let path = not_option(&path)?;
+    let gitdir = git(path, &["rev-parse", "--absolute-git-dir"])?;
+    let mut repos = Vec::new();
+    module_repos(&Path::new(gitdir.trim()).join("modules"), "", &mut repos);
+    repos.sort();
+    // a changed line whose path holds a .git is a submodule's
+    let changed = git(path, &["status", "--porcelain", "--ignore-submodules=none"])?;
+    let mut out: String = changed.lines().filter(|l| l.len() > 3 && Path::new(path).join(&l[3..]).join(".git").exists()).map(|l| format!("{l}\n")).collect();
+    for (name, dir) in repos {
+        let dir = dir.to_string_lossy();
+        let commits = git(&dir, &["log", "--oneline", "HEAD", "--branches", "--tags", "--not", "--remotes"])?;
+        // `git stash list` wants a work tree, gone with a deinit: its reflog read directly
+        let stashes = if git(&dir, &["rev-parse", "-q", "--verify", "refs/stash"]).is_ok() { git(&dir, &["log", "-g", "--format=%h %gs", "refs/stash"])? } else { String::new() };
+        if !commits.trim().is_empty() || !stashes.trim().is_empty() {
+            out += &format!("{name}:\n{commits}{stashes}");
+        }
+    }
+    Ok(out)
 }
 
 /// \brief Remove the clean worktree at `path`. git refuses one with checked out submodules unless forced, as forcing drops their repositories:

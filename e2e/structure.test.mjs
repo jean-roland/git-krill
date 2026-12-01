@@ -248,7 +248,7 @@ test("a worktree removed with its squash merged branch, gone on its remote, is n
   assert.equal(await k.js(() => [...document.querySelectorAll("#toasts .toast b")].filter((b) => b.textContent.includes("shipped was deleted")).length), 0);
 });
 
-test("a clean worktree with a checked out submodule is removed; one whose submodule holds a commit on no remote lists it and asks for Force remove", async () => {
+test("a clean worktree with a checked out submodule is removed; one whose submodule holds a commit or a stash on no remote, deinit or not, lists them and asks for Force remove", async () => {
   const top = join(dir, "tidepool"), wt = join(dir, "tidepool-subs");
   const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "protocol.file.allow=always", ...args], { cwd }).toString().trim();
   git(top, "worktree", "add", "-q", "-b", "subs", wt, "main");
@@ -270,7 +270,16 @@ test("a clean worktree with a checked out submodule is removed; one whose submod
   assert.match(await k.js(() => document.getElementById("dialog").textContent), /vendor\/tidecalc:[\s\S]*side work/);
   await k.keys("\uE00C");
   assert.ok(existsSync(wt));
-  git(sub, "branch", "-q", "-D", "side");
+  // a stash too, then the submodule deinit: its repository stays in the worktree's git dir, unseen by git submodule foreach
+  writeFileSync(join(sub, "aside.txt"), "aside\n");
+  git(sub, "stash", "-q", "-u");
+  git(wt, "submodule", "-q", "deinit", "-f", "vendor/tidecalc");
+  assert.equal(await ask(), "Force remove");
+  assert.match(await k.js(() => document.getElementById("dialog").textContent), /vendor\/tidecalc:[\s\S]*side work[\s\S]*WIP on/);
+  await k.keys("\uE00C");
+  const mod = join(git(wt, "rev-parse", "--absolute-git-dir"), "modules/vendor/tidecalc");
+  git(mod, "branch", "-q", "-D", "side");
+  git(mod, "update-ref", "-d", "refs/stash");
   assert.equal(await ask(), "Remove");
   await k.click("#dialog button.primary");
   await k.until(() => ![...document.querySelectorAll('#sidebar [data-key="worktrees"] .item')].some((r) => r.textContent.includes("subs")));
