@@ -397,8 +397,11 @@ test("Push to sends a branch to another remote from now on under its own name, o
     await told(`Pushed ${b} to mine/${b}`, "Its next pushes go to mine too");
     assert.equal(git(top, "config", `branch.${b}.pushRemote`).trim(), "mine");
     assert.equal(git(top, "rev-parse", "--abbrev-ref", `${b}@{upstream}`).trim(), "origin/main");
-    // its row says where it pushes, beside its counts and in its tooltip
-    await k.until((b) => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].find((r) => r.querySelector(".label").textContent === b)?.querySelector("small").textContent.endsWith("→ mine"), b);
+    // with two remotes or more, every row says where it pushes, in the sidebar's grey, the tooltip in full
+    const hint = (b) => k.js((b) => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].find((r) => r.querySelector(".label").textContent === b)?.querySelector(".push-to")?.textContent, b);
+    await k.until((b) => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].find((r) => r.querySelector(".label").textContent === b)?.querySelector(".push-to")?.textContent === "→ mine", b);
+    assert.equal(await hint("main"), "→ origin");
+    assert.equal(await k.js(() => getComputedStyle(document.querySelector("#sidebar .push-to")).color), await k.js(() => getComputedStyle(document.querySelector("#sidebar details details summary .n")).color));
     assert.match(await k.js((b) => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].find((r) => r.querySelector(".label").textContent === b).title, b), /Pulls from origin\/main\nPushes to mine\/reef-fork/);
     // checked out, a new commit: Push sends it to mine, its toast says so
     git(top, "checkout", "-q", b);
@@ -417,7 +420,7 @@ test("Push to sends a branch to another remote from now on under its own name, o
     await k.click("#banner button.primary");
     await told("Pushed lone-fork to mine/lone-fork", "Its next pushes go to mine too");
     assert.equal(git(top, "config", "branch.lone-fork.pushRemote").trim(), "mine");
-    await k.until(() => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].find((r) => r.querySelector(".label").textContent === "lone-fork")?.querySelector("small").textContent.endsWith("→ mine"));
+    await k.until(() => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].find((r) => r.querySelector(".label").textContent === "lone-fork")?.querySelector(".push-to")?.textContent === "→ mine");
     // its upstream's own remote under another name than its upstream's: pushed there, not refused as having nowhere to go
     git(top, "branch", "-q", "--track", "solo-track", "origin/main");
     await f5();

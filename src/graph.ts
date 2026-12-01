@@ -231,10 +231,13 @@ export function renderSide() {
   }
   const localRow = ([name, hash, track, ref]: string[]) => {
     const current = name === status?.branch;
-    // pushed elsewhere than its upstream, as a fork's branch: the remote beside its counts
-    const r = findRef(ref), pushRemote = r?.push && r.push !== r.upstream ? splitRemote(r.push)[0] : "";
-    const row = sideItem(name, "branch", hash, [trackLabel(track), pushRemote && `→ ${pushRemote}`].filter(Boolean).join(" "), current ? "current" : "", () => branchMenu(name, false), () => current || checkoutBranch(name, false), current ? undefined : ref);
-    if (pushRemote) row.title = `${name}\nPulls from ${r?.upstream || "nowhere"}\nPushes to ${r?.push}`;
+    const row = sideItem(name, "branch", hash, trackLabel(track), current ? "current" : "", () => branchMenu(name, false), () => current || checkoutBranch(name, false), current ? undefined : ref);
+    // with two remotes or more, the one it pushes to, else its upstream's, after its counts; a local upstream names none
+    const r = findRef(ref), [goesTo] = splitRemote(r?.push || r?.upstream || "");
+    if (refs.remotes.length > 1 && refs.remotes.includes(goesTo)) {
+      row.append(h("small", { className: "push-to", textContent: `→ ${goesTo}` }));
+      row.title = `${name}\nPulls from ${r?.upstream || "nowhere"}\nPushes to ${r?.push || "nowhere set"}`;
+    }
     // its upstream was deleted on the remote, like a merged pull request's branch
     if (track === "[gone]") row.append(ico(ICONS.gone, `${findRef(ref)?.upstream || "Its upstream"} was deleted on the remote`));
     row.append(...prChips(name, hash));
