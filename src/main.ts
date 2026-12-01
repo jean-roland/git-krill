@@ -82,9 +82,11 @@ addEventListener("focus", () => (autoFetch(), loadPrs()));
 // every minute, a fetch once the Settings tab's interval has passed
 setInterval(() => autoFetch(fetchMinutes() * 60_000), 60_000);
 document.querySelectorAll<HTMLElement>("[data-mode]").forEach((b) => (b.onclick = () => setMode(b.dataset.mode as Mode)));
-// Alt+H, I and S: by the letter, or the key's place for macOS's Option symbols
-const LAYOUT_KEYS: Record<string, Mode> = { h: "hunk", i: "inline", s: "split", KeyH: "hunk", KeyI: "inline", KeyS: "split" };
-const layoutKey = (e: KeyboardEvent): Mode | undefined => LAYOUT_KEYS[e.key.toLowerCase()] ?? LAYOUT_KEYS[e.code];
+// Alt+H, I and S: by the letter; by the key's place for macOS's Option symbols, outside a field, where Option types them
+const LAYOUT_LETTERS: Record<string, Mode> = { h: "hunk", i: "inline", s: "split" };
+const LAYOUT_PLACES: Record<string, Mode> = { KeyH: "hunk", KeyI: "inline", KeyS: "split" };
+const layoutKey = (e: KeyboardEvent): Mode | undefined =>
+  LAYOUT_LETTERS[e.key.toLowerCase()] ?? ((e.target as HTMLElement).closest?.("input, textarea, [contenteditable]") ? undefined : LAYOUT_PLACES[e.code]);
 document.querySelectorAll<HTMLElement>("[data-dview]").forEach((b) => (b.onclick = () => setFileView(b.dataset.dview === "file")));
 document.querySelectorAll<HTMLElement>("[data-svg]").forEach((b) => (b.onclick = () => setSvgView(b.dataset.svg!)));
 $("new-tab").onclick = addTab;

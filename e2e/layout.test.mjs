@@ -43,3 +43,12 @@ test("a hunk's Inline button and Alt+H, Alt+I, Alt+S switch the layout, the line
   }
   assert.equal(await mode(), "inline");
 });
+
+test("Option+S as macOS sends it, ß by the S key's place: typed in a field, Split outside one", async () => {
+  // false when the shortcut took it
+  const option = (field) => k.js((field) => (field ? document.getElementById("summary") : document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "ß", code: "KeyS", altKey: true, bubbles: true, cancelable: true })), field);
+  assert.equal(await option(true), true);
+  assert.equal(await mode(), "inline");
+  assert.equal(await option(false), false);
+  await k.until(() => document.querySelector("[data-mode].on")?.dataset.mode === "split");
+});
