@@ -582,6 +582,8 @@ function renderToolbar() {
   if ($("branch-ico").dataset.ico !== ico) $("branch-ico").innerHTML = $("branch-ico").dataset.ico = ico;
   $("behind").textContent = status.behind ? String(status.behind) : "";
   $("ahead").textContent = status.ahead ? String(status.ahead) : "";
+  const pushedTo = findRef(`refs/heads/${status.branch}`)?.push;
+  $("push").title = pushedTo ? `Push to ${pushedTo}` : "Push";
   $("opstate").hidden = !status.state;
   const conflicts = conflictCount() > 0;
   $("opstate").classList.toggle("bad", conflicts);

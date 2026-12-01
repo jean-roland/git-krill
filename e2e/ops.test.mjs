@@ -367,7 +367,7 @@ test("a commit's hooks are counted in their toast, one line each", async () => {
   rmSync(hook);
 });
 
-test("Push to sends a branch to another remote from now on under its own name, or once under another, its upstream kept; Push's toast names where it went", async () => {
+test("Push to sends a branch to another remote from now on under its own name, or once under another, its upstream kept; its row, Push's tooltip and toast name where it goes", async () => {
   const top = join(dir, "tidepool"), fork = join(dir, "fork.push.git"), b = "reef-fork";
   const f5 = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   // the banner from the branch's menu, on the remote "mine"
@@ -395,11 +395,15 @@ test("Push to sends a branch to another remote from now on under its own name, o
     await toast(`Pushed ${b} to mine/${b}, and its next pushes`);
     assert.equal(git(top, "config", `branch.${b}.pushRemote`).trim(), "mine");
     assert.equal(git(top, "rev-parse", "--abbrev-ref", `${b}@{upstream}`).trim(), "origin/main");
+    // its row says where it pushes, beside its counts and in its tooltip
+    await k.until((b) => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].find((r) => r.querySelector(".label").textContent === b)?.querySelector("small").textContent.endsWith("→ mine"), b);
+    assert.match(await k.js((b) => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].find((r) => r.querySelector(".label").textContent === b).title, b), /Pulls from origin\/main\nPushes to mine\/reef-fork/);
     // checked out, a new commit: Push sends it to mine, its toast says so
     git(top, "checkout", "-q", b);
     git(top, "commit", "-q", "--allow-empty", "-m", "chore: for the fork");
     await f5();
     await k.until((b) => document.getElementById("branch").textContent === b, b);
+    assert.equal(await k.js(() => document.getElementById("push").title), `Push to mine/${b}`);
     await k.click('[data-op="push"]');
     // its title whole: the toast before ends the same way
     await k.until((t) => [...document.querySelectorAll(".toast b")].some((e) => e.textContent === t), `Pushed ${b} to mine/${b}`);
