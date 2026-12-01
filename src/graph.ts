@@ -343,7 +343,8 @@ export function renderSide() {
   if (!refs.repoTop) Object.assign(fetchButton, { title: "Nothing to fetch: not a repo tool checkout" }).classList.add("off");
   paintRepoName();
   // a branch or a tag on the checked out commit, named in a dialog
-  const createHere = (title: string, op: string) => () => dialog(title, [["Name", ""]], "Create", ([n]) => n && gitOp(op, [n, headHash()]));
+  const createHere = (title: string, op: string) => () =>
+    headHash() ? dialog(title, [["Name", ""]], "Create", ([n]) => n && gitOp(op, [n, headHash()])) : say("No commit yet: commit first", true);
   $("sidebar").replaceChildren(
     addButton(section("local", "Local", local.length, () => local.map(localRow), true, "local", "Branches of the repository present on this computer"), "Create a branch on the checked out commit and check it out", createHere("Create a branch", "branch-create")),
     addButton(section("remote", "Remote", remotes.size, () => [...remotes].map(([name, rows]) => remoteSection(section(`remote/${name}`, name, rows.length, () => rows.map(remoteRow), false, "globe", `Branches on ${name}, as the last fetch saw them`), name)), true, "remote", "Remotes of the repository and their branches"), "Add a remote", addRemote),
