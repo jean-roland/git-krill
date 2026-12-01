@@ -446,8 +446,8 @@ export async function openWorktree(path: string, parent = "") {
   if (!(await dropEdits())) return;
   // the shell ran in the old folder
   dropTerm(tabs[active]);
-  // the sidebar stays where it was: a worktree lists the same rows, the one just opened among them
-  const sideAt = $("sidebar").scrollTop;
+  // the sidebar stays where it was: a worktree lists the same rows, the one just opened among them; a submodule's are its own
+  const sideAt = parent ? 0 : $("sidebar").scrollTop;
   // the tab as it was comes back on the way out: its draft, undo steps, selection
   // newTab's own object: its worktree check fills it in later
   replaceTab(Object.assign(newTab(path, parent), { back: keepTab() }));
