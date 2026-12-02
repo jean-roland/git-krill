@@ -504,7 +504,21 @@ function editMessage(c: Commit, msg: string) {
   summary.focus();
 }
 
-const allFiles = () => document.querySelector(".all-files")!.classList.contains("on");
+export const allFiles = () => document.querySelector(".all-files")!.classList.contains("on");
+
+/** List `id`'s row for `path`, its folders unfolded, scrolled into view; null past the rows drawn. */
+export function showInList(id: string, path: string) {
+  fileLists.get($(id))?.reveal(path);
+  const row = $(id).querySelector<HTMLElement>(`.file[data-path="${CSS.escape(path)}"]`);
+  row?.scrollIntoView({ block: "nearest" });
+  return row;
+}
+
+/** The lists of every file, `on`, else of the changed ones only: the WIP's and the commit's buttons lit alike. */
+export function setAllFiles(on: boolean) {
+  document.querySelectorAll(".all-files").forEach((b) => b.classList.toggle("on", on));
+  return renderPanel();
+}
 
 /** The right panel: the work in progress, or the picked commit, range or stash. */
 /** What the commit panel reads, read ahead: a tab switch then lands with its panel. */

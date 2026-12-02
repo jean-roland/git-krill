@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import "@xterm/xterm/css/xterm.css";
 import { Mode, closeDiff, confirmDiscard, closeMerge, diffEditor, diffFile, editor, findInText, fitImages, goConflict, hist, histEd, histView, leaveHistory, leavingHistory, loadMerge, loadMonaco, merging, nextChange, openDiff, openDiffFile, openHistory, paintBlame, paintBlameBtn, pickAll, relayout, save, saveMerge, setFileView, setFontSize, setMode, setWordWrap, setSvgView, showRev, warmDiff } from "./diff";
 import { rebaseKey } from "./rebase";
-import { SORTS, amending, commit, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setMsg } from "./panel";
+import { SORTS, allFiles, amending, commit, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setAllFiles, setMsg, showInList } from "./panel";
 import { $, ICONS, ask, closeDialog, dismissToast, hideBanner, input, mod, onCtrlEnter, pickDir, popup, say, store, svg, warnNoGit } from "./ui";
 import { closeFind, drawRows, findStep, findTyped, stepBack, laneBarScrolled, openFind, paintSelection, refsFit, scrollLanes, showRow, shown, wheelLanes } from "./graph";
 import { Change, Tab, active, addTab, autoFetch, cloneDialog, closeTab, fetchMinutes, gitOp, opInfo, newTabMenu, nextTab, openPicked, openRepo, openSettings, paintPull, paintStash, pull, pullMenu, push, refresh, renderTabHits, reopenTab, repo, restoreTabs, run, selection, stash, stashMenu, status, switchTab, tabs, undoMenu, undoRedo } from "./repo";
@@ -37,13 +37,10 @@ function arrow(key: string) {
 }
 
 function openListed(id: string, f: Change) {
-  const list = fileLists.get($(id));
-  list?.reveal(f.path);
-  const row = $(id).querySelector<HTMLElement>(`.file[data-path="${CSS.escape(f.path)}"]`);
+  const row = showInList(id, f.path);
   // past the rows drawn: opened all the same
-  if (!row) return list?.open(f);
+  if (!row) return fileLists.get($(id))?.open(f);
   row.click();
-  row.scrollIntoView({ block: "nearest" });
 }
 
 /** Drag `grip` to size `prop` of `box` (a height, or a column width variable), kept across runs. */
@@ -174,7 +171,7 @@ $("redo").onclick = () => undoRedo(false);
 $("undo").oncontextmenu = (e) => undoMenu(e, true);
 $("redo").oncontextmenu = (e) => undoMenu(e, false);
 // one switch for both panels: the commit's files or the repository's
-document.querySelectorAll<HTMLElement>(".all-files").forEach((b) => (b.onclick = () => (document.querySelectorAll(".all-files").forEach((x) => x.classList.toggle("on")), renderPanel())));
+document.querySelectorAll<HTMLElement>(".all-files").forEach((b) => (b.onclick = () => setAllFiles(!allFiles())));
 document.querySelectorAll<HTMLElement>("[data-files]").forEach(
   (b) =>
     (b.onclick = () => {
