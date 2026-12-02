@@ -1632,10 +1632,29 @@ fn open_version(repo: String, at: String, path: String) -> Result<(), String> {
     desktop_open(&file)
 }
 
-/// \brief Hand `target` to the desktop's default app, saying so when none takes its type.
+// the file types the desktop runs as a program when asked to open them, per platform (lower case)
+const PROGRAM_TYPES: &[&str] = if cfg!(windows) {
+    &["application", "appref-ms", "bat", "cmd", "com", "cpl", "exe", "hta", "jar", "js", "jse", "lnk", "msc", "msi", "msp", "pif", "reg", "scr", "url", "vbe", "vbs", "ws", "wsf", "wsh"]
+} else if cfg!(target_os = "macos") {
+    &["app", "command", "jar", "mpkg", "pkg", "terminal", "tool", "workflow"]
+} else {
+    &["desktop", "jar"]
+};
+
+/// \brief Whether the desktop runs file `path` as a program when asked to open it, by its type.
+fn runs_when_opened(path: &Path) -> bool {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    PROGRAM_TYPES.contains(&ext.as_str())
+}
+
+/// \brief Hand `target` to the desktop's default app, saying so when none takes its type; a program is refused: a repository's file is anyone's.
 fn desktop_open(target: &Path) -> Result<(), String> {
     // git's paths use /, which explorer misreads
     let target: PathBuf = target.components().collect();
+    if target.is_file() && runs_when_opened(&target) {
+        let name = target.file_name().unwrap_or_default().to_string_lossy();
+        return Err(format!("{name} would run as a program: not opened. Run it from its folder if you trust it (Show in folder)"));
+    }
     let mut child = command(opener()).arg(&target).spawn().map_err(|e| e.to_string())?;
     // explorer exits 1 whatever happens, and its own dialog says when no app takes the type
     if cfg!(windows) {
@@ -2722,6 +2741,14 @@ mod tests {
         assert_eq!(progress("Receiving objects: 100% (5/5), done."), Some(("Receiving objects", 100)));
         assert_eq!(progress("Cloning into 'x'..."), None);
         assert_eq!(progress("warning: redirecting to https://x/"), None);
+    }
+
+    #[test]
+    fn program_types() {
+        let program = if cfg!(windows) { "build.BAT" } else if cfg!(target_os = "macos") { "run.command" } else { "app.desktop" };
+        assert!(runs_when_opened(Path::new(program)));
+        assert!(!runs_when_opened(Path::new("README.md")));
+        assert!(!runs_when_opened(Path::new("Makefile")));
     }
 
     #[test]
