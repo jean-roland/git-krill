@@ -4,7 +4,7 @@ import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
 import { Change, busy, commits, fakeCommit, findRef, gitOp, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
-import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, openUrl, popup, say, svg, toast } from "./ui";
+import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, openUrl, popup, sanitize, say, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string };
 export type Pr = {
@@ -402,30 +402,11 @@ async function pageOf(pr: Pr, reviews: Review[], notes: Note[], inline: Inline[]
   ].join("");
 }
 
-// the tags a comment may use, as on the server: another one leaves its text, those in GONE leave nothing
-const TAGS = new Set("a abbr b blockquote br code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr i img input ins kbd li ol p pre q s samp small span strike strong sub summary sup table tbody td tfoot th thead tr tt ul".split(" "));
-const GONE = new Set("script style template iframe frame frameset object embed noscript svg math textarea select button form title".split(" "));
-// the attributes each keeps: no id, event, style or source of its own
-const ATTRS: Record<string, string[]> = { a: ["href"], img: ["src", "alt", "width", "height"], td: ["align", "colspan", "rowspan"], th: ["align", "colspan", "rowspan"], ol: ["start"], details: ["open"], input: ["type", "checked"] };
-
 /** `html` down to formatting, its links made absolute from `base`: comments are anyone's, so no script, style, form, id or remote load gets through. */
 function clean(html: string, base: string, classes: boolean) {
-  const body = new DOMParser().parseFromString(html, "text/html").body;
-  // innermost first: a tag unwrapped keeps children already cleaned
-  for (const el of [...body.querySelectorAll("*")].reverse()) {
-    const tag = el.localName;
-    if (GONE.has(tag)) el.remove();
-    else if (!TAGS.has(tag)) el.replaceWith(...el.childNodes);
-    else
-      for (const a of [...el.attributes]) {
-        // a class, and a thread's link to its file: the page's own markup only
-        const own = a.name === "class" || (a.name === "data-file" && tag === "a");
-        if (own ? !classes : !ATTRS[tag]?.includes(a.name)) el.removeAttribute(a.name);
-      }
-  }
+  const body = sanitize(html, classes);
   // only pictures carried in the text: a remote one would tell its server who reads, its alt text stands in
   body.querySelectorAll("img").forEach((i) => /^data:image\//.test(i.getAttribute("src") ?? "") || i.replaceWith(i.alt ? h("span", { className: "alt", textContent: i.alt }) : ""));
-  body.querySelectorAll("input").forEach((i) => (i.getAttribute("type") === "checkbox" ? i.setAttribute("disabled", "") : i.remove()));
   body.querySelectorAll("a[href]").forEach((a) => {
     let url = "";
     try {
