@@ -1235,7 +1235,9 @@ function popAtLink(frame: HTMLIFrameElement, hash: string, text: string) {
 }
 
 // the pages a link was followed from, latest last, each with where it was read and the file the link opened: Back returns to the page while that file is the one open
-const followed: { page: { kind: DiffSource; f: Change; c?: Commit }; spot: Spot | null; to: { kind: DiffSource; path: string; hash?: string } }[] = [];
+const followed: { page: { kind: DiffSource; f: Change; c?: Commit }; spot: Spot | null; to: { repo: string; kind: DiffSource; path: string; hash?: string } }[] = [];
+// a link followed while the file of the one before is still opening waits its turn: one All files toggle, one entry
+let linking = false;
 
 /** The entry for `path` in the lists of the open diff's side (the commit's, else the WIP's), with the diff source it opens as. */
 function listedEntry(kind: DiffSource, path: string) {
@@ -1251,35 +1253,43 @@ function listedEntry(kind: DiffSource, path: string) {
 async function openLinked(path: string) {
   const page = diffFile;
   // the open file again would close it; a folder has no diff
-  if (!page || path === page.f.path || path.endsWith("/")) return;
-  const spot = readingAt(), wasAll = allFiles();
-  let entry = listedEntry(page.kind, path);
-  if (!entry && !wasAll) {
-    await setAllFiles(true);
-    entry = listedEntry(page.kind, path);
+  if (linking || !page || path === page.f.path || path.endsWith("/")) return;
+  linking = true;
+  try {
+    const spot = readingAt(), wasAll = allFiles();
+    let entry = listedEntry(page.kind, path);
+    if (!entry && !wasAll) {
+      await setAllFiles(true);
+      entry = listedEntry(page.kind, path);
+    }
+    if (!entry) {
+      // a broken link: the lists as they were
+      if (!wasAll) await setAllFiles(false);
+      return say(`${path} is not in this version`);
+    }
+    await openDiff(entry.kind, entry.f, page.c);
+    if (diffFile?.f.path !== path) return;
+    showInList(listId(entry.kind), path);
+    followed.push({ page, spot, to: { repo, kind: entry.kind, path, hash: page.c?.hash } });
+  } finally {
+    linking = false;
   }
-  if (!entry) {
-    // a broken link: the lists as they were
-    if (!wasAll) await setAllFiles(false);
-    return say(`${path} is not in this version`);
-  }
-  await openDiff(entry.kind, entry.f, page.c);
-  if (diffFile?.f.path !== path) return;
-  showInList(listId(entry.kind), path);
-  followed.push({ page, spot, to: { kind: entry.kind, path, hash: page.c?.hash } });
 }
 
 /** Back from a file opened by a page's link to that page, where it was read; false when the open file came another way. */
 export async function backToPage() {
-  const last = followed.pop(), d = diffFile;
-  // the open file came another way: the trail is gone
-  if (!last || !d || last.to.kind !== d.kind || last.to.path !== d.f.path || last.to.hash !== d.c?.hash) {
+  const last = followed[followed.length - 1], d = diffFile;
+  // the open file came another way, or in another tab: the trail is gone
+  if (!last || !d || last.to.repo !== repo || last.to.kind !== d.kind || last.to.path !== d.f.path || last.to.hash !== d.c?.hash) {
     followed.length = 0;
     return false;
   }
   readAt = last.spot;
   await openDiff(last.page.kind, last.page.f, last.page.c);
   readAt = null;
+  // edits kept or the page unread: still on the file, the trail kept for the next Back
+  if (diffFile?.f.path !== last.page.f.path) return true;
+  followed.pop();
   showInList(listId(last.page.kind), last.page.f.path);
   return true;
 }
