@@ -4,7 +4,7 @@ import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { applyChanges, allLines, pickLines, parseConflicts, mergeSides, pickedLines, parseBlame, toggleSide, toggleLine, hasSide, pickedOf } from "./core.js";
 import { Blob, Change, Commit, active, busy, fakeCommit, gitOp, headHash, lfsChip, opInfo, recordUndo, refresh, repo, run, selection, status, tabs } from "./repo";
 import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, esc, h, hideBanner, input, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
-import { fileLists, isConflict, isSubmodule, markOpenFile, paintRail, wipFiles } from "./panel";
+import { allFiles, fileLists, isConflict, isSubmodule, listId, markOpenFile, paintRail, setAllFiles, showInList, wipFiles } from "./panel";
 import { openSubmodule, selectWip } from "./graph";
 
 export type DiffSource = "unstaged" | "staged" | "commit";
@@ -1176,12 +1176,54 @@ function popAtLink(frame: HTMLIFrameElement, idx: number) {
   if (link) pop("Can't open external links", at.left + link.left + link.width / 2, at.top + link.top);
 }
 
-/** File `path` of the repository, linked from the open page: its diff in the same list, the same commit. */
-function openLinked(path: string) {
-  const d = diffFile;
+// the pages a link was followed from, latest last, each with where it was read and the file the link opened: Back returns to the page while that file is the one open
+const followed: { page: { kind: DiffSource; f: Change; c?: Commit }; spot: Spot | null; to: { kind: DiffSource; path: string; hash?: string } }[] = [];
+
+/** The entry for `path` in the lists of the open diff's side (the commit's, else the WIP's), with the diff source it opens as. */
+function listedEntry(kind: DiffSource, path: string) {
+  const ids = kind === "commit" ? ["commit-files"] : ["unstaged", "staged"];
+  for (const id of ids) {
+    const f = fileLists.get($(id))?.order.find((x) => x.path === path);
+    if (f) return { kind: id === "commit-files" ? ("commit" as const) : (id as DiffSource), f };
+  }
+  return null;
+}
+
+/** File `path` of the repository, linked from the open page: its entry in the same lists, All files turned on for one they lack; the page kept for Back. */
+async function openLinked(path: string) {
+  const page = diffFile;
   // the open file again would close it; a folder has no diff
-  if (!d || path === d.f.path || path.endsWith("/")) return;
-  openDiff(d.kind, { path, old: null, code: "" }, d.c);
+  if (!page || path === page.f.path || path.endsWith("/")) return;
+  const spot = readingAt(), wasAll = allFiles();
+  let entry = listedEntry(page.kind, path);
+  if (!entry && !wasAll) {
+    await setAllFiles(true);
+    entry = listedEntry(page.kind, path);
+  }
+  if (!entry) {
+    // a broken link: the lists as they were
+    if (!wasAll) await setAllFiles(false);
+    return say(`${path} is not in this version`);
+  }
+  await openDiff(entry.kind, entry.f, page.c);
+  if (diffFile?.f.path !== path) return;
+  showInList(listId(entry.kind), path);
+  followed.push({ page, spot, to: { kind: entry.kind, path, hash: page.c?.hash } });
+}
+
+/** Back from a file opened by a page's link to that page, where it was read; false when the open file came another way. */
+export async function backToPage() {
+  const last = followed.pop(), d = diffFile;
+  // the open file came another way: the trail is gone
+  if (!last || !d || last.to.kind !== d.kind || last.to.path !== d.f.path || last.to.hash !== d.c?.hash) {
+    followed.length = 0;
+    return false;
+  }
+  readAt = last.spot;
+  await openDiff(last.page.kind, last.page.f, last.page.c);
+  readAt = null;
+  showInList(listId(last.page.kind), last.page.f.path);
+  return true;
 }
 
 /** GitHub's ids on a Markdown page's headings, for its `#` links: lower case, punctuation dropped, each space a dash, a repeat numbered. */
@@ -1582,6 +1624,8 @@ export async function closeDiff(force = false) {
   if (!force && diffFile?.dirty && !(await ask(`Drop unsaved edits to ${diffFile.f.path}?`, "Drop edits"))) return;
   dropParked();
   diffFile = null;
+  // no way back to a page once its diff is closed
+  followed.length = 0;
   $("diff").hidden = true;
   // the history's file view keeps this bar: its versions are not editable
   $("diff-editable").hidden = $("diff-save").hidden = true;

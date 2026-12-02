@@ -506,6 +506,9 @@ function editMessage(c: Commit, msg: string) {
 
 export const allFiles = () => document.querySelector(".all-files")!.classList.contains("on");
 
+/** The file list that diff source `kind` opens from. */
+export const listId = (kind: DiffSource) => (kind === "commit" ? "commit-files" : kind);
+
 /** List `id`'s row for `path`, its folders unfolded, scrolled into view; null past the rows drawn. */
 export function showInList(id: string, path: string) {
   fileLists.get($(id))?.reveal(path);

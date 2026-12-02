@@ -1,7 +1,7 @@
 // Entry: wires the buttons and keys to the features, then reopens the tabs.
 import { invoke } from "@tauri-apps/api/core";
 import "@xterm/xterm/css/xterm.css";
-import { Mode, closeDiff, confirmDiscard, closeMerge, diffEditor, diffFile, editor, findInText, fitImages, goConflict, hist, histEd, histView, leaveHistory, leavingHistory, loadMerge, loadMonaco, merging, nextChange, openDiff, openDiffFile, openHistory, paintBlame, paintBlameBtn, pickAll, relayout, save, saveMerge, setFileView, setFontSize, setMode, setWordWrap, setSvgView, showRev, warmDiff } from "./diff";
+import { Mode, backToPage, closeDiff, confirmDiscard, closeMerge, diffEditor, diffFile, editor, findInText, fitImages, goConflict, hist, histEd, histView, leaveHistory, leavingHistory, loadMerge, loadMonaco, merging, nextChange, openDiff, openDiffFile, openHistory, paintBlame, paintBlameBtn, pickAll, relayout, save, saveMerge, setFileView, setFontSize, setMode, setWordWrap, setSvgView, showRev, warmDiff } from "./diff";
 import { rebaseKey } from "./rebase";
 import { SORTS, allFiles, amending, commit, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setAllFiles, setMsg, showInList } from "./panel";
 import { $, ICONS, ask, closeDialog, dismissToast, hideBanner, input, mod, onCtrlEnter, pickDir, popup, say, store, svg, warnNoGit } from "./ui";
@@ -309,10 +309,12 @@ async function backFromDiff() {
   paintNav();
 }
 
-/** Back one screen: out of a file's history to its diff, out of a diff, a merge or a pull request to the graph, out of a worktree or a submodule to its parent. */
+/** Back one screen: out of a file's history to its diff, from a file a page's link opened to that page, out of a diff, a merge or a pull request to the graph, out of a worktree or a submodule to its parent. */
 async function goBack() {
   if (hist || leavingHistory) await backFromHistory();
-  else if (!$("diff").hidden) await backFromDiff();
+  else if (!$("diff").hidden) {
+    if (!(await backToPage())) await backFromDiff();
+  }
   else if (merging) await closeMerge();
   else if (!$("pr").hidden) closePr();
   else if (tabs[active].parent) await stepBack();

@@ -248,10 +248,10 @@ test("a page read in the File view stays put when its old version lands beside i
   git("reset", "-q", "--hard", "HEAD~2");
 });
 
-test("a Markdown page's link within it scrolls there, one to a file of the repository opens that file, one to the web opens in the browser", async () => {
+test("a Markdown page's link within it scrolls there, one to the web opens in the browser, one to a file of the repository opens its entry, All files on for one unchanged, Back returning to the page where it was read", async () => {
   const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
   const filler = Array.from({ length: 40 }, () => "The tide turns at the slack of the moon.\n").join("\n");
-  writeFileSync(join(repository, "LINKS.md"), `# Links\n\n[Guide](docs/GUIDE.md) · [Away](https://example.com/tides) · [Down](#far-part)\n\n${filler}\n## Far part\n\n${filler}`);
+  writeFileSync(join(repository, "LINKS.md"), `# Links\n\n[Guide](docs/GUIDE.md) · [Readme](/README.md) · [Gone](docs/NONE.md) · [Away](https://example.com/tides) · [Down](#far-part)\n\n${filler}\n## Far part\n\n${filler}`);
   mkdirSync(join(repository, "docs"), { recursive: true });
   writeFileSync(join(repository, "docs/GUIDE.md"), "# Guide\n");
   git("add", "LINKS.md", "docs/GUIDE.md");
@@ -275,8 +275,59 @@ test("a Markdown page's link within it scrolls there, one to a file of the repos
   for (let i = 0; i < 50 && !read(); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(read(), "https://example.com/tides\n");
   assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("LINKS.md") && !!document.querySelector("#diff-binary iframe")));
+  // a file not in this version: said, the lists as they were
+  await k.js(link, "Gone");
+  await k.until(() => document.getElementById("status").textContent.includes("docs/NONE.md is not in this version"));
+  assert.ok(await k.js(() => !document.querySelector("#commit .all-files").classList.contains("on") && document.getElementById("diff-path").textContent.includes("LINKS.md")));
+  // a file the commit leaves alone: All files turns on to list it, picked
+  await k.js(link, "Readme");
+  await k.until(() => document.getElementById("diff-path").textContent.includes("README.md") && !!document.querySelector('#commit-files .file.sel[data-path="README.md"]'));
+  assert.ok(await k.js(() => document.querySelector("#commit .all-files").classList.contains("on")));
+  // Back: the page again, where it was read
+  const backOnPage = () => document.getElementById("diff-path").textContent.includes("LINKS.md") && Math.abs([...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.getElementById("far-part")?.getBoundingClientRect().top ?? 999) < 30;
+  await k.click("#nav-back");
+  await k.until(backOnPage);
+  // one the commit adds: its own entry, then Back again
   await k.js(link, "Guide");
-  await k.until(() => document.getElementById("diff-path").textContent.includes("GUIDE.md"));
+  await k.until(() => !!document.querySelector('#commit-files .file.sel[data-path="docs/GUIDE.md"]'));
+  await k.click("#nav-back");
+  await k.until(backOnPage);
+  await k.js(() => document.querySelector("#commit .all-files").click());
+  await k.click('[data-svg="text"]');
+  await k.keys("\uE00C");
+  git("reset", "-q", "--hard", "HEAD~1");
+});
+
+test("a file a page's link opens is scrolled into view in the list, the page's row again on Back", async () => {
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
+  // the page first in the list, the linked file last, past the list's height
+  writeFileSync(join(repository, "A.md"), "[End](zz/END.md)\n");
+  mkdirSync(join(repository, "notes"), { recursive: true });
+  mkdirSync(join(repository, "zz"), { recursive: true });
+  for (let i = 0; i < 60; i++) writeFileSync(join(repository, `notes/n${String(i).padStart(2, "0")}.md`), `Note ${i}\n`);
+  writeFileSync(join(repository, "zz/END.md"), "# End\n");
+  git("add", "A.md", "notes", "zz");
+  git("commit", "-q", "-m", "docs: a long list");
+  await k.keys("\uE00C");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.click("#graph .row", "docs: a long list");
+  await k.click('#commit-files .file[data-path="A.md"]');
+  await k.click('[data-svg="image"]');
+  await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
+  // the row, picked or any, inside the box that scrolls the list
+  const inView = (path, picked) => {
+    const row = document.querySelector(`#commit-files .file${picked ? ".sel" : ""}[data-path="${path}"]`);
+    let box = row?.parentElement;
+    while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+    if (!row || !box) return false;
+    const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+    return r.top >= b.top && r.bottom <= b.bottom;
+  };
+  assert.equal(await k.js(inView, "zz/END.md", false), false);
+  await k.js(() => [...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelector("a").click());
+  await k.until(inView, "zz/END.md", true);
+  await k.click("#nav-back");
+  await k.until(inView, "A.md", true);
   await k.click('[data-svg="text"]');
   await k.keys("\uE00C");
   git("reset", "-q", "--hard", "HEAD~1");
