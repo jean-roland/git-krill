@@ -189,6 +189,9 @@ test("a draft pull request comes from a branch's menu, its title from the last c
   assert.equal(await k.js(() => document.querySelector("#dialog input").value), "Say what the tide counts");
   assert.deepEqual(await k.js(() => [...document.querySelectorAll("#dialog select option")].map((o) => o.value)), ["", "docs/tides", "feature/moon", "main"]);
   await k.type("#dialog textarea", "Hours, **not** tides.");
+  // its label names the text: a click on it leaves the button beside it alone
+  await k.js(() => document.querySelector("#dialog textarea").previousElementSibling.click());
+  assert.ok(await k.js(() => document.querySelector("#dialog .dlg-preview").hidden));
   // the description's Markdown previewed, then written on
   await k.click("#dialog .dlg-tab", "Preview");
   assert.equal(await k.until(() => document.querySelector("#dialog .dlg-preview strong")?.textContent), "not");

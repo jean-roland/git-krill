@@ -241,8 +241,12 @@ function addPreview(text: HTMLTextAreaElement, remote: string) {
   toggle.onclick = async () => {
     const toPreview = view.hidden;
     if (toPreview) {
-      const md = await markdown(await webUrl(remote));
-      view.innerHTML = md(text.value || "*Nothing to preview*");
+      try {
+        const md = await markdown(await webUrl(remote));
+        view.innerHTML = md(text.value || "*Nothing to preview*");
+      } catch (e) {
+        return say(String(e), true);
+      }
       // the text's height kept: the dialog does not jump
       view.style.minHeight = `${text.offsetHeight}px`;
     }
@@ -251,7 +255,11 @@ function addPreview(text: HTMLTextAreaElement, remote: string) {
     toggle.textContent = toPreview ? "Write" : "Preview";
     if (!toPreview) text.focus();
   };
-  text.previousElementSibling!.append(toggle);
+  // the label names the text: a click on it would otherwise press the button inside it
+  const label = text.previousElementSibling as HTMLLabelElement;
+  text.id = "dlg-text";
+  label.htmlFor = text.id;
+  label.append(toggle);
   text.after(view);
 }
 
