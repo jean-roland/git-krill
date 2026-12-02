@@ -248,6 +248,40 @@ test("a page read in the File view stays put when its old version lands beside i
   git("reset", "-q", "--hard", "HEAD~2");
 });
 
+test("a page's link within it scrolls there, one to a file of the repository opens that file, one elsewhere pops up, each time, that it can't open", async () => {
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
+  const filler = Array.from({ length: 40 }, () => "The tide turns at the slack of the moon.\n").join("\n");
+  writeFileSync(join(repository, "LINKS.md"), `# Links\n\n[Guide](docs/GUIDE.md) · [Away](https://example.com/tides) · [Down](#far-part)\n\n${filler}\n## Far part\n\n${filler}`);
+  mkdirSync(join(repository, "docs"), { recursive: true });
+  writeFileSync(join(repository, "docs/GUIDE.md"), "# Guide\n");
+  git("add", "LINKS.md", "docs/GUIDE.md");
+  git("commit", "-q", "-m", "docs: links");
+  await k.keys("\uE00C");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.click("#graph .row", "docs: links");
+  await k.click('#commit-files .file[data-path="LINKS.md"]');
+  await k.click('[data-svg="image"]');
+  const link = (text) => [...[...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelectorAll("a")].find((a) => a.textContent === text).click();
+  await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.getElementById("far-part"));
+  // the heading far below, then at the top
+  const headingTop = () => Math.round([...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.getElementById("far-part").getBoundingClientRect().top);
+  assert.ok((await k.js(headingTop)) > 500);
+  await k.js(link, "Down");
+  await k.until(() => Math.abs([...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.getElementById("far-part").getBoundingClientRect().top) < 2);
+  const popped = () => [...document.querySelectorAll(".pop")].some((p) => p.textContent === "Can't open external links");
+  for (const time of [1, 2]) {
+    await k.js(link, "Away");
+    await k.until(popped);
+    await k.until(() => !document.querySelector(".pop"));
+    assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("LINKS.md") && !!document.querySelector("#diff-binary iframe")), `left the page, time ${time}`);
+  }
+  await k.js(link, "Guide");
+  await k.until(() => document.getElementById("diff-path").textContent.includes("GUIDE.md"));
+  await k.click('[data-svg="text"]');
+  await k.keys("\uE00C");
+  git("reset", "-q", "--hard", "HEAD~1");
+});
+
 test("two versions of a page scroll together from a rule at the top, as from text", async () => {
   const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
   const page = (word) => Array.from({ length: 40 }, (_, i) => `## Part ${i}\n\n${`The ${i < 39 ? "tide" : word} turns at the slack of the moon. `.repeat(12)}\n\n---\n`).join("\n");

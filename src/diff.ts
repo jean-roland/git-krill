@@ -3,7 +3,7 @@ import type * as Monaco from "monaco-editor/esm/vs/editor/edcore.main";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { applyChanges, allLines, pickLines, parseConflicts, mergeSides, pickedLines, parseBlame, toggleSide, toggleLine, hasSide, pickedOf } from "./core.js";
 import { Blob, Change, Commit, active, busy, fakeCommit, gitOp, headHash, lfsChip, opInfo, recordUndo, refresh, repo, run, selection, status, tabs } from "./repo";
-import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, esc, h, hideBanner, input, megabytes, plural, popup, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
+import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, esc, h, hideBanner, input, megabytes, plural, pop, popup, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
 import { fileLists, isConflict, isSubmodule, markOpenFile, paintRail, wipFiles } from "./panel";
 import { openSubmodule, selectWip } from "./graph";
 
@@ -1096,21 +1096,27 @@ function pageSide(at: string, path: string, cls = "") {
     async (bytes) => {
       const text = new TextDecoder().decode(bytes);
       const doc = new DOMParser().parseFromString(MD.test(path) ? await markdownPage(text) : text, "text/html");
+      if (MD.test(path)) headingIds(doc);
       // what the scrub below cannot see: a template becomes a live shadow root in the frame, an SVG animation re-arms a link, MathML takes href too
       doc.querySelectorAll("template, animate, set").forEach((e) => e.remove());
       doc.querySelectorAll("math[href], math [href]").forEach((e) => e.removeAttribute("href"));
       await inlineLocal(doc, at, path);
       // a page that turns dark with the desktop gets dark diagrams
       await busy(drawMermaid(doc, MD.test(path) || (matchMedia("(prefers-color-scheme: dark)").matches && /prefers-color-scheme:\s*dark/.test(text)) ? "dark" : "default"));
-      // the policy covers loads, not navigation nor prefetches: no refresh, no link left, every link a script the sandbox never runs (still drawn as a link)
+      // the policy covers loads, not navigation nor prefetches: no refresh, no base of its own, each link out of the page a fragment, see watchLinks
       doc.querySelectorAll("base, link, meta[http-equiv='refresh' i]").forEach((e) => e.remove());
-      doc.querySelectorAll("a, area").forEach((a) => {
+      // a link within the page stays: the page scrolls itself
+      doc.querySelectorAll("a, area").forEach((a, idx) => {
         a.removeAttribute("target");
         a.removeAttributeNS("http://www.w3.org/1999/xlink", "href");
-        if (a.hasAttribute("href")) a.setAttribute("href", "javascript:void 0");
+        const href = a.getAttribute("href");
+        if (href === null || (href.startsWith("#") && !href.startsWith(KRILL_LINK))) return;
+        a.setAttribute("href", linkFragment(href, path, idx));
       });
       doc.head.prepend(
         h("meta", { httpEquiv: "Content-Security-Policy", content: "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:" }),
+        // a fragment is the page's own: by default a srcdoc page's links resolve against the window's address, which would load the window in the frame
+        h("base", { href: "about:srcdoc" }),
         // a browser's light page where the page says nothing, on the body: one on the root would stop the page's own body colour filling the frame; a see-through scrollbar suits light and dark pages
         h("style", {
           textContent:
@@ -1118,6 +1124,7 @@ function pageSide(at: string, path: string, cls = "") {
         }),
       );
       frame.srcdoc = `<!doctype html>${doc.documentElement.outerHTML}`;
+      watchLinks(frame);
       untilLoaded(frame, "load");
       caption.textContent = `${sideName(at)} · ${bytesText(bytes.byteLength)}`;
     },
@@ -1129,6 +1136,61 @@ function pageSide(at: string, path: string, cls = "") {
 // a reading width and GitHub-like type in krill's colours: Markdown has no style of its own
 const MD_STYLE =
   ":root { color-scheme: dark; } body { max-width: 860px; margin: 0 auto; padding: 24px 32px; font: 15px/1.6 system-ui, sans-serif; color: #e4e8ef; background: #1b1f27; } h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid #374050; } a { color: #58a6ff; } img { max-width: 100%; } code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #232832; border-radius: 6px; } code { padding: 0.2em 0.4em; font-size: 85%; } pre { padding: 16px; overflow: auto; } pre code { padding: 0; background: none; } blockquote { margin: 0; padding: 0 1em; color: #8c95a6; border-left: 0.25em solid #374050; } table { border-collapse: collapse; } th, td { padding: 6px 13px; border: 1px solid #374050; } hr { border: 0; border-top: 1px solid #374050; }";
+
+// a page's link out of the page, as the fragment it follows: to a file of the repository, its path after, URI-encoded; elsewhere, its index among the page's links
+const KRILL_LINK = "#krill-";
+const FILE_LINK = `${KRILL_LINK}file:`;
+const OUT_LINK = `${KRILL_LINK}out:`;
+
+/** Link `href` of page `path`, number `idx` among its links, as the fragment watchLinks follows. */
+function linkFragment(href: string, path: string, idx: number) {
+  const to = repoPath(href, path);
+  if (to) return `${FILE_LINK}${encodeURIComponent(to)}`;
+  return `${OUT_LINK}${idx}`;
+}
+
+/** Page `frame`'s links out of it: to a file of the repository, that file's diff opens; elsewhere, a pop-up says it can't open. Read each frame, as no script runs in the page and none of its events reach the window. */
+function watchLinks(frame: HTMLIFrameElement) {
+  const tick = () => {
+    // gone with its diff
+    if (!frame.isConnected) return;
+    const page = frame.contentWindow!, hash = page.location.hash;
+    if (hash.startsWith(KRILL_LINK)) {
+      // cleared: the same link followed again is seen again
+      page.history.replaceState(null, "", "#");
+      if (hash.startsWith(FILE_LINK)) openLinked(decodeURIComponent(hash.slice(FILE_LINK.length)));
+      else popAtLink(frame, Number(hash.slice(OUT_LINK.length)));
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/** Over link `idx` of page `frame`, as watchLinks numbers them: krill opens no link out of the repository. */
+function popAtLink(frame: HTMLIFrameElement, idx: number) {
+  const link = frame.contentDocument!.querySelectorAll("a, area")[idx]?.getBoundingClientRect(), at = frame.getBoundingClientRect();
+  if (link) pop("Can't open external links", at.left + link.left + link.width / 2, at.top + link.top);
+}
+
+/** File `path` of the repository, linked from the open page: its diff in the same list, the same commit. */
+function openLinked(path: string) {
+  const d = diffFile;
+  // the open file again would close it; a folder has no diff
+  if (!d || path === d.f.path || path.endsWith("/")) return;
+  openDiff(d.kind, { path, old: null, code: "" }, d.c);
+}
+
+/** GitHub's ids on a Markdown page's headings, for its `#` links: lower case, punctuation dropped, each space a dash, a repeat numbered. */
+function headingIds(doc: Document) {
+  const seen = new Map<string, number>();
+  for (const head of doc.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+    if (head.id) continue;
+    const slug = (head.textContent ?? "").trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+    const n = seen.get(slug) ?? 0;
+    seen.set(slug, n + 1);
+    head.id = n ? `${slug}-${n}` : slug;
+  }
+}
 
 /** The page's mermaid diagrams (Markdown code blocks, HTML `.mermaid` blocks) drawn in place, as SVG. */
 async function drawMermaid(doc: Document, theme: string) {
