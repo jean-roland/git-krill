@@ -1518,7 +1518,11 @@ async function loadFull() {
 }
 
 function paintOpenButton() {
-  if (diffFile) $("diff-open").title = `Open this version (${sideName(shownVersion(diffFile)[0])}) in its default program`;
+  if (!diffFile) return;
+  const b = $("diff-open");
+  // a submodule is a folder at a commit: no file of its own
+  b.classList.toggle("off", !!diffFile.sub);
+  b.title = diffFile.sub ? "A submodule has no file to open" : `Open this version (${sideName(shownVersion(diffFile)[0])}) in its default program`;
 }
 
 /** A first diff of two tiny models, owned like any other so the next one frees it. */
