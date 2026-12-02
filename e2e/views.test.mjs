@@ -248,6 +248,16 @@ test("a page read in the File view stays put when its old version lands beside i
   git("reset", "-q", "--hard", "HEAD~2");
 });
 
+/** The view and the commit a page test made put back, whatever happened in it: the next tests start where they expect. */
+async function undoPageTest(git) {
+  await k.js(() => {
+    document.querySelector('[data-svg="text"]:not(.on)')?.click();
+    document.querySelector("#commit .all-files.on")?.click();
+  }).catch(() => {});
+  await k.keys("\uE00C").catch(() => {});
+  git("reset", "-q", "--hard", "HEAD~1");
+}
+
 test("a Markdown page's link within it scrolls there, one to the web opens in the browser, one to a file of the repository opens its entry, All files on for one unchanged, Back returning to the page where it was read", async () => {
   const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
   const filler = Array.from({ length: 40 }, () => "The tide turns at the slack of the moon.\n").join("\n");
@@ -256,46 +266,46 @@ test("a Markdown page's link within it scrolls there, one to the web opens in th
   writeFileSync(join(repository, "docs/GUIDE.md"), "# Guide\n");
   git("add", "LINKS.md", "docs/GUIDE.md");
   git("commit", "-q", "-m", "docs: links");
-  await k.keys("\uE00C");
-  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
-  await k.click("#graph .row", "docs: links");
-  await k.click('#commit-files .file[data-path="LINKS.md"]');
-  await k.click('[data-svg="image"]');
-  const link = (text) => [...[...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelectorAll("a")].find((a) => a.textContent === text).click();
-  await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.getElementById("far-part"));
-  // the heading far below, then at the top
-  const headingTop = () => Math.round([...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.getElementById("far-part").getBoundingClientRect().top);
-  assert.ok((await k.js(headingTop)) > 500);
-  await k.js(link, "Down");
-  await k.until(() => Math.abs([...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.getElementById("far-part").getBoundingClientRect().top) < 2);
-  // e2e/bin's xdg-open notes the URL
-  const opened = join(k.home, "run/opened");
-  await k.js(link, "Away");
-  const read = () => (existsSync(opened) ? readFileSync(opened, "utf8") : "");
-  for (let i = 0; i < 50 && !read(); i++) await new Promise((r) => setTimeout(r, 100));
-  assert.equal(read(), "https://example.com/tides\n");
-  assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("LINKS.md") && !!document.querySelector("#diff-binary iframe")));
-  // a file not in this version: said, the lists as they were
-  await k.js(link, "Gone");
-  await k.until(() => document.getElementById("status").textContent.includes("docs/NONE.md is not in this version"));
-  assert.ok(await k.js(() => !document.querySelector("#commit .all-files").classList.contains("on") && document.getElementById("diff-path").textContent.includes("LINKS.md")));
-  // a file the commit leaves alone: All files turns on to list it, picked
-  await k.js(link, "Readme");
-  await k.until(() => document.getElementById("diff-path").textContent.includes("README.md") && !!document.querySelector('#commit-files .file.sel[data-path="README.md"]'));
-  assert.ok(await k.js(() => document.querySelector("#commit .all-files").classList.contains("on")));
-  // Back: the page again, where it was read
-  const backOnPage = () => document.getElementById("diff-path").textContent.includes("LINKS.md") && Math.abs([...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.getElementById("far-part")?.getBoundingClientRect().top ?? 999) < 30;
-  await k.click("#nav-back");
-  await k.until(backOnPage);
-  // one the commit adds: its own entry, then Back again
-  await k.js(link, "Guide");
-  await k.until(() => !!document.querySelector('#commit-files .file.sel[data-path="docs/GUIDE.md"]'));
-  await k.click("#nav-back");
-  await k.until(backOnPage);
-  await k.js(() => document.querySelector("#commit .all-files").click());
-  await k.click('[data-svg="text"]');
-  await k.keys("\uE00C");
-  git("reset", "-q", "--hard", "HEAD~1");
+  try {
+    await k.keys("\uE00C");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.click("#graph .row", "docs: links");
+    await k.click('#commit-files .file[data-path="LINKS.md"]');
+    await k.click('[data-svg="image"]');
+    const link = (text) => [...[...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelectorAll("a")].find((a) => a.textContent === text).click();
+    await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.getElementById("far-part"));
+    // the heading far below, then at the top
+    const headingTop = () => Math.round([...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.getElementById("far-part").getBoundingClientRect().top);
+    assert.ok((await k.js(headingTop)) > 500);
+    await k.js(link, "Down");
+    await k.until(() => Math.abs([...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.getElementById("far-part").getBoundingClientRect().top) < 2);
+    // e2e/bin's xdg-open notes the URL
+    const opened = join(k.home, "run/opened");
+    await k.js(link, "Away");
+    const read = () => (existsSync(opened) ? readFileSync(opened, "utf8") : "");
+    for (let i = 0; i < 50 && !read(); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(read(), "https://example.com/tides\n");
+    assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("LINKS.md") && !!document.querySelector("#diff-binary iframe")));
+    // a file not in this version: said, the lists as they were
+    await k.js(link, "Gone");
+    await k.until(() => document.getElementById("status").textContent.includes("docs/NONE.md is not in this version"));
+    assert.ok(await k.js(() => !document.querySelector("#commit .all-files").classList.contains("on") && document.getElementById("diff-path").textContent.includes("LINKS.md")));
+    // a file the commit leaves alone: All files turns on to list it, picked
+    await k.js(link, "Readme");
+    await k.until(() => document.getElementById("diff-path").textContent.includes("README.md") && !!document.querySelector('#commit-files .file.sel[data-path="README.md"]'));
+    assert.ok(await k.js(() => document.querySelector("#commit .all-files").classList.contains("on")));
+    // Back: the page again, where it was read
+    const backOnPage = () => document.getElementById("diff-path").textContent.includes("LINKS.md") && Math.abs([...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.getElementById("far-part")?.getBoundingClientRect().top ?? 999) < 30;
+    await k.click("#nav-back");
+    await k.until(backOnPage);
+    // one the commit adds: its own entry, then Back again
+    await k.js(link, "Guide");
+    await k.until(() => !!document.querySelector('#commit-files .file.sel[data-path="docs/GUIDE.md"]'));
+    await k.click("#nav-back");
+    await k.until(backOnPage);
+  } finally {
+    await undoPageTest(git);
+  }
 });
 
 test("a file a page's link opens is scrolled into view in the list, the page's row again on Back", async () => {
@@ -308,29 +318,30 @@ test("a file a page's link opens is scrolled into view in the list, the page's r
   writeFileSync(join(repository, "zz/END.md"), "# End\n");
   git("add", "A.md", "notes", "zz");
   git("commit", "-q", "-m", "docs: a long list");
-  await k.keys("\uE00C");
-  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
-  await k.click("#graph .row", "docs: a long list");
-  await k.click('#commit-files .file[data-path="A.md"]');
-  await k.click('[data-svg="image"]');
-  await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
-  // the row, picked or any, inside the box that scrolls the list
-  const inView = (path, picked) => {
-    const row = document.querySelector(`#commit-files .file${picked ? ".sel" : ""}[data-path="${path}"]`);
-    let box = row?.parentElement;
-    while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
-    if (!row || !box) return false;
-    const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
-    return r.top >= b.top && r.bottom <= b.bottom;
-  };
-  assert.equal(await k.js(inView, "zz/END.md", false), false);
-  await k.js(() => [...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelector("a").click());
-  await k.until(inView, "zz/END.md", true);
-  await k.click("#nav-back");
-  await k.until(inView, "A.md", true);
-  await k.click('[data-svg="text"]');
-  await k.keys("\uE00C");
-  git("reset", "-q", "--hard", "HEAD~1");
+  try {
+    await k.keys("\uE00C");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.click("#graph .row", "docs: a long list");
+    await k.click('#commit-files .file[data-path="A.md"]');
+    await k.click('[data-svg="image"]');
+    await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
+    // the row, picked or any, inside the box that scrolls the list
+    const inView = (path, picked) => {
+      const row = document.querySelector(`#commit-files .file${picked ? ".sel" : ""}[data-path="${path}"]`);
+      let box = row?.parentElement;
+      while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+      if (!row || !box) return false;
+      const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+      return r.top >= b.top && r.bottom <= b.bottom;
+    };
+    assert.equal(await k.js(inView, "zz/END.md", false), false);
+    await k.js(() => [...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelector("a").click());
+    await k.until(inView, "zz/END.md", true);
+    await k.click("#nav-back");
+    await k.until(inView, "A.md", true);
+  } finally {
+    await undoPageTest(git);
+  }
 });
 
 test("a Markdown page's own HTML keeps the tags and attributes its forge allows: no style lays a link over the page", async () => {
@@ -339,25 +350,26 @@ test("a Markdown page's own HTML keeps the tags and attributes its forge allows:
   writeFileSync(join(repository, "TRAP.md"), `<p align="center"><b>Centred</b></p>\n\n<style>a { ${cover}; }</style>\n\nA <a href="https://example.com/trap" style="${cover}">trap</a> in the text.\n`);
   git("add", "TRAP.md");
   git("commit", "-q", "-m", "docs: a trap");
-  await k.keys("\uE00C");
-  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
-  await k.click("#graph .row", "docs: a trap");
-  await k.click('#commit-files .file[data-path="TRAP.md"]');
-  await k.click('[data-svg="image"]');
-  await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
-  const page = await k.js((cover) => {
-    const doc = [...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument;
-    return {
-      centred: !!doc.querySelector('p[align="center"] b'),
-      styled: !!doc.body.querySelector("[style]"),
-      sheet: [...doc.querySelectorAll("style")].some((s) => s.textContent.includes(cover)),
-      linkHeight: Math.round(doc.querySelector("a").getBoundingClientRect().height),
-    };
-  }, cover);
-  assert.deepEqual({ ...page, linkHeight: page.linkHeight < 40 }, { centred: true, styled: false, sheet: false, linkHeight: true });
-  await k.click('[data-svg="text"]');
-  await k.keys("\uE00C");
-  git("reset", "-q", "--hard", "HEAD~1");
+  try {
+    await k.keys("\uE00C");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.click("#graph .row", "docs: a trap");
+    await k.click('#commit-files .file[data-path="TRAP.md"]');
+    await k.click('[data-svg="image"]');
+    await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
+    const page = await k.js((cover) => {
+      const doc = [...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument;
+      return {
+        centred: !!doc.querySelector('p[align="center"] b'),
+        styled: !!doc.body.querySelector("[style]"),
+        sheet: [...doc.querySelectorAll("style")].some((s) => s.textContent.includes(cover)),
+        linkHeight: Math.round(doc.querySelector("a").getBoundingClientRect().height),
+      };
+    }, cover);
+    assert.deepEqual({ ...page, linkHeight: page.linkHeight < 40 }, { centred: true, styled: false, sheet: false, linkHeight: true });
+  } finally {
+    await undoPageTest(git);
+  }
 });
 
 test("an HTML page's link to the web pops up, each time, that it can't open", async () => {
@@ -365,22 +377,23 @@ test("an HTML page's link to the web pops up, each time, that it can't open", as
   writeFileSync(join(repository, "PAGE.html"), '<!doctype html><p><a href="https://example.com/tides">Away</a></p>');
   git("add", "PAGE.html");
   git("commit", "-q", "-m", "docs: a page");
-  await k.keys("\uE00C");
-  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
-  await k.click("#graph .row", "docs: a page");
-  await k.click('#commit-files .file[data-path="PAGE.html"]');
-  await k.click('[data-svg="image"]');
-  await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
-  const popped = () => [...document.querySelectorAll(".pop")].some((p) => p.textContent === "Can't open external links");
-  for (const time of [1, 2]) {
-    await k.js(() => [...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelector("a").click());
-    await k.until(popped);
-    await k.until(() => !document.querySelector(".pop"));
-    assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("PAGE.html") && !!document.querySelector("#diff-binary iframe")), `left the page, time ${time}`);
+  try {
+    await k.keys("\uE00C");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.click("#graph .row", "docs: a page");
+    await k.click('#commit-files .file[data-path="PAGE.html"]');
+    await k.click('[data-svg="image"]');
+    await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
+    const popped = () => [...document.querySelectorAll(".pop")].some((p) => p.textContent === "Can't open external links");
+    for (const time of [1, 2]) {
+      await k.js(() => [...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelector("a").click());
+      await k.until(popped);
+      await k.until(() => !document.querySelector(".pop"));
+      assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("PAGE.html") && !!document.querySelector("#diff-binary iframe")), `left the page, time ${time}`);
+    }
+  } finally {
+    await undoPageTest(git);
   }
-  await k.click('[data-svg="text"]');
-  await k.keys("\uE00C");
-  git("reset", "-q", "--hard", "HEAD~1");
 });
 
 test("two versions of a page scroll together from a rule at the top, as from text", async () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { launch, repo } from "./driver.mjs";
@@ -211,14 +211,20 @@ test("a fork remote's branch opens a pull request too, its owner naming the head
   await k.click("#menu button", "Create pull request");
   assert.equal(await k.js(() => document.querySelector("#dialog .dlg-head b").textContent), "Create a pull request from mine/main");
   await k.js(() => (document.querySelector("#dialog select").value = "main"));
-  await k.click("#dialog button.primary", "Create");
-  await k.until(() => [...document.querySelectorAll(".toast")].filter((t) => t.textContent.includes("Created pull request #9")).length === 2);
-  const args = JSON.parse(readFileSync(join(gh, "created"), "utf8").trim().split("\n").at(-1));
-  for (const a of ["--head=reef:main", "--base=main"]) assert.ok(args.includes(a), a);
-  assert.ok(!args.includes("--draft"));
-  git("remote", "remove", "mine");
-  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
-  await k.until(() => !document.querySelector('#sidebar [data-key="remote/mine"]'));
+  // each pull request created, a line of gh/created: the one before this test's toast may be gone already
+  const created = () => (existsSync(join(gh, "created")) ? readFileSync(join(gh, "created"), "utf8").trim().split("\n") : []);
+  const before = created().length;
+  try {
+    await k.click("#dialog button.primary", "Create");
+    for (let i = 0; i < 100 && created().length === before; i++) await new Promise((r) => setTimeout(r, 100));
+    const args = JSON.parse(created().at(-1));
+    for (const a of ["--head=reef:main", "--base=main"]) assert.ok(args.includes(a), a);
+    assert.ok(!args.includes("--draft"));
+  } finally {
+    git("remote", "remove", "mine");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.until(() => !document.querySelector('#sidebar [data-key="remote/mine"]'));
+  }
 });
 
 test("a pull request checks out from its page, its button then greyed with why", async () => {
