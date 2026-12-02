@@ -1210,20 +1210,22 @@ async function markdownPage(text: string) {
   return `<style>${MD_STYLE}</style>${blocks.join("")}`;
 }
 
+/** Link `url` of page `path` as a path in the repository, relative to the page or to the root for a leading /; null for a link elsewhere or within the page. */
+function repoPath(url: string | null, path: string) {
+  if (!url || /^([a-z][\w+.-]*:|\/\/|#)/i.test(url)) return null;
+  const base = `file:///${encodeURI(path).replace(/[?#]/g, encodeURIComponent)}`;
+  const p = new URL(url, base).pathname.slice(1);
+  // a bare % in a name is no escape: a browser asks for the name as written
+  try {
+    return decodeURIComponent(p);
+  } catch {
+    return p;
+  }
+}
+
 /** The page's own images and stylesheets, read from version `at` in place of their links; remote ones stay out. */
 async function inlineLocal(doc: Document, at: string, path: string) {
-  // relative to the page, or to the repository's root for a leading /
-  const base = `file:///${encodeURI(path).replace(/[?#]/g, encodeURIComponent)}`;
-  const local = (url: string | null) => {
-    if (!url || /^([a-z][\w+.-]*:|\/\/|#)/i.test(url)) return null;
-    const p = new URL(url, base).pathname.slice(1);
-    // a bare % in a name is no escape: a browser asks for the name as written
-    try {
-      return decodeURIComponent(p);
-    } catch {
-      return p;
-    }
-  };
+  const local = (url: string | null) => repoPath(url, path);
   const bytes = (p: string) => run<ArrayBuffer>("file_bytes", { at, path: p }).catch(() => null);
   // a video stays out, its poster is an image
   const images = [...doc.querySelectorAll("img, video[poster]")].map(async (el) => {
