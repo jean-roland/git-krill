@@ -372,9 +372,12 @@ test("a Markdown page's own HTML keeps the tags and attributes its forge allows:
   }
 });
 
-test("an HTML page's link to the web pops up, each time, that it can't open", async () => {
+test("an HTML page's link to the web pops up, each time, that it can't open, a forged krill link and one its markup brings back on a second parse too", async () => {
   const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
-  writeFileSync(join(repository, "PAGE.html"), '<!doctype html><p><a href="https://example.com/tides">Away</a></p>');
+  // the last link is text in a style on a first parse, a live link over the whole page on the second
+  const forged = (name) => `#krill-web:https%3A%2F%2Fexample.com%2F${name}`;
+  const revived = `<form><math><mtext></form><form><mglyph><style></math><a href="${forged("revived")}" style="position:fixed;inset:0">Revived</a>`;
+  writeFileSync(join(repository, "PAGE.html"), `<!doctype html><p><a href="https://example.com/tides">Away</a> <a href="${forged("forged")}">Forged</a></p>${revived}`);
   git("add", "PAGE.html");
   git("commit", "-q", "-m", "docs: a page");
   try {
@@ -385,12 +388,16 @@ test("an HTML page's link to the web pops up, each time, that it can't open", as
     await k.click('[data-svg="image"]');
     await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
     const popped = () => [...document.querySelectorAll(".pop")].some((p) => p.textContent === "Can't open external links");
-    for (const time of [1, 2]) {
-      await k.js(() => [...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelector("a").click());
+    const opened = join(k.home, "run/opened");
+    const openedText = () => (existsSync(opened) ? readFileSync(opened, "utf8") : "");
+    const before = openedText();
+    for (const [text, time] of [["Away", 1], ["Away", 2], ["Forged", 1], ["Revived", 1]]) {
+      await k.js((text) => [...[...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelectorAll("a")].find((a) => a.textContent === text).click(), text);
       await k.until(popped);
       await k.until(() => !document.querySelector(".pop"));
-      assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("PAGE.html") && !!document.querySelector("#diff-binary iframe")), `left the page, time ${time}`);
+      assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("PAGE.html") && !!document.querySelector("#diff-binary iframe")), `left the page: ${text}, time ${time}`);
     }
+    assert.equal(openedText(), before, "a link of the page reached the browser");
   } finally {
     await undoPageTest(git);
   }

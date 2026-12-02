@@ -1097,36 +1097,29 @@ function pageSide(at: string, path: string, cls = "") {
       const text = new TextDecoder().decode(bytes);
       const doc = new DOMParser().parseFromString(MD.test(path) ? await markdownPage(text) : text, "text/html");
       if (MD.test(path)) headingIds(doc);
-      // what the scrub below cannot see: a template becomes a live shadow root in the frame, an SVG animation re-arms a link, MathML takes href too
-      doc.querySelectorAll("template, animate, set").forEach((e) => e.remove());
-      doc.querySelectorAll("math[href], math [href]").forEach((e) => e.removeAttribute("href"));
       await inlineLocal(doc, at, path);
       // a page that turns dark with the desktop gets dark diagrams
       await busy(drawMermaid(doc, MD.test(path) || (matchMedia("(prefers-color-scheme: dark)").matches && /prefers-color-scheme:\s*dark/.test(text)) ? "dark" : "default"));
-      // the policy covers loads, not navigation nor prefetches: no refresh, no base of its own, each link out of the page a fragment, see watchLinks
-      doc.querySelectorAll("base, link, meta[http-equiv='refresh' i]").forEach((e) => e.remove());
-      // a link within the page stays: the page scrolls itself
-      doc.querySelectorAll("a, area").forEach((a, idx) => {
-        a.removeAttribute("target");
-        a.removeAttributeNS("http://www.w3.org/1999/xlink", "href");
-        const href = a.getAttribute("href");
-        if (href === null || (href.startsWith("#") && !href.startsWith(KRILL_LINK))) return;
-        a.setAttribute("href", linkFragment(href, path, idx));
-      });
+      const links: PageLinks = { tag: `${KRILL_LINK}${crypto.randomUUID().slice(0, 8)}-`, targets: [] };
+      // a fragment is the page's own: by default a srcdoc page's links resolve against the window's address, which would load the window in the frame
+      const base = h("base", { href: "about:srcdoc" });
+      // krill's own, the one base the scrub keeps
+      base.dataset.krill = links.tag;
       doc.head.prepend(
         h("meta", { httpEquiv: "Content-Security-Policy", content: "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:" }),
-        // a fragment is the page's own: by default a srcdoc page's links resolve against the window's address, which would load the window in the frame
-        h("base", { href: "about:srcdoc" }),
+        base,
         // a browser's light page where the page says nothing, on the body: one on the root would stop the page's own body colour filling the frame; a see-through scrollbar suits light and dark pages
         h("style", {
           textContent:
             ":root { color-scheme: light; } :where(body) { background: #fff; color: #000; } .mermaid-drawn svg { display: block; max-width: 100%; height: auto; margin: 1em auto; } ::-webkit-scrollbar { width: 14px; height: 14px; background: transparent; } ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 7px; background: #8888 padding-box; } ::-webkit-scrollbar-corner { background: transparent; }",
         }),
       );
-      frame.srcdoc = `<!doctype html>${doc.documentElement.outerHTML}`;
-      watchLinks(frame);
-      untilLoaded(frame, "load");
+      const page = settledPage(doc, path, links);
       caption.textContent = `${sideName(at)} · ${bytesText(bytes.byteLength)}`;
+      if (!page) return void (caption.textContent += " · not drawn: its markup reads differently each time it is read (Text shows it)");
+      frame.srcdoc = page;
+      watchLinks(frame, links);
+      untilLoaded(frame, "load");
     },
     (e) => (caption.textContent = String(e)),
   );
@@ -1137,43 +1130,97 @@ function pageSide(at: string, path: string, cls = "") {
 const MD_STYLE =
   ":root { color-scheme: dark; } body { max-width: 860px; margin: 0 auto; padding: 24px 32px; font: 15px/1.6 system-ui, sans-serif; color: #e4e8ef; background: #1b1f27; } h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid #374050; } a { color: #58a6ff; } img { max-width: 100%; } code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #232832; border-radius: 6px; } code { padding: 0.2em 0.4em; font-size: 85%; } pre { padding: 16px; overflow: auto; } pre code { padding: 0; background: none; } blockquote { margin: 0; padding: 0 1em; color: #8c95a6; border-left: 0.25em solid #374050; } table { border-collapse: collapse; } th, td { padding: 6px 13px; border: 1px solid #374050; } hr { border: 0; border-top: 1px solid #374050; }";
 
-// a page's link out of the page, as the fragment it follows: to a file of the repository or to the web, the path or URL after, URI-encoded; elsewhere, its index among the page's links
+// what a page's link does when followed: a file of the repository opens, a web page opens in the browser, any other says it can't open
+type PageLink = { kind: "file"; path: string } | { kind: "web"; url: string } | { kind: "out" };
+// a frame's links out of its page, each one's href the tag then its index in targets: the tag is drawn per frame, so no page can write one
+type PageLinks = { tag: string; targets: PageLink[] };
 const KRILL_LINK = "#krill-";
-const FILE_LINK = `${KRILL_LINK}file:`;
-const WEB_LINK = `${KRILL_LINK}web:`;
-const OUT_LINK = `${KRILL_LINK}out:`;
+// a page that still reads back differently after this many scrubs is not drawn
+const SCRUB_PASSES = 3;
 
-/** Link `href` of page `path`, number `idx` among its links, as the fragment watchLinks follows. */
-function linkFragment(href: string, path: string, idx: number) {
-  const to = repoPath(href, path);
-  if (to) return `${FILE_LINK}${encodeURIComponent(to)}`;
-  // web links open in the browser from a Markdown page only, as on its forge
-  if (MD.test(path) && /^https?:\/\//i.test(href)) return `${WEB_LINK}${encodeURIComponent(href)}`;
-  return `${OUT_LINK}${idx}`;
+/** The text of page `doc` scrubbed (scrubPage) until a parse of it reads back clean: the frame parses that text again, and markup can parse differently the second time, bringing back what one scrub took out; null when it never settles. */
+function settledPage(doc: Document, path: string, links: PageLinks) {
+  scrubPage(doc, path, links);
+  for (let pass = 0; pass < SCRUB_PASSES; pass++) {
+    const text = `<!doctype html>${doc.documentElement.outerHTML}`;
+    const again = new DOMParser().parseFromString(text, "text/html");
+    if (!scrubPage(again, path, links)) return text;
+    doc = again;
+  }
+  return null;
 }
 
-/** Page `frame`'s links out of it: to a file of the repository, that file's diff opens; to the web from a Markdown page, the browser; elsewhere, a pop-up says it can't open. Read each frame, as no script runs in the page and none of its events reach the window. */
-function watchLinks(frame: HTMLIFrameElement) {
+/** Page `doc` cut to what its frame may hold, each link out of the page turned into one of `links`; whether anything was cut or turned. */
+function scrubPage(doc: Document, path: string, links: PageLinks) {
+  let changed = false;
+  // what the policy cannot see: a template becomes a live shadow root in the frame, an SVG animation re-arms a link; and it covers loads, not navigation nor prefetches: no refresh, no base but krill's
+  for (const e of doc.querySelectorAll(`template, animate, set, link, meta[http-equiv='refresh' i], base:not([data-krill="${links.tag}"])`)) {
+    e.remove();
+    changed = true;
+  }
+  // MathML takes href too
+  for (const e of doc.querySelectorAll("math[href], math [href]")) {
+    e.removeAttribute("href");
+    changed = true;
+  }
+  for (const a of doc.querySelectorAll("a, area")) {
+    if (a.hasAttribute("target") || a.hasAttributeNS("http://www.w3.org/1999/xlink", "href")) {
+      a.removeAttribute("target");
+      a.removeAttributeNS("http://www.w3.org/1999/xlink", "href");
+      changed = true;
+    }
+    const href = a.getAttribute("href");
+    // a link within the page stays, the page scrolling itself, and so does one turned already
+    if (href === null || href.startsWith(links.tag) || (href.startsWith("#") && !href.startsWith(KRILL_LINK))) continue;
+    links.targets.push(linkTarget(href, path));
+    a.setAttribute("href", `${links.tag}${links.targets.length - 1}`);
+    changed = true;
+  }
+  return changed;
+}
+
+/** What link `href` of page `path` does when followed. */
+function linkTarget(href: string, path: string): PageLink {
+  const to = repoPath(href, path);
+  if (to) return { kind: "file", path: to };
+  // web links open in the browser from a Markdown page only, as on its forge
+  if (MD.test(path) && /^https?:\/\//i.test(href)) return { kind: "web", url: href };
+  return { kind: "out" };
+}
+
+/** Page `frame`'s links out of it, followed: see followLink. Read each frame, as no script runs in the page and none of its events reach the window. */
+function watchLinks(frame: HTMLIFrameElement, links: PageLinks) {
   const tick = () => {
     // gone with its diff
     if (!frame.isConnected) return;
     const page = frame.contentWindow!, hash = page.location.hash;
-    if (hash.startsWith(KRILL_LINK)) {
+    if (hash.startsWith(links.tag)) {
       // cleared: the same link followed again is seen again
       page.history.replaceState(null, "", "#");
-      if (hash.startsWith(FILE_LINK)) openLinked(decodeURIComponent(hash.slice(FILE_LINK.length)));
-      else if (hash.startsWith(WEB_LINK)) openUrl(decodeURIComponent(hash.slice(WEB_LINK.length)));
-      else popAtLink(frame, Number(hash.slice(OUT_LINK.length)));
+      const target = links.targets[Number(hash.slice(links.tag.length))];
+      if (target) followLink(frame, hash, target);
     }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 }
 
-/** Over link `idx` of page `frame`, as watchLinks numbers them: krill opens no link out of the repository. */
-function popAtLink(frame: HTMLIFrameElement, idx: number) {
-  const link = frame.contentDocument!.querySelectorAll("a, area")[idx]?.getBoundingClientRect(), at = frame.getBoundingClientRect();
-  if (link) pop("Can't open external links", at.left + link.left + link.width / 2, at.top + link.top);
+/** Link `target` of page `frame`, `hash` its fragment, followed: a file of the repository opens its entry; a web page opens in the browser; any other pops up that it can't open. */
+function followLink(frame: HTMLIFrameElement, hash: string, target: PageLink) {
+  switch (target.kind) {
+    case "file":
+      return void openLinked(target.path);
+    case "web":
+      return void openUrl(target.url);
+    case "out":
+      return popAtLink(frame, hash, "Can't open external links");
+  }
+}
+
+/** Word `text` popping up over the link of page `frame` whose fragment is `hash`. */
+function popAtLink(frame: HTMLIFrameElement, hash: string, text: string) {
+  const link = frame.contentDocument?.querySelector(`[href="${hash}"]`)?.getBoundingClientRect(), at = frame.getBoundingClientRect();
+  if (link) pop(text, at.left + link.left + link.width / 2, at.top + link.top);
 }
 
 // the pages a link was followed from, latest last, each with where it was read and the file the link opened: Back returns to the page while that file is the one open
