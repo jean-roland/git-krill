@@ -480,6 +480,24 @@ test("Back closes the file view and Forward opens it again, from the arrows, the
   await k.until(() => document.querySelectorAll("#tablist .tab").length === 1);
 });
 
+test("the diff bar's Open hands the version shown to its default program, a text file's too", async () => {
+  // e2e/bin's xdg-open notes the file
+  const opened = join(k.home, "run/opened");
+  const lines = () => (existsSync(opened) ? readFileSync(opened, "utf8").trim().split("\n") : []);
+  const before = lines().length;
+  await k.click("#graph .row", "fix(tide): round heights to the centimetre");
+  await k.click('#commit-files .file[data-path="src/tide.rs"]');
+  await k.until(() => document.getElementById("diff-path").textContent.includes("src/tide.rs"));
+  await k.click("#open-editor");
+  for (let i = 0; i < 50 && lines().length === before; i++) await new Promise((r) => setTimeout(r, 100));
+  // the commit's version, not the working tree's
+  const hash = execFileSync("git", ["log", "-1", "--format=%H", "--grep=round heights"], { cwd: repository, encoding: "utf8" }).trim();
+  const file = lines().at(-1) ?? "";
+  assert.ok(file.endsWith("/src/tide.rs") && file !== join(repository, "src/tide.rs"), file);
+  assert.equal(readFileSync(file, "utf8"), execFileSync("git", ["show", `${hash}:src/tide.rs`], { cwd: repository, encoding: "utf8" }));
+  await k.keys("\uE00C");
+});
+
 test("Open in editor, with no editor command set, opens the working tree file in krill: the WIP's File view, editable", async () => {
   // changed: its diff would open as changes
   const tide = join(repository, "src", "tide.rs");

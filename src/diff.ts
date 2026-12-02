@@ -1339,8 +1339,8 @@ function openButton(at: string, path: string) {
 
 const openVersion = (at: string, path: string) => (say(`Opening ${basename(path)}…`), run("open_version", { at, path }).catch((e) => say(String(e), true)));
 
-// a binary, pictures too, opens in its own app: no text to edit
-const inApp = (d: NonNullable<typeof diffFile>) => d.orig.binary || d.mod.binary;
+// the version a diff shows: its new one, a deleted file's old one
+const shownVersion = (d: NonNullable<typeof diffFile>) => sideSources(d.kind, d.f, d.c)[d.mod.exists ? 1 : 0];
 
 /** Open the working tree's `path` at `line` with the Settings tab's editor command; with none, in krill's own editor. */
 export function openInEditor(path: string, line: number) {
@@ -1373,12 +1373,9 @@ async function editHere(path: string, line: number) {
   fileEd?.focus();
 }
 
-/** The diff bar's Open: a binary's version shown, in its default program; else the working tree file in the editor set in Settings, at the cursor's line. */
+/** The diff bar's Open: the version shown, in its default program, whatever its type. */
 export function openDiffFile() {
-  const d = diffFile;
-  if (!d) return;
-  if (inApp(d)) return void openVersion(...sideSources(d.kind, d.f, d.c)[d.mod.exists ? 1 : 0]);
-  openInEditor(d.f.path, (textEditor() ?? editor().getModifiedEditor()).getPosition()?.lineNumber ?? 1).catch((e) => say(String(e), true));
+  if (diffFile) openVersion(...shownVersion(diffFile));
 }
 
 function forceLoadButton(bytes: number) {
@@ -1400,20 +1397,7 @@ async function loadFull() {
 }
 
 function paintOpenEditor() {
-  if (!diffFile) return;
-  const { f } = diffFile;
-  // a file from another branch may not be on disk: say so on the button, not as an error
-  const ed = $("open-editor");
-  if (inApp(diffFile)) {
-    ed.classList.remove("off");
-    ed.title = `Open this version (${sideName(sideSources(diffFile.kind, f, diffFile.c)[diffFile.mod.exists ? 1 : 0][0])}) in its default program`;
-    return;
-  }
-  run<boolean>("on_disk", { path: f.path }).then((ok) => {
-    if (diffFile?.f.path !== f.path) return;
-    ed.classList.toggle("off", !ok);
-    ed.title = ok ? "Open the working tree file in the editor set in Settings, else in krill's own" : `${f.path} is not in the working tree (not on the checked out branch)`;
-  });
+  if (diffFile) $("open-editor").title = `Open this version (${sideName(shownVersion(diffFile)[0])}) in its default program`;
 }
 
 /** A first diff of two tiny models, owned like any other so the next one frees it. */
