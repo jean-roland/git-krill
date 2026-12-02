@@ -443,14 +443,19 @@ addEventListener(
   true,
 );
 
+/** Word `text` popping up above point (`x`, `y`) of the window, gone in 1.2 s. */
+export function pop(text: string, x: number, y: number) {
+  const tip = h("div", { className: "pop", textContent: text });
+  Object.assign(tip.style, { left: `${x}px`, top: `${y - 30}px` });
+  document.body.append(tip);
+  setTimeout(() => tip.remove(), 1200);
+}
+
 export async function copy(text: string) {
   try {
     await navigator.clipboard.writeText(text);
     say(`copied ${text.length > 60 ? `${text.slice(0, 60)}…` : text}`);
-    const tip = h("div", { className: "copied", textContent: "Copied!" });
-    Object.assign(tip.style, { left: `${clickAt[0]}px`, top: `${clickAt[1] - 30}px` });
-    document.body.append(tip);
-    setTimeout(() => tip.remove(), 1200);
+    pop("Copied!", clickAt[0], clickAt[1]);
   } catch (e) {
     say(String(e), true);
   }
