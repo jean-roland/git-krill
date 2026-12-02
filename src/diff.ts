@@ -3,7 +3,7 @@ import type * as Monaco from "monaco-editor/esm/vs/editor/edcore.main";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { applyChanges, allLines, pickLines, parseConflicts, mergeSides, pickedLines, parseBlame, toggleSide, toggleLine, hasSide, pickedOf } from "./core.js";
 import { Blob, Change, Commit, active, busy, fakeCommit, gitOp, headHash, lfsChip, opInfo, recordUndo, refresh, repo, run, selection, status, tabs } from "./repo";
-import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, esc, h, hideBanner, input, megabytes, plural, pop, popup, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
+import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, esc, h, hideBanner, input, megabytes, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
 import { fileLists, isConflict, isSubmodule, markOpenFile, paintRail, wipFiles } from "./panel";
 import { openSubmodule, selectWip } from "./graph";
 
@@ -1267,7 +1267,8 @@ async function markdownPage(text: string) {
   const blocks = lexer(text.slice(front.length), { gfm: true }).map((t) => {
     const at = line;
     line += t.raw.match(/\n/g)?.length ?? 0;
-    return t.type === "space" ? "" : `<div data-line="${at}">${parser([t], { gfm: true })}</div>`;
+    // the page's own HTML as on its forge: no style to lay a link over the page
+    return t.type === "space" ? "" : `<div data-line="${at}">${sanitize(parser([t], { gfm: true }), true).innerHTML}</div>`;
   });
   return `<style>${MD_STYLE}</style>${blocks.join("")}`;
 }

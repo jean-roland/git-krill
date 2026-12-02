@@ -100,7 +100,23 @@ export const short = (hash: string) => (/^[0-9a-f]{8,}$/.test(hash) ? hash.slice
 const TAGS = new Set("a abbr b blockquote br code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr i img input ins kbd li ol p pre q s samp small span strike strong sub summary sup table tbody td tfoot th thead tr tt ul".split(" "));
 const GONE = new Set("script style template iframe frame frameset object embed noscript svg math textarea select button form title".split(" "));
 // the attributes each keeps: no id, event, style or source of its own
-const ATTRS: Record<string, string[]> = { a: ["href"], img: ["src", "alt", "width", "height"], td: ["align", "colspan", "rowspan"], th: ["align", "colspan", "rowspan"], ol: ["start"], details: ["open"], input: ["type", "checked"] };
+const ATTRS: Record<string, string[]> = {
+  a: ["href"],
+  img: ["src", "alt", "width", "height", "align"],
+  td: ["align", "colspan", "rowspan"],
+  th: ["align", "colspan", "rowspan"],
+  ol: ["start"],
+  details: ["open"],
+  input: ["type", "checked"],
+  div: ["align"],
+  p: ["align"],
+  h1: ["align"],
+  h2: ["align"],
+  h3: ["align"],
+  h4: ["align"],
+  h5: ["align"],
+  h6: ["align"],
+};
 
 /** `html` down to the tags and attributes the server lets a comment use, in a body of its own; `classes` keeps the class attributes. */
 export function sanitize(html: string, classes: boolean) {

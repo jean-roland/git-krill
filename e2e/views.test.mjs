@@ -282,6 +282,33 @@ test("a page's link within it scrolls there, one to a file of the repository ope
   git("reset", "-q", "--hard", "HEAD~1");
 });
 
+test("a Markdown page's own HTML keeps the tags and attributes its forge allows: no style lays a link over the page", async () => {
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
+  const cover = "position: fixed; inset: 0; display: block";
+  writeFileSync(join(repository, "TRAP.md"), `<p align="center"><b>Centred</b></p>\n\n<style>a { ${cover}; }</style>\n\nA <a href="https://example.com/trap" style="${cover}">trap</a> in the text.\n`);
+  git("add", "TRAP.md");
+  git("commit", "-q", "-m", "docs: a trap");
+  await k.keys("\uE00C");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.click("#graph .row", "docs: a trap");
+  await k.click('#commit-files .file[data-path="TRAP.md"]');
+  await k.click('[data-svg="image"]');
+  await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
+  const page = await k.js((cover) => {
+    const doc = [...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument;
+    return {
+      centred: !!doc.querySelector('p[align="center"] b'),
+      styled: !!doc.body.querySelector("[style]"),
+      sheet: [...doc.querySelectorAll("style")].some((s) => s.textContent.includes(cover)),
+      linkHeight: Math.round(doc.querySelector("a").getBoundingClientRect().height),
+    };
+  }, cover);
+  assert.deepEqual({ ...page, linkHeight: page.linkHeight < 40 }, { centred: true, styled: false, sheet: false, linkHeight: true });
+  await k.click('[data-svg="text"]');
+  await k.keys("\uE00C");
+  git("reset", "-q", "--hard", "HEAD~1");
+});
+
 test("two versions of a page scroll together from a rule at the top, as from text", async () => {
   const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
   const page = (word) => Array.from({ length: 40 }, (_, i) => `## Part ${i}\n\n${`The ${i < 39 ? "tide" : word} turns at the slack of the moon. `.repeat(12)}\n\n---\n`).join("\n");
