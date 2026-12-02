@@ -515,12 +515,19 @@ export function panelData() {
   return Promise.all([runFixed("commit_info", { hash: view.c.hash, parent: view.c.parents[0] ?? "" }), ...all]).catch(() => {});
 }
 
+/** Panel `which` shown, the other hidden. */
+function showPanel(which: "wip" | "commit") {
+  $("wip").hidden = which !== "wip";
+  $("commit").hidden = which !== "commit";
+}
+
 export async function renderPanel() {
   const n = ++panelSeq;
   const wip = !selection.stash && !selection.pr && selection.hashes[0] === "WIP";
-  $("wip").hidden = !wip;
-  $("commit").hidden = wip;
-  if (wip) return renderWip(n);
+  if (wip) {
+    showPanel("wip");
+    return renderWip(n);
+  }
   shrimpWatch(false);
   // an All files entry belongs to the WIP panel: gone with it, unless being edited
   if (diffFile?.kind === "unstaged" && !diffFile.f.code && !diffFile.dirty) closeDiff();
@@ -642,6 +649,8 @@ async function renderCommitDetails(n: number) {
     if (n !== panelSeq) return;
     const all = allFiles() ? await runFixed<string[]>("tree_files", { at: view.c.hash }) : [];
     if (n !== panelSeq) return;
+    // shown once filled: until then the panel before stays, not the details of the commit shown last
+    showPanel("commit");
     const msg = view.message ?? info.message;
     $("commit-head").replaceChildren(...view.head);
     if (rewording !== view.c.hash) {
