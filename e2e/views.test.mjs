@@ -261,7 +261,7 @@ async function undoPageTest(git) {
 test("a Markdown page's link within it scrolls there, one to the web opens in the browser, one to a file of the repository opens its entry, All files on for one unchanged, Back returning to the page where it was read", async () => {
   const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
   const filler = Array.from({ length: 40 }, () => "The tide turns at the slack of the moon.\n").join("\n");
-  writeFileSync(join(repository, "LINKS.md"), `# Links\n\n[Guide](docs/GUIDE.md) · [Readme](/README.md) · [Gone](docs/NONE.md) · [Away](https://example.com/tides) · [Down](#far-part)\n\n${filler}\n## Far part\n\n${filler}`);
+  writeFileSync(join(repository, "LINKS.md"), `# Links\n\n[Guide](docs/GUIDE.md) · [Readme](/README.md) · [Gone](docs/NONE.md) · [Away](https://example.com/tides) · [Down](#far-part) · <a href=" HTTP://example.com/caps">Caps</a> · <a href=" http://[">Broken</a>\n\n${filler}\n## Far part\n\n${filler}`);
   mkdirSync(join(repository, "docs"), { recursive: true });
   writeFileSync(join(repository, "docs/GUIDE.md"), "# Guide\n");
   git("add", "LINKS.md", "docs/GUIDE.md");
@@ -281,10 +281,15 @@ test("a Markdown page's link within it scrolls there, one to the web opens in th
     await k.until(() => Math.abs([...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.getElementById("far-part").getBoundingClientRect().top) < 2);
     // e2e/bin's xdg-open notes the URL
     const opened = join(k.home, "run/opened");
-    await k.js(link, "Away");
-    const read = () => (existsSync(opened) ? readFileSync(opened, "utf8") : "");
-    for (let i = 0; i < 50 && !read(); i++) await new Promise((r) => setTimeout(r, 100));
-    assert.equal(read(), "https://example.com/tides\n");
+    const lastOpened = () => (existsSync(opened) ? readFileSync(opened, "utf8").trim().split("\n").at(-1) : "");
+    const follow = async (text, url) => {
+      await k.js(link, text);
+      for (let i = 0; i < 50 && lastOpened() !== url; i++) await new Promise((r) => setTimeout(r, 100));
+      assert.equal(lastOpened(), url);
+    };
+    await follow("Away", "https://example.com/tides");
+    // spaces around it and a capital scheme, read as a browser reads them
+    await follow("Caps", "http://example.com/caps");
     assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("LINKS.md") && !!document.querySelector("#diff-binary iframe")));
     // a file not in this version: said, the lists as they were
     await k.js(link, "Gone");

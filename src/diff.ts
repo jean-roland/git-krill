@@ -1184,8 +1184,18 @@ function linkTarget(href: string, path: string): PageLink {
   const to = repoPath(href, path);
   if (to) return { kind: "file", path: to };
   // web links open in the browser from a Markdown page only, as on its forge
-  if (MD.test(path) && /^https?:\/\//i.test(href)) return { kind: "web", url: href };
-  return { kind: "out" };
+  const url = MD.test(path) ? httpUrl(href) : null;
+  return url ? { kind: "web", url } : { kind: "out" };
+}
+
+/** Link `href` as the http(s) address a browser reads in it, its scheme in lower case; null for any other. */
+function httpUrl(href: string) {
+  try {
+    const url = new URL(href);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Page `frame`'s links out of it, followed: see followLink. Read each frame, as no script runs in the page and none of its events reach the window. */
@@ -1369,9 +1379,20 @@ async function markdownPage(text: string) {
 
 /** Link `url` of page `path` as a path in the repository, relative to the page or to the root for a leading /; null for a link elsewhere or within the page. */
 function repoPath(url: string | null, path: string) {
-  if (!url || /^([a-z][\w+.-]*:|\/\/|#)/i.test(url)) return null;
+  // a browser drops the spaces around a link
+  const link = url?.trim();
+  if (!link || /^([a-z][\w+.-]*:|\/\/|#)/i.test(link)) return null;
   const base = `file:///${encodeURI(path).replace(/[?#]/g, encodeURIComponent)}`;
-  const p = new URL(url, base).pathname.slice(1);
+  let at: URL;
+  // a link no browser reads leads nowhere
+  try {
+    at = new URL(link, base);
+  } catch {
+    return null;
+  }
+  // a scheme or a host found past the characters a browser drops inside it, as tabs
+  if (at.protocol !== "file:" || at.host) return null;
+  const p = at.pathname.slice(1);
   // a bare % in a name is no escape: a browser asks for the name as written
   try {
     return decodeURIComponent(p);
