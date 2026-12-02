@@ -85,7 +85,7 @@ header::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 2
 /* line icons, stroked; no weight, so the rules below can set their stroke */
 :where(svg[viewBox="0 0 24 24"]) { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* an icon before a button's text */
-.toggle svg, #diff-history svg, #open-editor svg, #pr-checkout > svg, #pr-web svg, .force-load svg, .open-default svg, .lfs-fetch svg, .foot svg, #diff-save svg, #commit-btn svg, #op-btns svg, .edit-btns svg, #commit-msg .edit svg, .load-more svg { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
+.toggle svg, #diff-history svg, #diff-open svg, #pr-checkout > svg, #pr-web svg, .force-load svg, .open-default svg, .lfs-fetch svg, .foot svg, #diff-save svg, #commit-btn svg, #op-btns svg, .edit-btns svg, #commit-msg .edit svg, .load-more svg { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
 
 /* header: repository, branch, toolbar */
 header {
@@ -946,7 +946,7 @@ textarea.msg-in { height: 104px; resize: vertical; }
 /* one height whatever the bar holds: the file and diff views share it */
 #hist .bar { box-sizing: border-box; height: 37px; }
 #hist-grip { left: calc(var(--hist-list-w, 360px) - 4px); }
-#hist #diff-history, #hist #diff-close, #hist #open-editor { display: none; }
+#hist #diff-history, #hist #diff-close, #hist #diff-open { display: none; }
 #hist-list { overflow-y: auto; border-right: 1px solid var(--border); }
 #hist-main { position: relative; min-width: 0; }
 #hist-file { flex: 1; min-height: 0; }

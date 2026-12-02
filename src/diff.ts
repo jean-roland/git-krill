@@ -518,7 +518,7 @@ export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistor
   $("diff-path").replaceChildren(...(orig.lfs || mod.lfs ? [lfsChip()] : []), (f.old ? `${f.old} → ${f.path}` : f.path) + range);
   // set again once the text is in the editor: an image, a binary file or a submodule has none
   $("diff-editable").hidden = $("diff-save").hidden = true;
-  paintOpenEditor();
+  paintOpenButton();
   markOpenFile();
   // Monaco normalizes line endings, so a CRLF<->LF rewrite would not show at all
   const eol = (t: string) => (t.includes("\r\n") ? "CRLF" : t.includes("\n") ? "LF" : "");
@@ -1396,8 +1396,8 @@ async function loadFull() {
   });
 }
 
-function paintOpenEditor() {
-  if (diffFile) $("open-editor").title = `Open this version (${sideName(shownVersion(diffFile)[0])}) in its default program`;
+function paintOpenButton() {
+  if (diffFile) $("diff-open").title = `Open this version (${sideName(shownVersion(diffFile)[0])}) in its default program`;
 }
 
 /** A first diff of two tiny models, owned like any other so the next one frees it. */
@@ -1506,7 +1506,7 @@ export async function reloadDiff(row = -1) {
   if (listed) d.f = listed;
   else if (back) d.f = { path: f.path, old: null, code: "" };
   // a commit's sides never change, the uncommitted row of a file history aside; an All files entry reads its file again below
-  else if (kind === "commit" && d.c?.hash !== "WORKTREE") return paintOpenEditor();
+  else if (kind === "commit" && d.c?.hash !== "WORKTREE") return paintOpenButton();
   if (d.sub) {
     const sub = await submoduleChange(d.kind, d.f, d.c).catch(() => d.sub);
     if (diffFile !== d || JSON.stringify(sub) === JSON.stringify(d.sub)) return;
@@ -1516,14 +1516,14 @@ export async function reloadDiff(row = -1) {
   // nothing changed: nothing read, a file loaded on request is hundreds of MB
   const ids = await versionIds(d.kind, d.f, d.c);
   if (diffFile !== d || d.dirty) return;
-  if (ids && ids === d.ids) return paintOpenEditor();
+  if (ids && ids === d.ids) return paintOpenButton();
   const [orig, mod] = await fetchSides(d.kind, d.f, d.c, d.full);
   // another file opened meanwhile, or edits began
   if (diffFile !== d || d.dirty) return;
   // a new file discarded, or an All files entry a checkout took away, is gone: nothing to stay on
   if (kind !== "commit" && (back || !f.code) && !orig.exists && !mod.exists) return moveOn(kind, f, row);
   d.ids = ids;
-  paintOpenEditor();
+  paintOpenButton();
   // an image has no text to compare: its new version is drawn
   if (alike(orig, d.orig) && alike(mod, d.mod)) return;
   // once saved with a change, its hunks show again

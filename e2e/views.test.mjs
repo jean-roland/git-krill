@@ -488,7 +488,7 @@ test("the diff bar's Open hands the version shown to its default program, a text
   await k.click("#graph .row", "fix(tide): round heights to the centimetre");
   await k.click('#commit-files .file[data-path="src/tide.rs"]');
   await k.until(() => document.getElementById("diff-path").textContent.includes("src/tide.rs"));
-  await k.click("#open-editor");
+  await k.click("#diff-open");
   for (let i = 0; i < 50 && lines().length === before; i++) await new Promise((r) => setTimeout(r, 100));
   // the commit's version, not the working tree's
   const hash = execFileSync("git", ["log", "-1", "--format=%H", "--grep=round heights"], { cwd: repository, encoding: "utf8" }).trim();

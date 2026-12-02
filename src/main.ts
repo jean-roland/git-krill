@@ -370,7 +370,7 @@ $("prev-change").onclick = () => diffFile && editor().goToDiff("previous");
 $("next-change").onclick = nextChange;
 $("pr-close").onclick = () => closePr();
 $("pr-page").onclick = $("pr-page").onauxclick = followPrLink;
-$("open-editor").onclick = openDiffFile;
+$("diff-open").onclick = openDiffFile;
 $("diff-save").onclick = () => save().then(refresh);
 $("open-repo").onclick = openPicked;
 $("settings-btn").onclick = $("settings-home").onclick = openSettings;
