@@ -1,0 +1,3 @@
+#!/bin/sh
+# xdg-open for the e2e tests: notes each URL in run/opened beside the profile, opens nothing
+echo "$1" >> "$XDG_RUNTIME_DIR/opened"

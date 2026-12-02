@@ -3,7 +3,7 @@ import type * as Monaco from "monaco-editor/esm/vs/editor/edcore.main";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { applyChanges, allLines, pickLines, parseConflicts, mergeSides, pickedLines, parseBlame, toggleSide, toggleLine, hasSide, pickedOf } from "./core.js";
 import { Blob, Change, Commit, active, busy, fakeCommit, gitOp, headHash, lfsChip, opInfo, recordUndo, refresh, repo, run, selection, status, tabs } from "./repo";
-import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, esc, h, hideBanner, input, megabytes, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
+import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, esc, h, hideBanner, input, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
 import { fileLists, isConflict, isSubmodule, markOpenFile, paintRail, wipFiles } from "./panel";
 import { openSubmodule, selectWip } from "./graph";
 
@@ -1137,19 +1137,22 @@ function pageSide(at: string, path: string, cls = "") {
 const MD_STYLE =
   ":root { color-scheme: dark; } body { max-width: 860px; margin: 0 auto; padding: 24px 32px; font: 15px/1.6 system-ui, sans-serif; color: #e4e8ef; background: #1b1f27; } h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid #374050; } a { color: #58a6ff; } img { max-width: 100%; } code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #232832; border-radius: 6px; } code { padding: 0.2em 0.4em; font-size: 85%; } pre { padding: 16px; overflow: auto; } pre code { padding: 0; background: none; } blockquote { margin: 0; padding: 0 1em; color: #8c95a6; border-left: 0.25em solid #374050; } table { border-collapse: collapse; } th, td { padding: 6px 13px; border: 1px solid #374050; } hr { border: 0; border-top: 1px solid #374050; }";
 
-// a page's link out of the page, as the fragment it follows: to a file of the repository, its path after, URI-encoded; elsewhere, its index among the page's links
+// a page's link out of the page, as the fragment it follows: to a file of the repository or to the web, the path or URL after, URI-encoded; elsewhere, its index among the page's links
 const KRILL_LINK = "#krill-";
 const FILE_LINK = `${KRILL_LINK}file:`;
+const WEB_LINK = `${KRILL_LINK}web:`;
 const OUT_LINK = `${KRILL_LINK}out:`;
 
 /** Link `href` of page `path`, number `idx` among its links, as the fragment watchLinks follows. */
 function linkFragment(href: string, path: string, idx: number) {
   const to = repoPath(href, path);
   if (to) return `${FILE_LINK}${encodeURIComponent(to)}`;
+  // web links open in the browser from a Markdown page only, as on its forge
+  if (MD.test(path) && /^https?:\/\//i.test(href)) return `${WEB_LINK}${encodeURIComponent(href)}`;
   return `${OUT_LINK}${idx}`;
 }
 
-/** Page `frame`'s links out of it: to a file of the repository, that file's diff opens; elsewhere, a pop-up says it can't open. Read each frame, as no script runs in the page and none of its events reach the window. */
+/** Page `frame`'s links out of it: to a file of the repository, that file's diff opens; to the web from a Markdown page, the browser; elsewhere, a pop-up says it can't open. Read each frame, as no script runs in the page and none of its events reach the window. */
 function watchLinks(frame: HTMLIFrameElement) {
   const tick = () => {
     // gone with its diff
@@ -1159,6 +1162,7 @@ function watchLinks(frame: HTMLIFrameElement) {
       // cleared: the same link followed again is seen again
       page.history.replaceState(null, "", "#");
       if (hash.startsWith(FILE_LINK)) openLinked(decodeURIComponent(hash.slice(FILE_LINK.length)));
+      else if (hash.startsWith(WEB_LINK)) openUrl(decodeURIComponent(hash.slice(WEB_LINK.length)));
       else popAtLink(frame, Number(hash.slice(OUT_LINK.length)));
     }
     requestAnimationFrame(tick);

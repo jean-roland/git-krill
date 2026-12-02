@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { demo, launch } from "./driver.mjs";
@@ -248,7 +248,7 @@ test("a page read in the File view stays put when its old version lands beside i
   git("reset", "-q", "--hard", "HEAD~2");
 });
 
-test("a page's link within it scrolls there, one to a file of the repository opens that file, one elsewhere pops up, each time, that it can't open", async () => {
+test("a Markdown page's link within it scrolls there, one to a file of the repository opens that file, one to the web opens in the browser", async () => {
   const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
   const filler = Array.from({ length: 40 }, () => "The tide turns at the slack of the moon.\n").join("\n");
   writeFileSync(join(repository, "LINKS.md"), `# Links\n\n[Guide](docs/GUIDE.md) · [Away](https://example.com/tides) · [Down](#far-part)\n\n${filler}\n## Far part\n\n${filler}`);
@@ -268,13 +268,13 @@ test("a page's link within it scrolls there, one to a file of the repository ope
   assert.ok((await k.js(headingTop)) > 500);
   await k.js(link, "Down");
   await k.until(() => Math.abs([...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.getElementById("far-part").getBoundingClientRect().top) < 2);
-  const popped = () => [...document.querySelectorAll(".pop")].some((p) => p.textContent === "Can't open external links");
-  for (const time of [1, 2]) {
-    await k.js(link, "Away");
-    await k.until(popped);
-    await k.until(() => !document.querySelector(".pop"));
-    assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("LINKS.md") && !!document.querySelector("#diff-binary iframe")), `left the page, time ${time}`);
-  }
+  // e2e/bin's xdg-open notes the URL
+  const opened = join(k.home, "run/opened");
+  await k.js(link, "Away");
+  const read = () => (existsSync(opened) ? readFileSync(opened, "utf8") : "");
+  for (let i = 0; i < 50 && !read(); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(read(), "https://example.com/tides\n");
+  assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("LINKS.md") && !!document.querySelector("#diff-binary iframe")));
   await k.js(link, "Guide");
   await k.until(() => document.getElementById("diff-path").textContent.includes("GUIDE.md"));
   await k.click('[data-svg="text"]');
@@ -304,6 +304,29 @@ test("a Markdown page's own HTML keeps the tags and attributes its forge allows:
     };
   }, cover);
   assert.deepEqual({ ...page, linkHeight: page.linkHeight < 40 }, { centred: true, styled: false, sheet: false, linkHeight: true });
+  await k.click('[data-svg="text"]');
+  await k.keys("\uE00C");
+  git("reset", "-q", "--hard", "HEAD~1");
+});
+
+test("an HTML page's link to the web pops up, each time, that it can't open", async () => {
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
+  writeFileSync(join(repository, "PAGE.html"), '<!doctype html><p><a href="https://example.com/tides">Away</a></p>');
+  git("add", "PAGE.html");
+  git("commit", "-q", "-m", "docs: a page");
+  await k.keys("\uE00C");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.click("#graph .row", "docs: a page");
+  await k.click('#commit-files .file[data-path="PAGE.html"]');
+  await k.click('[data-svg="image"]');
+  await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
+  const popped = () => [...document.querySelectorAll(".pop")].some((p) => p.textContent === "Can't open external links");
+  for (const time of [1, 2]) {
+    await k.js(() => [...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelector("a").click());
+    await k.until(popped);
+    await k.until(() => !document.querySelector(".pop"));
+    assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("PAGE.html") && !!document.querySelector("#diff-binary iframe")), `left the page, time ${time}`);
+  }
   await k.click('[data-svg="text"]');
   await k.keys("\uE00C");
   git("reset", "-q", "--hard", "HEAD~1");

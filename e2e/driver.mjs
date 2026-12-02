@@ -87,7 +87,7 @@ function xvfb() {
   });
 }
 
-/** Git Krill open on `repo` (none: the tabs it kept), in a profile of its own or `home`'s, with e2e/bin's gh; `more` overrides its environment: a DISPLAY there is used instead of a display of its own. */
+/** Git Krill open on `repo` (none: the tabs it kept), in a profile of its own or `home`'s, with e2e/bin's gh and xdg-open; `more` overrides its environment: a DISPLAY there is used instead of a display of its own. */
 export async function launch(repo, more = {}, home = mkdtempSync(join(tmpdir(), "krill-e2e-"))) {
   const run = join(home, "run");
   mkdirSync(run, { mode: 0o700, recursive: true });
