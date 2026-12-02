@@ -297,10 +297,11 @@ fn tracing() -> bool {
     trace_file().is_some()
 }
 
-/// \brief Where the startup update check reads the latest published release: KRILL_UPDATE_URL when set, an empty one for no check (the tests' default).
+/// \brief Where the update check reads the latest published version: the landing page, KRILL_UPDATE_URL when set, an empty one for no check (the tests' default).
+/// GitHub's API allows 60 requests an hour per address, shared by a whole office; GitHub Pages has no such limit.
 #[tauri::command]
 fn update_url() -> String {
-    std::env::var("KRILL_UPDATE_URL").unwrap_or_else(|_| "https://api.github.com/repos/jean-roland/git-krill/releases/latest".into())
+    std::env::var("KRILL_UPDATE_URL").unwrap_or_else(|_| "https://jean-roland.github.io/git-krill/".into())
 }
 
 /// \brief A diff as compared across commits, byte for byte: whitespace, line endings, context lines and modes exact; without the hunks' line numbers and the blob ids, which shift with what came before.

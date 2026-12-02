@@ -340,7 +340,7 @@ test("a worktree whose repository moved is not offered an init: it leaves the re
 });
 
 test("a newer release is said at startup; the Settings switch turns the check off, Check now asks all the same", async () => {
-  const newer = { KRILL_UPDATE_URL: 'data:application/json,{"tag_name":"v99.0.0"}' };
+  const newer = { KRILL_UPDATE_URL: `data:text/html,${encodeURIComponent('<script type="application/ld+json">{ "softwareVersion": "99.0.0" }</script>')}` };
   const said = () => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Git Krill 99.0.0 is out"));
   const repository = `${demo()}/tidepool`;
   // quit whatever happens: a window left open keeps the test file running

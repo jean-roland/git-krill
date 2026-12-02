@@ -35,11 +35,12 @@ const isNewer = (a: string, b: string) => {
   return at >= 0 && x[at] > (y[at] ?? 0);
 };
 
-/** The latest published release's version, read from `url`; "" when it could not be read. */
+/** The latest published version, the softwareVersion of the landing page at `url`; "" when it could not be read. */
 async function latestVersion(url: string) {
   try {
-    const latest = (await (await fetch(url)).json()) as { tag_name?: string };
-    return latest.tag_name?.replace(/^v/, "") ?? "";
+    // asked again each time: the page is cached 10 min, a release just out would go unseen
+    const page = await (await fetch(url, { cache: "no-cache" })).text();
+    return page.match(/"softwareVersion":\s*"([^"]+)"/)?.[1] ?? "";
   } catch {
     return "";
   }
