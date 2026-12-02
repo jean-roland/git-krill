@@ -351,6 +351,31 @@ test("a branch not checked out pulls by fast-forward from its menu; its push, re
   git(top, "remote", "remove", "fork");
 });
 
+test("a branch with no upstream, rewritten, its push to where it went before refused, offers a force push there", async () => {
+  const top = join(dir, "tidepool"), b = "lone-tide";
+  git(top, "branch", "-q", b, "main");
+  // pushed once without -u, then rebased: the remote has the old tip, the branch's reflog too
+  git(top, "push", "-q", "origin", b);
+  const rewritten = git(top, "commit-tree", "--no-gpg-sign", "-p", "main~1", "-m", "feat: the tide rewritten", "main^{tree}").trim();
+  git(top, "update-ref", `refs/heads/${b}`, rewritten);
+  try {
+    await refresh();
+    await k.menu('#sidebar [data-key="local"] .item', b);
+    await k.click("#menu button", "Push");
+    await k.until(() => document.querySelector("#banner select"));
+    await k.click("#banner button.primary", "Push");
+    await k.until((b) => !document.getElementById("banner").hidden && document.getElementById("banner").textContent.includes(`Push rejected: origin/${b} has commits that ${b} has not`), b);
+    await k.click("#banner button.primary", "Force push");
+    await toast(`Force pushed ${b} to origin/${b}`);
+    assert.match(git(dir, "ls-remote", "origin.git", `refs/heads/${b}`), new RegExp(`^${rewritten}`));
+    assert.equal(git(top, "rev-parse", "--abbrev-ref", `${b}@{upstream}`).trim(), `origin/${b}`);
+  } finally {
+    git(top, "branch", "-q", "-D", b);
+    git(top, "push", "-q", "origin", "--delete", b);
+    await refresh();
+  }
+});
+
 test("a commit's hooks are counted in their toast, one line each", async () => {
   const top = join(dir, "tidepool"), hook = join(top, ".git", "hooks", "pre-commit");
   // as pre-commit reports them

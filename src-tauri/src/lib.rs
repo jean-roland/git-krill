@@ -2608,10 +2608,14 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "pull-branch" => return pull_branch(&repo, &arg),
         // a branch's first push: arg is the remote, arg2 "branch:its name there"
         "push-branch-upstream" => return push_branch_as(&repo, &arg, &arg2, &["-u"]),
+        // the same push forced, offered once one is refused as non-fast-forward (as are the -force below)
+        "push-branch-upstream-force" => return push_branch_as(&repo, &arg, &arg2, &[&["-u"], LEASE].concat()),
         // a push elsewhere than its own, once: arg the remote, arg2 "branch:its name there"; its upstream and push remote stay
         "push-branch-to" => return push_branch_as(&repo, &arg, &arg2, &[]),
+        "push-branch-to-force" => return push_branch_as(&repo, &arg, &arg2, LEASE),
         // arg the remote branch arg2 is pushed to under its own name, then its push remote
         "push-branch-remote" => return push_branch_remote(&repo, &arg, &arg2, &[]),
+        "push-branch-remote-force" => return push_branch_remote(&repo, &arg, &arg2, LEASE),
         // worktree only: the restored file shows up unstaged, for review
         "restore-file" => vec!["restore", "--source", not_option(&arg)?, "--", &arg2],
         "checkout" => vec!["checkout", not_option(&arg)?],

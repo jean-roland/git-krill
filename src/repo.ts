@@ -48,7 +48,7 @@ const KEEP_INDEX = new Set(["commit", "amend", "reword", "reset-soft", "reset-mi
 // ops named in the Undo menu by the commit they made
 const MAKE_COMMIT = new Set(["commit", "amend", "reword", "revert", "cherry-pick"]);
 // an op's name in its failure's title, where its own name is not words
-const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "push-branch-to": "Push", "push-branch-remote": "Push", "pull-branch": "Pull" };
+const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "push-branch-to": "Push", "push-branch-remote": "Push", "push-branch-upstream-force": "Force push", "push-branch-to-force": "Force push", "push-branch-remote-force": "Force push", "pull-branch": "Pull" };
 // ops whose result is on a remote or gone from view: a toast confirms them, from (arg, arg2, branch, where its push goes)
 const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo: string) => string> = {
   push: (_a, _b, branch, pushedTo) => `Pushed ${branch} to ${pushedTo}`,
@@ -58,6 +58,9 @@ const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo:
   "push-branch-upstream": (remote, spec) => `Pushed ${spec.replace(":", ` to ${remote}/`)}`,
   "push-branch-to": (remote, spec) => `Pushed ${spec.replace(":", ` to ${remote}/`)}`,
   "push-branch-remote": (remote, b) => `Pushed ${b} to ${remote}/${b}`,
+  "push-branch-upstream-force": (remote, spec) => `Force pushed ${spec.replace(":", ` to ${remote}/`)}`,
+  "push-branch-to-force": (remote, spec) => `Force pushed ${spec.replace(":", ` to ${remote}/`)}`,
+  "push-branch-remote-force": (remote, b) => `Force pushed ${b} to ${remote}/${b}`,
   "pull-branch": (b) => `Pulled ${b}`,
   "push-upstream": (remote, name, branch) => `Pushed ${branch} to ${remote}/${name}`,
   "push-delete": (remote, name) => `Deleted ${name.replace(/:.*/, "").replace(/^refs\/tags\//, "tag ").replace(/^refs\/heads\//, "branch ")} on ${remote}`,
@@ -99,7 +102,7 @@ export function lfsChip() {
 // what may change the remotes' tags, or the list of them
 // a push refused for the branch itself: GitHub's protection and rulesets, GitLab, Bitbucket
 const PROTECTED = /GH006|Changes must be made through a pull request|protected branch|can only be modified through pull requests/i;
-const NET_OPS = new Set(["fetch", "fetch-remote", "remote-add", "remote-remove", "push-branch-to", "push-branch-remote", "pr-checkout", "pull", "push", "push-upstream", "push-branch", "push-branch-force", "push-branch-upstream", "pull-branch", "tag-push", "push-delete", "tag-rename"]);
+const NET_OPS = new Set(["fetch", "fetch-remote", "remote-add", "remote-remove", "push-branch-to", "push-branch-remote", "push-branch-upstream-force", "push-branch-to-force", "push-branch-remote-force", "pr-checkout", "pull", "push", "push-upstream", "push-branch", "push-branch-force", "push-branch-upstream", "pull-branch", "tag-push", "push-delete", "tag-rename"]);
 // how Pull reconciles a diverged branch, by git_op's pull argument
 const PULLS: Record<string, string> = { "": "fast-forward if possible", "ff-only": "fast-forward only", rebase: "rebase" };
 const STASHES: Record<string, string> = { "": "at once", ask: "asking a message first" };
@@ -203,7 +206,7 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
     const what = FAIL_NAMES[name] ?? name[0].toUpperCase() + name.slice(1).replace(/-/g, " ");
     // the branch a push or pull acts on: named in arg1, or in arg2's "branch:its name there" for a first push
     let target = branch;
-    if (name === "push-branch-upstream" || name === "push-branch-to" || name === "push-branch-remote") target = arg2.split(":")[0];
+    if (/^push-branch-(upstream|to|remote)/.test(name)) target = arg2.split(":")[0];
     else if (/^(push|pull)-branch/.test(name)) target = arg1;
     const onBranch = /^(push|pull)/.test(name) && target ? `: ${target}` : "";
     // stopping on conflicts is no failure: the WIP panel takes over
@@ -220,7 +223,7 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
       // no print, no undo: it could not tell what changed since
       const print = stash && tree && tab === tabs[active] ? await run<string>("stash_print", { tree }).catch(() => "") : "";
       if (stash && print) recordUndo(tab, { op: name, what: stash.subject, branch: [branch, branch], head: [head, head], stash: [stash.hash, tree, print] });
-    } else if ((name === "push" || name === "push-branch") && target && msg.includes("(non-fast-forward)") && tab === tabs[active]) forcePush(target);
+    } else if (/^push(-branch(-upstream|-to|-remote)?)?$/.test(name) && target && msg.includes("(non-fast-forward)") && tab === tabs[active]) forcePush(target, name, arg1, arg2);
     else if (name === "push" && PROTECTED.test(msg) && tab === tabs[active]) offerMove(branch, msg);
     else toast(`${what} failed${onBranch}`, msg + hint(msg), "err");
     say(`${what} ${conflicts.length ? "stopped on conflicts" : "failed"}`);
@@ -250,16 +253,19 @@ function toastHooks(out: string) {
   toast(`Hooks passed: ${passed} ran, ${hooks.length - passed} skipped`, lines.join("\n"), "info");
 }
 
-/** Branch `branch` and its upstream have diverged: a banner offers to overwrite the upstream, if it holds nothing unseen; only in the tab that pushed, its button pushes that branch, whichever is checked out by then. */
-function forcePush(branch: string) {
+/** Push `name` of branch `branch` (args `arg1`, `arg2`) refused, the remote branch diverged: a banner offers the same push forced, if that branch holds nothing unseen; only in the tab that pushed, its button pushes that branch, whichever is checked out by then. */
+function forcePush(branch: string, name: string, arg1: string, arg2: string) {
   const r = findRef(`refs/heads/${branch}`);
-  const behind = Number(r?.track.match(/behind (\d+)/)?.[1] ?? 0);
-  const upstream = r?.upstream || "its upstream";
+  // where git sends it, else the remote and the name picked in a banner: "branch:its name there", or the branch's own
+  const asGit = name === "push" || name === "push-branch";
+  const there = asGit ? r?.upstream || "its upstream" : `${arg1}/${arg2.split(":").pop()}`;
+  const behind = asGit ? Number(r?.track.match(/behind (\d+)/)?.[1] ?? 0) : 0;
   const lost = behind ? plural(behind, "commit") : "commits";
+  // --force-if-includes: what a background fetch brought in is never overwritten unseen
+  const force = () => (asGit ? gitOp("push-branch-force", branch) : gitOp(`${name}-force`, [arg1, arg2]));
   showBanner(
-    h("span", { textContent: `Push rejected: ${upstream} has ${lost} that ${branch} has not, which a force push drops.` }),
-    // --force-if-includes: what a background fetch brought in is never overwritten unseen
-    h("button", { className: "primary", textContent: "Force push", onclick: () => (hideBanner(), gitOp("push-branch-force", branch)) }),
+    h("span", { textContent: `Push rejected: ${there} has ${lost} that ${branch} has not, which a force push drops.` }),
+    h("button", { className: "primary", textContent: "Force push", onclick: () => (hideBanner(), force()) }),
   );
 }
 
