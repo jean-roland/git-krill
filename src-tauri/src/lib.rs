@@ -2450,6 +2450,22 @@ fn push_branch_as(repo: &str, remote: &str, spec: &str, flags: &[&str]) -> Resul
     git_with_stderr(repo, &args)
 }
 
+/// Push branch `b` to `remote` under its own name, `flags` first, then make `remote` its push remote, its upstream kept for pulls:
+/// set once the push went through, and not where push.default lets no push remote differ from the upstream's.
+fn push_branch_remote(repo: &str, remote: &str, b: &str, flags: &[&str]) -> Result<String, String> {
+    let b = branch_name(repo, b)?;
+    let out = push_branch_as(repo, remote, &format!("{b}:{b}"), flags)?;
+    let mode = git(repo, &["config", "push.default"]).unwrap_or_default();
+    if matches!(mode.trim(), "upstream" | "nothing") {
+        return Ok(format!("{out}\nIts next pushes stay with push.default {}", mode.trim()));
+    }
+    git(repo, &["config", &format!("branch.{b}.pushRemote"), not_option(remote)?])?;
+    Ok(format!("{out}\nIts next pushes go to {remote} too"))
+}
+
+// a force push's flags: the lease, the remote branch where the last fetch saw it; if-includes, and that tip once in the local branch
+const LEASE: &[&str] = &["--force-with-lease", "--force-if-includes"];
+
 fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result<String, String> {
     // a typed folder
     let arg = if op.starts_with("worktree-add") { home_path(&arg) } else { arg };
@@ -2588,25 +2604,14 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "push-upstream" => vec!["push", "-u", not_option(&arg)?, not_option(&arg2).map(|_| upstream.as_str())?],
         // a branch by name, checked out or not: arg is the branch
         "push-branch" => return push_branch(&repo, &arg, &[]),
-        // the lease: the remote branch is where the last fetch saw it; if-includes: and that tip was once in the local branch
-        "push-branch-force" => return push_branch(&repo, &arg, &["--force-with-lease", "--force-if-includes"]),
+        "push-branch-force" => return push_branch(&repo, &arg, LEASE),
         "pull-branch" => return pull_branch(&repo, &arg),
         // a branch's first push: arg is the remote, arg2 "branch:its name there"
         "push-branch-upstream" => return push_branch_as(&repo, &arg, &arg2, &["-u"]),
         // a push elsewhere than its own, once: arg the remote, arg2 "branch:its name there"; its upstream and push remote stay
         "push-branch-to" => return push_branch_as(&repo, &arg, &arg2, &[]),
-        // arg the remote branch arg2 is pushed to under its own name, then its push remote, its upstream kept for pulls;
-        // set once the push went through, and not where push.default lets no push remote differ from the upstream's
-        "push-branch-remote" => {
-            let b = branch_name(&repo, &arg2)?;
-            let out = push_branch_as(&repo, &arg, &format!("{b}:{b}"), &[])?;
-            let mode = git(&repo, &["config", "push.default"]).unwrap_or_default();
-            if matches!(mode.trim(), "upstream" | "nothing") {
-                return Ok(format!("{out}\nIts next pushes stay with push.default {}", mode.trim()));
-            }
-            git(&repo, &["config", &format!("branch.{b}.pushRemote"), not_option(&arg)?])?;
-            return Ok(format!("{out}\nIts next pushes go to {arg} too"));
-        }
+        // arg the remote branch arg2 is pushed to under its own name, then its push remote
+        "push-branch-remote" => return push_branch_remote(&repo, &arg, &arg2, &[]),
         // worktree only: the restored file shows up unstaged, for review
         "restore-file" => vec!["restore", "--source", not_option(&arg)?, "--", &arg2],
         "checkout" => vec!["checkout", not_option(&arg)?],
