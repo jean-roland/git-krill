@@ -1,11 +1,10 @@
 // Pull requests through gh: the sidebar's list, their numbers on branch labels, a pull request's page with its files, and new ones.
-import { invoke } from "@tauri-apps/api/core";
 import { openDiff } from "./diff";
 import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
 import { Change, busy, commits, fakeCommit, findRef, gitOp, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
-import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, popup, say, svg, toast } from "./ui";
+import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, openUrl, popup, say, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string };
 export type Pr = {
@@ -119,7 +118,6 @@ export function prRows() {
   });
 }
 
-const openUrl = (url: string) => invoke("open_url", { url }).catch((e) => say(String(e), true));
 // git checks a branch out in one worktree only: the one that has it opens instead
 /** Whether local branch `pr.headRefName` is the pull request's: a fork's only on its head commit, its name being anyone's. */
 const ownBranch = (pr: Pr) => !pr.isCrossRepository || findRef(`refs/heads/${pr.headRefName}`)?.hash === pr.headRefOid;

@@ -443,6 +443,9 @@ addEventListener(
   true,
 );
 
+/** Web link `url` opened in the browser; the backend refuses any other, said in a toast. */
+export const openUrl = (url: string) => invoke("open_url", { url }).catch((e) => say(String(e), true));
+
 /** Word `text` popping up above point (`x`, `y`) of the window, gone in 1.2 s. */
 export function pop(text: string, x: number, y: number) {
   const tip = h("div", { className: "pop", textContent: text });
