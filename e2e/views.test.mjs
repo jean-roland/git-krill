@@ -303,6 +303,15 @@ test("a Markdown page's link within it scrolls there, one to the web opens in th
     await k.until(() => !!document.querySelector('#commit-files .file.sel[data-path="docs/GUIDE.md"]'));
     await k.click("#nav-back");
     await k.until(backOnPage);
+    // in the file's history, which lists commits, a file link only says so
+    await k.click("#diff-history");
+    await k.until(() => document.body.classList.contains("history"));
+    if (await k.js(() => !document.querySelector('[data-svg="image"]').classList.contains("on"))) await k.click('[data-svg="image"]');
+    await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.getElementById("far-part"));
+    await k.js(link, "Guide");
+    await k.until(() => [...document.querySelectorAll(".pop")].some((p) => p.textContent === "Can't open file links in the history"));
+    await k.click("#hist-close");
+    await k.until(() => !document.body.classList.contains("history"));
   } finally {
     await undoPageTest(git);
   }

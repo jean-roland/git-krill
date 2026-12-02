@@ -1205,10 +1205,11 @@ function watchLinks(frame: HTMLIFrameElement, links: PageLinks) {
   requestAnimationFrame(tick);
 }
 
-/** Link `target` of page `frame`, `hash` its fragment, followed: a file of the repository opens its entry; a web page opens in the browser; any other pops up that it can't open. */
+/** Link `target` of page `frame`, `hash` its fragment, followed: a file of the repository opens its entry, except in the history, which lists commits; a web page opens in the browser; any other pops up that it can't open. */
 function followLink(frame: HTMLIFrameElement, hash: string, target: PageLink) {
   switch (target.kind) {
     case "file":
+      if (hist) return popAtLink(frame, hash, "Can't open file links in the history");
       return void openLinked(target.path);
     case "web":
       return void openUrl(target.url);
