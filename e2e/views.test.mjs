@@ -480,6 +480,19 @@ test("Back closes the file view and Forward opens it again, from the arrows, the
   await k.until(() => document.querySelectorAll("#tablist .tab").length === 1);
 });
 
+test("a text holding the keys is lit and says so until a click outside it", async () => {
+  await k.click("#graph .row", "fix(tide): round heights to the centimetre");
+  await k.click('#commit-files .file[data-path="src/tide.rs"]');
+  await k.until(() => document.getElementById("diff-path").textContent.includes("src/tide.rs"));
+  const lit = () => document.getElementById("diff-editor").classList.contains("keys-in");
+  assert.equal(await k.js(lit), false);
+  await k.click("#diff-editor .modified .view-lines");
+  await k.until(lit);
+  await k.click("#diff-path");
+  await k.until(() => !document.getElementById("diff-editor").classList.contains("keys-in"));
+  await k.keys("\uE00C");
+});
+
 test("the diff bar's Open hands the version shown to its default program, a text file's too", async () => {
   // e2e/bin's xdg-open notes the file
   const opened = join(k.home, "run/opened");

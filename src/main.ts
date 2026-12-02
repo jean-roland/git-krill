@@ -388,12 +388,14 @@ $("init-repo").onclick = async () => {
 };
 $("clone-btn").onclick = cloneDialog;
 addEventListener("focus", refresh);
-// a page focused takes the keys, a script-less frame passing none on: its edge lit, and said under it, until a click outside it
+// a page or a text focused takes the keys, a script-less frame passing none on, a text its arrows and Ctrl ones: its edge lit, and said, until a click outside it
 const paintKeysIn = () => {
-  const side = document.activeElement?.closest(".img-side");
+  const side = document.activeElement?.closest(".img-side, #diff-editor, #diff-file, #hist-file");
   document.querySelectorAll(".keys-in").forEach((s) => s !== side && s.classList.remove("keys-in"));
   side?.classList.add("keys-in");
 };
+addEventListener("focusin", paintKeysIn);
+addEventListener("focusout", paintKeysIn);
 // a click from one page to the other tells the window nothing: looked up again while the window is away
 let keysWatch = 0;
 addEventListener("blur", () => (paintKeysIn(), clearInterval(keysWatch), (keysWatch = setInterval(paintKeysIn, 200))));
