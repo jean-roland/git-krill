@@ -55,6 +55,35 @@ test("Alt+F switches a diff to its File view and back", async () => {
   assert.equal(await view(), "diff");
 });
 
+test("Alt+F to the File view and back, in Hunk, draws no frame of a blank view", async () => {
+  await k.keys("", "h");
+  await k.until(() => document.querySelector('[data-mode="hunk"]').classList.contains("on") && document.querySelectorAll("#diff .hunk-bar").length === 2);
+  await k.settle();
+  // each frame: the view shown, nothing laid over it, hardly a line of it drawn
+  await k.js(() => {
+    window.blank = 0;
+    const look = () => {
+      const ed = document.getElementById("diff-editor"), pane = ed.hidden ? document.getElementById("diff-file") : ed, box = pane.getBoundingClientRect();
+      const drawn = [...pane.querySelectorAll(".view-line")].filter((l) => {
+        const r = l.getBoundingClientRect();
+        return r.bottom > box.top && r.top < box.bottom && l.textContent.trim();
+      }).length;
+      if (!document.querySelector("#diff .still") && drawn < 10) window.blank++;
+      if (performance.now() < window.lookUntil) requestAnimationFrame(look);
+    };
+    window.lookUntil = performance.now() + 3000;
+    requestAnimationFrame(look);
+  });
+  for (const to of ["file", "diff"]) {
+    await k.keys("", "f");
+    await k.until((to) => document.querySelector("[data-dview].on")?.dataset.dview === to, to);
+    await new Promise((r) => setTimeout(r, 600));
+  }
+  assert.equal(await k.js(() => window.blank), 0);
+  await k.keys("", "i");
+  await k.until(() => document.querySelector('[data-mode="inline"]').classList.contains("on"));
+});
+
 test("Option+S as macOS sends it, ß by the S key's place: typed in a field, Split outside one", async () => {
   // false when the shortcut took it
   const option = (field) => k.js((field) => (field ? document.getElementById("summary") : document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "ß", code: "KeyS", altKey: true, bubbles: true, cancelable: true })), field);

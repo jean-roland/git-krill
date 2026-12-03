@@ -327,11 +327,16 @@ function layOutView() {
   if (!$("diff-binary").hidden && !diffFile?.drawn) return;
   const spot = readingAt();
   if ($("diff-binary").hidden) {
-    // a diff to compute now, maybe for seconds (a binary's hex dumps): the pointer says so until it lands
-    if (fitOriginal() && !fileView()) diffDrawn(fullText() ? 300_000 : 500);
+    // the view left held on screen until the other is drawn: a diff to compute, maybe for seconds (a binary's hex dumps), the pointer up until it lands; the File view, shown again, a frame after its layout
+    const gen = opening, copy = still($(fileView() ? "diff-editor" : "diff-file"));
+    const drawn = fitOriginal() && !fileView() ? diffDrawn(fullText() ? 300_000 : 500) : nextFrame();
     $("diff-editor").hidden = fileView();
     $("diff-file").hidden = !fileView();
     paintFile();
+    // laid out now, not on its resize: drawn on the next frame
+    if (fileView()) fileEd?.layout();
+    // a file opened meanwhile took the copy over
+    drawn.then(() => requestAnimationFrame(() => gen === opening && copy?.remove()));
   } else {
     // the new version stays as drawn, a moved frame would load again: the old one comes beside it, scrolled where it is, or goes
     const box = $("diff-binary").querySelector<HTMLElement>(".img-sides")!, old = box.querySelector(".img-side.del");
@@ -536,6 +541,8 @@ export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistor
 
 let opening = 0;
 
+const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
+
 /** A still copy of `el` laid over it, for the new view to draw unseen underneath. */
 function still(el?: HTMLElement) {
   if (!el) return null;
@@ -620,7 +627,7 @@ function paintSides(): Promise<unknown> {
   const kept = setModels(false);
   // the folds land a moment after the text; a kept view's are there
   const mine = cover;
-  const drawn = kept ? Object.assign(new Promise((r) => requestAnimationFrame(r)), { landed: Promise.resolve() }) : diffDrawn(fullText() ? 300_000 : 500);
+  const drawn = kept ? Object.assign(nextFrame(), { landed: Promise.resolve() }) : diffDrawn(fullText() ? 300_000 : 500);
   drawn.landed.then(() => alignTail(d));
   return drawn.then(() => {
     if (!mine || cover !== mine) return;
