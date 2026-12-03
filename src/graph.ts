@@ -800,19 +800,44 @@ function labels(c: Commit): Label[] {
       const [remote, branch] = splitRemote(r.slice("refs/remotes/".length));
       // a remote ref of no configured remote, like the `repo` tool's m/<branch>, is no remote branch
       if (refs.remotes.includes(remote)) get(branch).remotes.push(remote);
+      // one on a commit of its own, as a pull request head fetched by hand: labelled by its whole name, to be deleted
+      else if (refs.strays.includes(r)) get(r.slice("refs/remotes/".length));
     }
   }
   return [...out.values()].sort((a, b) => +b.head - +a.head || +a.tag - +b.tag || +b.local - +a.local);
 }
 
+// a label of none of a tag, a local branch or a remote branch: a stray remote ref (labels)
+const isStray = (l: Label) => !l.tag && !l.local && !l.remotes.length;
+
+// in a dropped-down list a click picks nothing: the panel stays where it is
+const stayInList = (e: MouseEvent) => (e.currentTarget as HTMLElement).closest(".multi") && e.stopPropagation();
+
+/** Stray remote ref `name`'s menu, on commit `hash`: deleted only while it is still there. */
+function strayMenu(name: string, hash: string): MenuItem[] {
+  const ref = `refs/remotes/${name}`;
+  return [
+    { title: name, icon: ICONS.remote },
+    ["Delete ref", () => ask(`Delete ref ${name}?\nNo fetch brings it back: no remote has that name. Its commits on no branch or tag leave the graph.`, "Delete").then((ok) => ok && gitOp("stray-delete", [ref, hash]))],
+    null,
+    ["Copy ref name", () => copy(ref)],
+  ];
+}
+
+/** Stray remote ref `name`'s label on commit `hash`: no checkout, its menu deletes it. */
+function strayChip(name: string, hash: string) {
+  const title = `refs/remotes/${name}: no remote is named ${name.split("/")[0]}`;
+  return h("span", { className: "ref stray", title, onclick: stayInList, oncontextmenu: (e: MouseEvent) => (e.stopPropagation(), popup(e, strayMenu(name, hash))) }, h("span", { className: "ref-name", textContent: name }));
+}
+
 function chip(l: Label, hash: string) {
+  if (isStray(l)) return strayChip(l.name, hash);
   const el = h(
     "span",
     {
       className: `ref${l.head ? " is-head" : ""}${l.tag ? " tag" : ""}`,
       title: l.tag ? `${l.name} (tag)` : l.head ? l.name : `${l.name}: double-click to checkout`,
-      // in a dropped-down list a click picks nothing: the panel stays where it is
-      onclick: (e: MouseEvent) => (e.currentTarget as HTMLElement).closest(".multi") && e.stopPropagation(),
+      onclick: stayInList,
       ondblclick: (e: MouseEvent) => (e.stopPropagation(), !l.tag && !l.head && checkoutBranch(labelRef(l), !l.local)),
       oncontextmenu: (e: MouseEvent) => (e.stopPropagation(), popup(e, l.tag ? tagMenu(l.name) : branchMenu(labelRef(l), !l.local))),
     },

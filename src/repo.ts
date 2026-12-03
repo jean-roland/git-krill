@@ -24,7 +24,7 @@ export type Stash = { name: string; hash: string; parents: string[]; subject: st
 export type Worktree = { path: string; head: string; branch: string; locked: boolean; prunable: boolean };
 // head: the commit checked out in it, empty when not initialized
 export type Submodule = { name: string; path: string; url: string; recorded: string; head: string; modified: boolean; untracked: boolean; ahead: number | null; behind: number | null };
-type Refs = { refs: Ref[]; stashes: Stash[]; remotes: string[]; worktrees: Worktree[]; submodules: Submodule[]; superproject: string; repoTop: string; lfs: boolean; lfsProblem: string };
+type Refs = { refs: Ref[]; strays: string[]; stashes: Stash[]; remotes: string[]; worktrees: Worktree[]; submodules: Submodule[]; superproject: string; repoTop: string; lfs: boolean; lfsProblem: string };
 // large: too big to load unasked, its size in bytes
 // lfs: a git-lfs pointer in git, "here" when its object was read instead, "missing" when it is not downloaded
 export type Blob = { text: string; exists: boolean; binary: boolean; large: number | null; lfs: "" | "here" | "missing" };
@@ -66,6 +66,7 @@ const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo:
   "push-delete": (remote, name) => `Deleted ${name.replace(/:.*/, "").replace(/^refs\/tags\//, "tag ").replace(/^refs\/heads\//, "branch ")} on ${remote}`,
   "tag-push": (remote, name) => `Pushed tag ${name} to ${remote}`,
   "tag-delete": (name) => `Deleted tag ${name}`,
+  "stray-delete": (ref) => `Deleted ref ${ref.slice("refs/remotes/".length)}`,
   "tag-rename": (name, to) => `Renamed tag ${name} to ${JSON.parse(to)[0]}`,
   "branch-delete": (name) => `Deleted branch ${name}`,
   "branch-force-delete": (name) => `Deleted branch ${name}`,
@@ -112,7 +113,7 @@ export let active = 0;
 export let repo = "";
 export let commits: Commit[] = [];
 export let status: Status | null = null;
-export let refs: Refs = { refs: [], stashes: [], remotes: [], worktrees: [], submodules: [], superproject: "", repoTop: "", lfs: false, lfsProblem: "" };
+export let refs: Refs = { refs: [], strays: [], stashes: [], remotes: [], worktrees: [], submodules: [], superproject: "", repoTop: "", lfs: false, lfsProblem: "" };
 // the picked graph rows ("WIP" or hashes), where a Shift range starts, whether it is one, or the stash shown instead
 // held: WIP clicked, kept even with nothing to commit (its All files); never picked empty otherwise
 // pr: the pull request whose files the panel lists, from `base`, where it left its base branch, to its head commit `hash`

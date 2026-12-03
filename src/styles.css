@@ -552,6 +552,7 @@ main.rail #sidebar:not(.peek) summary .ico svg { width: 18px; height: 18px; }
   color: var(--text);
   background: color-mix(in srgb, var(--lane) 28%, var(--bg));
 }
+.ref.stray { border-style: dashed; color: var(--dim); }
 .ref.is-head { background: color-mix(in srgb, var(--lane) 55%, var(--bg)); font-weight: 600; }
 .ref-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pr-n { flex: none; padding: 0 4px; font-size: 11px; line-height: 16px; font-weight: 600; color: #fff; background: color-mix(in srgb, var(--bg) 50%, #8fb0ff); border-radius: 8px; cursor: pointer; }

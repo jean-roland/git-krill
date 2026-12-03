@@ -145,6 +145,8 @@ struct Worktree {
 #[serde(rename_all = "camelCase")]
 struct Refs {
     refs: Vec<Ref>,
+    // full names of the refs/remotes/<x>/… of no configured remote that point at a commit, as a pull request head fetched by hand: in no Ref, shown to be deleted
+    strays: Vec<String>,
     stashes: Vec<Stash>,
     remotes: Vec<String>,
     // the main worktree first
@@ -564,7 +566,7 @@ fn refs(repo: String) -> Result<Refs, String> {
         let push_simple = s.spawn(|| is_push_simple(repo));
         let [remotes, out, stashes, worktrees] = [
             run(&["remote"]),
-            run(&["for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track)%00%(push:remotename)%00%(push)%00%(upstream:remotename)", "refs/heads", "refs/remotes", "refs/tags"]),
+            run(&["for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track)%00%(push:remotename)%00%(push)%00%(upstream:remotename)%00%(symref)", "refs/heads", "refs/remotes", "refs/tags"]),
             run(&["stash", "list", "--format=%gd%x00%H%x00%P%x00%gs"]),
             run(&["worktree", "list", "--porcelain"]),
         ];
@@ -580,16 +582,17 @@ fn refs(repo: String) -> Result<Refs, String> {
         )
     }));
     let remotes: Vec<String> = remotes??.lines().map(String::from).collect();
-    // refs/remotes/<x>/ of no configured remote: the `repo` tool's m/<branch> pointer
+    // refs/remotes/<x>/ of no configured remote: the `repo` tool's m/<branch> pointer, a pull request head fetched by hand
     let stray = |name: &str| name.strip_prefix("refs/remotes/").is_some_and(|r| !remotes.iter().any(|m| r.starts_with(&format!("{m}/"))));
     let (out, push_simple) = out?;
-    let refs = out?
+    let out = out?;
+    let refs = out
         .lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split('\0').collect();
             let push = f.get(5..8).zip(f[0].strip_prefix("refs/heads/")).and_then(|(p, b)| push_dest(p[0], p[1], p[2], b, push_simple));
             // annotated tags point at the tag object, the commit is the peeled one
-            (f.len() == 8 && !f[0].ends_with("/HEAD") && !stray(f[0])).then(|| Ref {
+            (f.len() == 9 && !f[0].ends_with("/HEAD") && !stray(f[0])).then(|| Ref {
                 name: f[0].to_string(),
                 hash: if f[2].is_empty() { f[1] } else { f[2] }.to_string(),
                 upstream: f[3].to_string(),
@@ -598,6 +601,8 @@ fn refs(repo: String) -> Result<Refs, String> {
             })
         })
         .collect();
+    // m/<branch> is a symbolic ref to its remote branch, labelled already
+    let strays = out.lines().map(|l| l.split('\0').collect::<Vec<_>>()).filter(|f| f.len() == 9 && stray(f[0]) && f[8].is_empty()).map(|f| f[0].to_string()).collect();
     let stashes = stashes??
         .lines()
         .filter_map(|l| {
@@ -636,7 +641,7 @@ fn refs(repo: String) -> Result<Refs, String> {
     // a clone made without git-lfs has no lfs folder yet, only the attributes
     let lfs = lfs_dir(repo).is_ok_and(|d| d.is_dir()) || std::fs::read_to_string(Path::new(repo).join(".gitattributes")).is_ok_and(|a| a.contains("filter=lfs"));
     let lfs_problem = if lfs || !lfs_installed() { lfs_problem(repo) } else { "" };
-    Ok(Refs { refs, stashes, remotes, worktrees, submodules: submodules??, superproject: superproject??, repo_top, lfs, lfs_problem })
+    Ok(Refs { refs, strays, stashes, remotes, worktrees, submodules: submodules??, superproject: superproject??, repo_top, lfs, lfs_problem })
 }
 
 /// \brief Why git-lfs cannot serve `repo`: "missing", "unset" or "" when it can.
@@ -2589,6 +2594,8 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         // annotated, the name as message: tag.gpgSign makes git refuse a tag without one
         "tag-create" => vec!["tag", "-m", &arg, not_option(&arg)?, not_option(&arg2)?],
         "tag-delete" => vec!["tag", "-d", not_option(&arg)?],
+        // a stray remote ref: arg its full name, arg2 the commit it was shown at, refused if it moved since
+        "stray-delete" if arg.starts_with("refs/remotes/") => vec!["update-ref", "-d", &arg, not_option(&arg2)?],
         // arg is the remote, arg2 the tag
         "tag-push" => vec!["push", not_option(&arg)?, not_option(&arg2).map(|_| tag.as_str())?],
         // arg is the remote, arg2 the full ref on it, with the object it should still hold

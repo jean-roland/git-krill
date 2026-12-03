@@ -497,3 +497,24 @@ test("Push to sends a branch to another remote from now on under its own name, o
     await k.until(() => document.getElementById("branch").textContent === "main");
   }
 });
+
+test("a remote ref of no remote, on a commit of its own, is labelled and its menu deletes it; a symbolic one has no label", async () => {
+  const top = join(dir, "tidepool"), ref = "refs/remotes/pr/7";
+  // a pull request head fetched by hand, and a pointer like the repo tool's m/main
+  const head = git(top, "commit-tree", "-p", "HEAD", "-m", "docs: fetched head", "HEAD^{tree}").trim();
+  git(top, "update-ref", ref, head);
+  git(top, "symbolic-ref", "refs/remotes/m/main", "refs/remotes/origin/main");
+  try {
+    await refresh();
+    await k.menu("#graph .ref.stray", "pr/7");
+    assert.ok(!(await k.js(() => [...document.querySelectorAll("#graph .ref")].some((r) => r.textContent.includes("m/main")))));
+    await k.click("#menu button", "Delete ref");
+    await k.click("#dialog button.primary");
+    await k.until(() => ![...document.querySelectorAll("#graph .row")].some((r) => r.textContent.includes("docs: fetched head")));
+    assert.equal(git(top, "for-each-ref", ref), "");
+  } finally {
+    git(top, "update-ref", "-d", ref);
+    git(top, "symbolic-ref", "--delete", "refs/remotes/m/main");
+    await refresh();
+  }
+});
