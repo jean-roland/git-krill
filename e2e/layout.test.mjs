@@ -44,6 +44,17 @@ test("a hunk's Inline button and Alt+H, Alt+I, Alt+S switch the layout, the line
   assert.equal(await mode(), "inline");
 });
 
+test("Alt+F switches a diff to its File view and back", async () => {
+  const view = () => k.js(() => document.querySelector("[data-dview].on")?.dataset.dview);
+  // still open from the test before
+  await k.until(() => !document.getElementById("diff").hidden && document.querySelector('[data-dview="diff"]').classList.contains("on"));
+  for (const to of ["file", "diff"]) {
+    await k.keys("\uE00A", "f");
+    await k.until((to) => document.querySelector("[data-dview].on")?.dataset.dview === to, to);
+  }
+  assert.equal(await view(), "diff");
+});
+
 test("Option+S as macOS sends it, ß by the S key's place: typed in a field, Split outside one", async () => {
   // false when the shortcut took it
   const option = (field) => k.js((field) => (field ? document.getElementById("summary") : document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "ß", code: "KeyS", altKey: true, bubbles: true, cancelable: true })), field);

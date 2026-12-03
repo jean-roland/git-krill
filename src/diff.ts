@@ -292,7 +292,7 @@ function applyMode() {
   document.querySelectorAll<HTMLElement>("[data-dview]").forEach((b) => b.classList.toggle("on", (b.dataset.dview === "file") === file));
   const diff = document.querySelector<HTMLElement>('[data-dview="diff"]')!;
   if (noDiff()) diff.classList.add("off");
-  diff.title = !d || !noDiff() ? "Its changes, by hunk, inline or side by side" : d.same ? "No changes to compare" : d.mod.exists ? "A new file: nothing to compare" : "A deleted file: nothing to compare";
+  diff.title = !d || !noDiff() ? "Its changes, by hunk, inline or side by side (Alt+F)" : d.same ? "No changes to compare" : d.mod.exists ? "A new file: nothing to compare" : "A deleted file: nothing to compare";
 }
 
 // the Diff view's own buttons: the change arrows and the layouts

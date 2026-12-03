@@ -433,6 +433,8 @@ addEventListener("keydown", (e) => {
   else if (e.altKey && !mod(e) && (key === "z" || e.code === "KeyZ") && $("wrap").offsetParent) (e.preventDefault(), $("wrap").click());
   // text or preview, hex or symbols: the half of the switch not lit
   else if (e.altKey && !mod(e) && !asking && (key === "p" || e.code === "KeyP") && $("svg-view").offsetParent) (e.preventDefault(), $("svg-view").querySelector<HTMLElement>("[data-svg]:not(.on)")?.click());
+  // File or Diff, the half of the switch not lit; Option+F types ƒ on macOS
+  else if (e.altKey && !mod(e) && !asking && (key === "f" || e.code === "KeyF") && $("diff-view").offsetParent) (e.preventDefault(), $("diff-view").querySelector<HTMLElement>("[data-dview]:not(.on)")?.click());
   else if (mod(e) && !e.altKey && !e.shiftKey && key === "b" && [...foldButtons].some((b) => b.offsetParent)) (e.preventDefault(), flipFold());
   else if (e.altKey && !mod(e) && !asking && layoutKey(e) && document.querySelector<HTMLElement>(`[data-mode="${layoutKey(e)}"]:not(.off)`)?.offsetParent) (e.preventDefault(), setMode(layoutKey(e)!));
   // the rebase plan's keys, unless a dialog, a menu, a diff over it or a field has them

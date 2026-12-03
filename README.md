@@ -67,6 +67,7 @@ Needs `git` (tested with 2.43; before 2.40 a commit's files lack their LFS chip)
 | Ctrl+=, Ctrl+-, Ctrl+0, Ctrl+wheel | Text zoom in a diff or a file's history: in, out, back to 100% |
 | Alt+Z | Word wrap in a diff or a file's history |
 | Alt+P | A Markdown, HTML or SVG file's text or preview; a binary's hex or symbols |
+| Alt+F | A file's File or Diff view |
 | Alt+H, Alt+I, Alt+S | A diff's Hunk, Inline or Split layout, the line being read kept in place |
 | Ctrl+B | Fold the sidebar beside a diff or the merge tool, or keep it open |
 | Space | Fit a zoomed image back (the mouse wheel zooms, a drag pans) |
