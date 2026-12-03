@@ -392,6 +392,36 @@ test("a commit's hooks are counted in their toast, one line each", async () => {
   rmSync(hook);
 });
 
+test("a commit its hooks refuse shows each failed hook first with its output, the others counted in one line, the full output a click away", async () => {
+  const top = join(dir, "tidepool"), hook = join(top, ".git", "hooks", "pre-commit"), file = join(top, "REFUSED.md");
+  // as pre-commit reports a failure
+  const report = ["[WARNING] Unstaged files detected.", "trim trailing whitespace.................................................Passed", "check yaml...........................................(no files to check)Skipped", "flake8...................................................................Failed", "- hook id: flake8", "- exit code: 1", "", "tide.py:1:1: F401 'os' imported but unused"];
+  writeFileSync(hook, `#!/bin/sh\n${report.map((l) => `printf '%s\\n' "${l}"`).join("\n")}\nexit 1\n`, { mode: 0o755 });
+  writeFileSync(file, "refused\n");
+  try {
+    await refresh();
+    await k.click("#graph .row", "// WIP");
+    await k.click("#stage-all");
+    await k.until(() => !document.querySelector("#unstaged .file"));
+    await k.type("#summary", "docs: refused");
+    await k.click("#commit-btn");
+    const text = await k.until(() => [...document.querySelectorAll(".toast.err")].find((t) => t.querySelector("b").textContent === "Commit failed")?.querySelector("pre").textContent);
+    assert.ok(text.startsWith("✗ flake8\n- exit code: 1\n\ntide.py:1:1: F401 'os' imported but unused\n\n✓ 1 passed, 1 skipped"), text);
+    assert.ok(!/Unstaged files|hook id|\.{3}/.test(text), text);
+    // the report as pre-commit wrote it, in a dialog
+    await k.click(".toast.err button", "Full output");
+    const full = await k.until(() => document.querySelector("#dialog:not([hidden]) .dlg-output")?.textContent);
+    assert.ok(full.includes(report.join("\n")), full);
+  } finally {
+    await k.js(() => document.querySelector("#dialog:not([hidden]) .dlg-head .x")?.click());
+    rmSync(hook);
+    git(top, "reset", "-q", "--", "REFUSED.md");
+    rmSync(file);
+    await k.js(() => (document.getElementById("summary").value = ""));
+    await refresh();
+  }
+});
+
 test("Push to sends a branch to another remote from now on under its own name, or once under another, its upstream kept; its row, Push's tooltip and toast name where it goes", async () => {
   const top = join(dir, "tidepool"), fork = join(dir, "fork.push.git"), b = "reef-fork";
   const f5 = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));

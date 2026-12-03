@@ -1107,6 +1107,7 @@ svg.blame-av { cursor: pointer; }
 /* the description's Preview: its Markdown as the pull request page shows it */
 .dlg-tab { float: right; padding: 0 8px; font-size: 11px; }
 .dlg-preview { max-height: 50vh; overflow: auto; box-sizing: border-box; padding: 0 12px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 6px; }
+.dlg-output { max-height: 60vh; margin: 0; overflow: auto; padding: 8px 10px; font: 12px/1.45 var(--mono); white-space: pre; user-select: text; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
 .dlg textarea { min-height: 120px; resize: vertical; font: 13px var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; }
 .dlg-row { display: flex; align-items: center; gap: 8px; }
 .dlg-row input { flex: 1; min-width: 0; }

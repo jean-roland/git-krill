@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { repoName } from "./core.js";
-import { $, COLORS, ICONS, MenuItem, ask, basename, colorIndex, dialog, h, hideBanner, hideDialog, hint, ico, input, mod, noGit, pickDir, pickDirs, plural, popup, say, short, showBanner, showDialog, showMenu, store, svg, toast, warnOnce } from "./ui";
+import { $, COLORS, ICONS, MenuItem, ask, basename, colorIndex, copy, dialog, h, hideBanner, hideDialog, hint, ico, input, mod, noGit, pickDir, pickDirs, plural, popup, say, short, showBanner, showDialog, showMenu, store, svg, toast, warnOnce } from "./ui";
 import { cancelOpen, closeHistory, closeMerge, closeResolvedMerge, confirmDrop, diffFile, openRow, reloadDiff } from "./diff";
 import { conflictCount, getMsg, panelData, renderPanel, setMsg } from "./panel";
 import { loadProjects, offerGone, offerMove, stepBack, paintSelection, paintWipRow, renderGraph, renderSide, resetGraph, showRow } from "./graph";
@@ -225,7 +225,13 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
       if (stash && print) recordUndo(tab, { op: name, what: stash.subject, branch: [branch, branch], head: [head, head], stash: [stash.hash, tree, print] });
     } else if (/^push(-branch(-upstream|-to|-remote)?)?$/.test(name) && target && msg.includes("(non-fast-forward)") && tab === tabs[active]) forcePush(target, name, arg1, arg2);
     else if (name === "push" && PROTECTED.test(msg) && tab === tabs[active]) offerMove(branch, msg);
-    else toast(`${what} failed${onBranch}`, msg + hint(msg), "err");
+    else {
+      const title = `${what} failed${onBranch}`, report = hookReport(msg);
+      const t = toast(title, report + hint(msg), "err");
+      // the report rewritten: git's own output a click away, unwrapped, to scroll or copy
+      const full = () => showDialog(title, [h("pre", { className: "dlg-output", textContent: msg })], [h("button", { className: "primary", textContent: "Copy", onclick: () => copy(msg) })], null);
+      if (report !== msg) t.el.querySelector(".t-body")!.append(h("div", { className: "t-actions" }, h("button", { textContent: "Full output", onclick: full })));
+    }
     say(`${what} ${conflicts.length ? "stopped on conflicts" : "failed"}`);
     ok = false;
   }
@@ -242,7 +248,31 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
 }
 
 // pre-commit's report, "name.....Passed": proof the hooks ran, worth a toast
-const hookLine = (l: string) => l.match(/^(.+?)\.{3,}(?:\(.*\))?(Passed|Skipped)$/);
+const hookLine = (l: string) => l.match(/^(.+?)\.{3,}(?:\(.*\))?(Passed|Skipped|Failed)$/);
+
+/** Failure `msg` with pre-commit's report read failed hooks first, each with its own output, the others counted in one line; as it is without a report. */
+function hookReport(msg: string) {
+  const failed: string[] = [], rest: string[] = [];
+  let passed = 0, skipped = 0, into = rest;
+  for (const l of msg.split("\n")) {
+    const m = hookLine(l);
+    if (!m) {
+      // pre-commit's notes on stashing, and the hook id its title already gives
+      if (!/^\[(INFO|WARNING)\]|^- hook id: /.test(l)) into.push(l);
+    } else if (m[2] === "Failed") {
+      failed.push("", `✗ ${m[1]}`);
+      into = failed;
+    } else {
+      if (m[2] === "Passed") passed++;
+      else skipped++;
+      into = rest;
+    }
+  }
+  if (!failed.length && !passed && !skipped) return msg;
+  // none when the failed hook ran alone, as a pre-push one
+  const others = passed || skipped ? [`✓ ${passed} passed${skipped ? `, ${skipped} skipped` : ""}`] : [];
+  return [...failed, "", ...others, ...rest].join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
 
 function toastHooks(out: string) {
   // one match per hook: flatMap would spread each match into its strings
