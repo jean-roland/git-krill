@@ -15,6 +15,9 @@ type User = { login: string } | null;
 // the REST answers: their ids tie review comments to their review
 type Review = { id: number; user: User; body: string; state: string; submitted_at?: string };
 type Note = { id: number; user: User; body: string; created_at: string };
+// GitHub's stacked pull requests: a stack's entries, position 1 on its base branch
+type Stacked = { number: number; title: string; url: string; headRefName: string; state: string; mergeStateStatus: string; reviewDecision: string | null };
+type Stack = { number: number; baseRefName: string; entries: { nodes: { position: number; pullRequest: Stacked }[] } };
 type Inline = Note & { in_reply_to_id?: number; pull_request_review_id: number; path: string; line: number | null; original_line: number | null; diff_hunk: string };
 
 const FIELDS = "number,title,body,author,createdAt,url,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,statusCheckRollup";
@@ -309,8 +312,8 @@ export async function openPr(pr: Pr, again = false) {
   // a page that failed is not kept for the next open
   let failed = false;
   // ponytail: the first 100 of each, --paginate's pages would need --slurp, newer than some distributions' gh
-  const page = Promise.all([api<Review[]>(`pulls/${pr.number}/reviews`), api<Note[]>(`issues/${pr.number}/comments`), api<Inline[]>(`pulls/${pr.number}/comments`)])
-    .then(([reviews, notes, inline]) => pageOf(pr, reviews, notes, inline))
+  const page = Promise.all([api<Review[]>(`pulls/${pr.number}/reviews`), api<Note[]>(`issues/${pr.number}/comments`), api<Inline[]>(`pulls/${pr.number}/comments`), stackOf(p.slug, pr.number)])
+    .then(([reviews, notes, inline, stack]) => pageOf(pr, reviews, notes, inline, stack))
     .catch((e) => {
       failed = true;
       return `<p>${esc(HELP[String(e)] ?? String(e))}</p>`;
@@ -365,6 +368,61 @@ export function closePr(paint = true) {
 
 const VERBS: Record<string, [string, string]> = { APPROVED: ["approved", "good"], CHANGES_REQUESTED: ["requested changes", "bad"], DISMISSED: ["reviewed (dismissed)", ""], PENDING: ["started a review, not submitted yet", ""] };
 const MARKS: Record<string, string> = { pass: "✓", fail: "✗", wait: "●", skip: "–" };
+const STACK_QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { stack { number baseRefName entries(first: 50) { nodes { position pullRequest { number title url headRefName state mergeStateStatus reviewDecision } } } } } } }`;
+// what a blocked pull request still waits for, when its review says
+const REVIEW_WAITS: Record<string, string> = { REVIEW_REQUIRED: "review required", CHANGES_REQUESTED: "changes requested" };
+
+/** The stack pull request `number` of `slug` (host/owner/name) is in; null for none, or a server without stacks. */
+function stackOf(slug: string, number: number) {
+  const [host, owner, name] = slug.split("/");
+  return run<string>("gh", { args: ["api", "graphql", "--hostname", host, "-f", `query=${STACK_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`] }, true)
+    .then((out) => (JSON.parse(out) as { data: { repository: { pullRequest: { stack: Stack | null } } } }).data.repository.pullRequest.stack)
+    .catch(() => null);
+}
+
+/** Stacked pull request `p`'s readiness as GitHub's stack box words it, and its outcome class. */
+function readiness(p: Stacked): [string, "pass" | "wait" | "fail" | "merged"] {
+  if (p.state === "MERGED") return ["Merged", "merged"];
+  if (p.state === "CLOSED") return ["Closed", "fail"];
+  switch (p.mergeStateStatus) {
+    case "CLEAN":
+    case "HAS_HOOKS":
+    case "UNSTABLE":
+      return ["Ready", "pass"];
+    case "BLOCKED":
+      return ["Not ready", "wait"];
+    case "BEHIND":
+      return ["Behind", "wait"];
+    case "DIRTY":
+      return ["Conflicts", "fail"];
+    case "DRAFT":
+      return ["Draft", "wait"];
+    // UNKNOWN: the server still computing it
+    default:
+      return ["Checking", "wait"];
+  }
+}
+
+// a stack row's mark, by outcome class: drawn in a disc
+const STACK_MARKS: Record<string, string> = { pass: "✓", wait: "−", fail: "✗", merged: "✓" };
+
+/** The card of the stack `pr` is in, as GitHub's stack box: whether it merges as a stack, then its pull requests top first down to its base branch, each one's readiness. */
+function stackCard(pr: Pr, stack: Stack | null) {
+  if (!stack) return "";
+  const entries = [...stack.entries.nodes].sort((a, b) => b.position - a.position).map(({ pullRequest: p }) => ({ p, ready: readiness(p) }));
+  const rows = entries.map(({ p, ready: [words, cls] }) => {
+    const title = p.number === pr.number ? esc(p.title) : `<a data-pr="${p.number}" href="${esc(p.url)}">${esc(p.title)}</a>`;
+    // what a blocked one waits for, when its review says
+    const waits = p.state === "OPEN" ? REVIEW_WAITS[p.reviewDecision ?? ""] : undefined;
+    const where = [`#${p.number}`, esc(p.headRefName), ...(waits ? [waits] : [])].join(" · ");
+    return `<li class="${cls}${p.number === pr.number ? " on" : ""}"><span class="mark">${STACK_MARKS[cls]}</span><div class="st-pr"><div class="st-title">${title}</div><div class="dim">${where}</div></div><span class="pill">${words}</span></li>`;
+  });
+  const waiting = entries.filter(({ p, ready }) => p.state === "OPEN" && ready[1] !== "pass").map(({ p }) => `#${p.number}`);
+  const sum = waiting.length
+    ? `<div class="st-sum fail"><span class="mark">✗</span><div><b>Unable to merge as a stack</b><div class="dim">${waiting.join(", ")} not ready</div></div></div>`
+    : `<div class="st-sum pass"><span class="mark">✓</span><div><b>Ready to merge as a stack</b><div class="dim">Every pull request in it can be merged</div></div></div>`;
+  return `<div class="card stack">${sum}<div class="st-head">Stack #${stack.number}</div><ul>${rows.join("")}<li class="base"><span class="mark">○</span><code>${esc(stack.baseRefName)}</code></li></ul></div>`;
+}
 
 /** A Markdown renderer as the server's, its links made absolute from `base`. */
 async function markdown(base: string) {
@@ -374,8 +432,8 @@ async function markdown(base: string) {
   return (text: string) => `<div class="md">${clean(parser(lexer(text ?? "", { gfm: true, breaks: true }), { gfm: true, breaks: true }), base, false).innerHTML}</div>`;
 }
 
-/** The page of `pr`: its checks, description, then its comments and reviews by time, each review with its threads on the code. */
-async function pageOf(pr: Pr, reviews: Review[], notes: Note[], inline: Inline[]) {
+/** The page of `pr`: its checks, its stack, description, then its comments and reviews by time, each review with its threads on the code. */
+async function pageOf(pr: Pr, reviews: Review[], notes: Note[], inline: Inline[], stack: Stack | null) {
   const md = await markdown(pr.url);
   const when = (iso: string) => dateTimeText(Date.parse(iso) / 1000);
   const who = (u: User) => `<b>${esc(u?.login ?? "ghost")}</b>`;
@@ -405,6 +463,7 @@ async function pageOf(pr: Pr, reviews: Review[], notes: Note[], inline: Inline[]
     `<h1>${esc(pr.title)} <span class="dim">#${pr.number}</span></h1>`,
     `<p><span class="state${pr.isDraft ? " draft" : ""}">${pr.isDraft ? "Draft" : "Open"}</span> ${who(pr.author)} wants to merge into <code>${esc(pr.baseRefName)}</code> from <code>${esc(pr.headRefName)}</code></p>`,
     checksCard(pr),
+    stackCard(pr, stack),
     `<div class="card"><div class="who">${who(pr.author)} opened · ${when(pr.createdAt)}</div>${md(pr.body || "*No description provided.*")}</div>`,
     ...items.map(([, x]) => x),
   ].join("");
@@ -453,12 +512,15 @@ function showPage(pr: Pr, html: string) {
   $("pr-page").replaceChildren(h("div", { className: "pr-in" }, ...clean(html, pr.url, true).childNodes));
 }
 
-/** A click on the page: a link opens in the browser, never in the window; a thread's file in the diff. */
+/** A click on the page: a link opens in the browser, never in the window; a thread's file in the diff, a stacked pull request here. */
 export function followPrLink(e: MouseEvent) {
   const a = (e.target as Element).closest("a");
   if (!a) return;
   e.preventDefault();
+  const listed = a.dataset.pr ? pulls.get(repo)?.list.find((p) => String(p.number) === a.dataset.pr) : undefined;
   if (a.dataset.file) openPrFile(a.dataset.file);
+  // a pull request of the stack still open opens here; merged or closed, in the browser
+  else if (listed && e.type === "click") openPr(listed);
   else if (a.href && e.type === "click") openUrl(a.href);
 }
 

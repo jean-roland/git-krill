@@ -279,3 +279,27 @@ test("signed out, the section says to sign in; signed in again, the next look li
   await k.js(() => dispatchEvent(new Event("focus")));
   await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item:not(.off)').length === 3);
 });
+
+test("a stacked pull request shows its stack top first, each one's readiness, whether it merges as a stack; another of it opens here", async () => {
+  const entry = (position, number, title, headRefName, mergeStateStatus, reviewDecision, state = "OPEN") => ({
+    position, pullRequest: { number, title, url: `https://github.invalid/krill/tides/pull/${number}`, headRefName, state, mergeStateStatus, reviewDecision },
+  });
+  const nodes = [entry(1, 5, "Start the moon", "moon-base", "CLEAN", "APPROVED", "MERGED"), entry(2, 8, "Document the tides", "docs/tides", "DRAFT", null), entry(3, 7, "Follow the moon", "feature/moon", "BLOCKED", "REVIEW_REQUIRED")];
+  writeFileSync(join(gh, "stack-7.json"), JSON.stringify({ data: { repository: { pullRequest: { stack: { number: 6, baseRefName: "main", entries: { nodes } } } } } }));
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    await k.click("#pr-refresh");
+    // each row's mark, title, where and readiness
+    const rows = await k.until(() => [...document.querySelectorAll("#pr-page .stack li")].map((l) => [...l.querySelectorAll(".mark, .st-title, .dim, .pill, code")].map((e) => e.textContent).join(" | ")).join("\n"));
+    assert.equal(rows, ["− | Follow the moon | #7 · feature/moon · review required | Not ready", "− | Document the tides | #8 · docs/tides | Draft", "✓ | Start the moon | #5 · moon-base | Merged", "○ | main"].join("\n"));
+    assert.equal(await k.js(() => document.querySelector("#pr-page .st-head").textContent), "Stack #6");
+    assert.equal(await k.js(() => document.querySelector("#pr-page .st-sum").textContent), "✗Unable to merge as a stack#7, #8 not ready");
+    assert.equal(await k.js(() => document.querySelector("#pr-page .stack li.on .st-title").textContent), "Follow the moon");
+    await k.click("#pr-page .stack a", "Document the tides");
+    await k.until(() => document.getElementById("pr-title").textContent.includes("#8"));
+    // a pull request in no stack: no card
+    await k.until(() => document.querySelector("#pr-page .card") && !document.querySelector("#pr-page .stack"));
+  } finally {
+    rmSync(join(gh, "stack-7.json"));
+  }
+});

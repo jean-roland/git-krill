@@ -754,6 +754,29 @@ textarea.msg-in { height: 104px; resize: vertical; }
 #pr-page .wait .mark, #pr-page summary.wait { color: var(--mod); }
 #pr-page .checks summary { cursor: pointer; }
 #pr-page .checks ul { margin: 0; padding: 8px 16px; list-style: none; }
+/* the stack box, as GitHub draws it: a summary, then its pull requests on a line down to the base branch */
+#pr-page .stack { --pass: var(--add); --wait: var(--mod); --fail: var(--del); --merged: #a371f7; }
+#pr-page .stack .pass { --kind: var(--pass); }
+#pr-page .stack .wait { --kind: var(--wait); }
+#pr-page .stack .fail { --kind: var(--fail); }
+#pr-page .stack .merged { --kind: var(--merged); }
+#pr-page .st-sum { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+#pr-page .st-sum .dim { font-size: 13px; line-height: 1.4; }
+#pr-page .st-head { padding: 10px 16px 2px; font-size: 13px; font-weight: 600; }
+#pr-page .stack ul { margin: 0; padding: 4px 0 8px; list-style: none; }
+#pr-page .stack li { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 16px; line-height: 1.4; }
+#pr-page .stack li.on { background: var(--hover); box-shadow: inset 3px 0 var(--accent); }
+/* the line from each pull request down to the one under it */
+#pr-page .stack li:not(:last-child)::after { content: ""; position: absolute; left: 23px; top: 30px; bottom: -8px; width: 2px; background: color-mix(in srgb, var(--kind, var(--border)) 45%, transparent); }
+#pr-page .stack .mark, #pr-page .st-sum .mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; color: var(--bg); background: var(--kind); font-size: 11px; font-weight: 700; }
+#pr-page .st-sum .mark { width: 28px; height: 28px; font-size: 15px; }
+#pr-page .stack li.base .mark { color: var(--dim); background: none; font-size: 14px; }
+#pr-page .st-pr { flex: 1; min-width: 0; }
+#pr-page .st-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+#pr-page .st-title a { color: var(--text); text-decoration: none; }
+#pr-page .st-title a:hover { color: var(--accent); text-decoration: underline; }
+#pr-page .st-pr .dim { font-size: 12px; }
+#pr-page .stack .pill { flex: none; padding: 1px 8px; border-radius: 12px; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, transparent); font-size: 12px; font-weight: 600; }
 #pr-page .mark { display: inline-block; width: 1.4em; }
 #pr-page .thread { margin: 12px 16px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 #pr-page .where { padding: 6px 12px; font: 12px var(--mono); }

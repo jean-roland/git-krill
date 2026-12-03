@@ -128,8 +128,8 @@ export function sanitize(html: string, classes: boolean) {
     else if (!TAGS.has(tag)) el.replaceWith(...el.childNodes);
     else
       for (const a of [...el.attributes]) {
-        // a class, and a thread's link to its file: the page's own markup only
-        const own = a.name === "class" || (a.name === "data-file" && tag === "a");
+        // a class, a thread's link to its file and a stack's to its pull requests: the page's own markup only
+        const own = a.name === "class" || ((a.name === "data-file" || a.name === "data-pr") && tag === "a");
         if (own ? !classes : !ATTRS[tag]?.includes(a.name)) el.removeAttribute(a.name);
       }
   }
