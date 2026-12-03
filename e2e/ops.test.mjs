@@ -377,9 +377,10 @@ test("a branch with no upstream, rewritten, its push to where it went before ref
 });
 
 test("a commit's hooks are counted in their toast, one line each", async () => {
-  const top = join(dir, "tidepool"), hook = join(top, ".git", "hooks", "pre-commit");
-  // as pre-commit reports them
+  const top = join(dir, "tidepool"), hook = join(top, ".git", "hooks", "pre-commit"), post = join(top, ".git", "hooks", "post-commit");
+  // as pre-commit reports them; a post-commit hook's failure leaves the commit made
   writeFileSync(hook, "#!/bin/sh\necho 'trim trailing whitespace.................................................Passed'\necho 'check yaml...........................................(no files to check)Skipped'\n", { mode: 0o755 });
+  writeFileSync(post, "#!/bin/sh\necho 'notify.................................................Failed'\nexit 1\n", { mode: 0o755 });
   writeFileSync(join(top, "NOTES.md"), "hooks\n");
   await refresh();
   await k.click("#graph .row", "// WIP");
@@ -390,6 +391,7 @@ test("a commit's hooks are counted in their toast, one line each", async () => {
   await toast("Hooks passed: 1 ran, 1 skipped");
   assert.equal(await k.js(() => [...document.querySelectorAll(".toast")].find((t) => t.textContent.includes("Hooks passed")).querySelector("pre").textContent), "✓ trim trailing whitespace\n– check yaml (skipped)");
   rmSync(hook);
+  rmSync(post);
 });
 
 test("a commit its hooks refuse shows each failed hook first with its output, the others counted in one line, the full output a click away", async () => {

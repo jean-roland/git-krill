@@ -275,8 +275,8 @@ function hookReport(msg: string) {
 }
 
 function toastHooks(out: string) {
-  // one match per hook: flatMap would spread each match into its strings
-  const hooks = out.split("\n").map(hookLine).filter((m) => m !== null);
+  // one match per hook: flatMap would spread each match into its strings; a post-commit hook's failure, the commit made all the same, is none of these
+  const hooks = out.split("\n").map(hookLine).filter((m) => m !== null).filter((m) => m[2] !== "Failed");
   if (!hooks.length) return;
   const passed = hooks.filter((m) => m[2] === "Passed").length;
   const lines = hooks.map((m) => `${m[2] === "Passed" ? "✓" : "–"} ${m[1]}${m[2] === "Passed" ? "" : " (skipped)"}`);
