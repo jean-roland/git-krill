@@ -498,12 +498,12 @@ test("Push to sends a branch to another remote from now on under its own name, o
   }
 });
 
-test("a remote ref of no remote, on a commit of its own, is labelled and its menu deletes it; a symbolic one has no label", async () => {
+test("a remote ref of no remote, on a commit of its own, is labelled and its menu deletes it; the repo tool's m/ has no label", async () => {
   const top = join(dir, "tidepool"), ref = "refs/remotes/pr/7";
-  // a pull request head fetched by hand, and a pointer like the repo tool's m/main
+  // a pull request head fetched by hand, and the repo tool's m/main of a manifest pinned to a commit
   const head = git(top, "commit-tree", "-p", "HEAD", "-m", "docs: fetched head", "HEAD^{tree}").trim();
   git(top, "update-ref", ref, head);
-  git(top, "symbolic-ref", "refs/remotes/m/main", "refs/remotes/origin/main");
+  git(top, "update-ref", "refs/remotes/m/main", "HEAD");
   try {
     await refresh();
     await k.menu("#graph .ref.stray", "pr/7");
@@ -514,7 +514,7 @@ test("a remote ref of no remote, on a commit of its own, is labelled and its men
     assert.equal(git(top, "for-each-ref", ref), "");
   } finally {
     git(top, "update-ref", "-d", ref);
-    git(top, "symbolic-ref", "--delete", "refs/remotes/m/main");
+    git(top, "update-ref", "-d", "refs/remotes/m/main");
     await refresh();
   }
 });

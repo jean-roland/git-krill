@@ -566,7 +566,7 @@ fn refs(repo: String) -> Result<Refs, String> {
         let push_simple = s.spawn(|| is_push_simple(repo));
         let [remotes, out, stashes, worktrees] = [
             run(&["remote"]),
-            run(&["for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track)%00%(push:remotename)%00%(push)%00%(upstream:remotename)%00%(symref)", "refs/heads", "refs/remotes", "refs/tags"]),
+            run(&["for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track)%00%(push:remotename)%00%(push)%00%(upstream:remotename)", "refs/heads", "refs/remotes", "refs/tags"]),
             run(&["stash", "list", "--format=%gd%x00%H%x00%P%x00%gs"]),
             run(&["worktree", "list", "--porcelain"]),
         ];
@@ -592,7 +592,7 @@ fn refs(repo: String) -> Result<Refs, String> {
             let f: Vec<&str> = l.split('\0').collect();
             let push = f.get(5..8).zip(f[0].strip_prefix("refs/heads/")).and_then(|(p, b)| push_dest(p[0], p[1], p[2], b, push_simple));
             // annotated tags point at the tag object, the commit is the peeled one
-            (f.len() == 9 && !f[0].ends_with("/HEAD") && !stray(f[0])).then(|| Ref {
+            (f.len() == 8 && !f[0].ends_with("/HEAD") && !stray(f[0])).then(|| Ref {
                 name: f[0].to_string(),
                 hash: if f[2].is_empty() { f[1] } else { f[2] }.to_string(),
                 upstream: f[3].to_string(),
@@ -601,8 +601,8 @@ fn refs(repo: String) -> Result<Refs, String> {
             })
         })
         .collect();
-    // m/<branch> is a symbolic ref to its remote branch, labelled already
-    let strays = out.lines().map(|l| l.split('\0').collect::<Vec<_>>()).filter(|f| f.len() == 9 && stray(f[0]) && f[8].is_empty()).map(|f| f[0].to_string()).collect();
+    // the repo tool's m/<branch>: its remote branch, symbolic, or the commit a pinned manifest names
+    let strays = out.lines().filter_map(|l| l.split('\0').next()).filter(|r| stray(r) && !r.starts_with("refs/remotes/m/")).map(String::from).collect();
     let stashes = stashes??
         .lines()
         .filter_map(|l| {
