@@ -419,8 +419,8 @@ function stackCard(pr: Pr, stack: Stack | null) {
   });
   const waiting = entries.filter(({ p, ready }) => p.state === "OPEN" && ready[1] !== "pass").map(({ p }) => `#${p.number}`);
   const sum = waiting.length
-    ? `<div class="st-sum fail"><span class="mark">✗</span><div><b>Unable to merge as a stack</b><div class="dim">${waiting.join(", ")} not ready</div></div></div>`
-    : `<div class="st-sum pass"><span class="mark">✓</span><div><b>Ready to merge as a stack</b><div class="dim">Every pull request in it can be merged</div></div></div>`;
+    ? `<div class="st-sum fail"><span class="mark"></span><div><b>Unable to merge as a stack</b><div class="dim">${waiting.join(", ")} not ready</div></div></div>`
+    : `<div class="st-sum pass"><span class="mark"></span><div><b>Ready to merge as a stack</b><div class="dim">Every pull request in it can be merged</div></div></div>`;
   return `<div class="card stack">${sum}<div class="st-head">Stack #${stack.number}</div><ul>${rows.join("")}<li class="base"><span class="mark">○</span><code>${esc(stack.baseRefName)}</code></li></ul></div>`;
 }
 
@@ -510,6 +510,9 @@ function paintChecks(checks: Check[]) {
 
 function showPage(pr: Pr, html: string) {
   $("pr-page").replaceChildren(h("div", { className: "pr-in" }, ...clean(html, pr.url, true).childNodes));
+  // the stack summary's icon: an svg, which the cleaning drops
+  const sum = $("pr-page").querySelector(".st-sum .mark");
+  if (sum) sum.innerHTML = svg(sum.parentElement!.classList.contains("pass") ? ICONS.ok : ICONS.error);
 }
 
 /** A click on the page: a link opens in the browser, never in the window; a thread's file in the diff, a stacked pull request here. */

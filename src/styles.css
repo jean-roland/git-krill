@@ -769,7 +769,8 @@ textarea.msg-in { height: 104px; resize: vertical; }
 /* the line from each pull request down to the one under it */
 #pr-page .stack li:not(:last-child)::after { content: ""; position: absolute; left: 23px; top: 30px; bottom: -8px; width: 2px; background: color-mix(in srgb, var(--kind, var(--border)) 45%, transparent); }
 #pr-page .stack .mark, #pr-page .st-sum .mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; color: var(--bg); background: var(--kind); font-size: 11px; font-weight: 700; }
-#pr-page .st-sum .mark { width: 28px; height: 28px; font-size: 15px; }
+#pr-page .st-sum .mark { width: 24px; height: 24px; color: var(--kind); background: none; }
+#pr-page .st-sum .mark svg { width: 24px; height: 24px; }
 #pr-page .stack li.base .mark { color: var(--dim); background: none; font-size: 14px; }
 #pr-page .st-pr { flex: 1; min-width: 0; }
 #pr-page .st-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
