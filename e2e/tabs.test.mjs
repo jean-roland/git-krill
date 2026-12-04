@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { demo, launch } from "./driver.mjs";
@@ -369,4 +370,18 @@ test("a newer release is said at startup; the Settings switch turns the check of
   await k.click("#settings-btn");
   await k.click("#settings-box .set-again", "Check now");
   await k.until(() => document.getElementById("status").textContent.startsWith("GitHub did not answer"));
+});
+
+test("a run that ended on a panic is said at the next start, once, with what it said to copy", async () => {
+  const home = mkdtempSync(join(tmpdir(), "krill-e2e-")), crash = join(home, "data", "dev.krill.app", "crash.log");
+  mkdirSync(join(crash, ".."), { recursive: true });
+  writeFileSync(crash, "Git Krill 0.8.2 on linux, thread tokio-runtime-worker\npanicked at src/lib.rs:915:20:\nbyte index 1 is out of range\n");
+  const c = await launch(`${demo()}/tidepool`, {}, home);
+  try {
+    const said = () => [...document.querySelectorAll(".toast")].find((t) => t.textContent.includes("closed on an error"))?.textContent ?? "";
+    assert.match(await c.until(said), /panicked at src\/lib\.rs:915:20:\nbyte index 1 is out of range\s+Copy it into your report\.Copy×$/);
+    assert.equal(existsSync(crash), false);
+  } finally {
+    await c.quit();
+  }
 });

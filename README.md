@@ -133,6 +133,8 @@ Look for the long durations. A slow `git` line is git itself: run the same comma
 
 The trace holds each git command with its arguments, so file paths, branch names and commit messages: read it before you share it. Passwords in remote URLs are left out.
 
+If Git Krill closes on an error, its next start shows what the error said, with a Copy button: paste it into the issue. With a trace on, the error is its last line.
+
 ## Licence
 
 [MIT](LICENSE)

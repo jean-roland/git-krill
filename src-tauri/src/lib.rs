@@ -299,6 +299,33 @@ fn tracing() -> bool {
     trace_file().is_some()
 }
 
+// where a panic leaves what it said: the release build aborts, its terminal gone or never there; read once by last_crash
+static CRASH_FILE: OnceLock<PathBuf> = OnceLock::new();
+
+/// \brief On a panic, before the abort: what it said written to `file`, and to the trace.
+fn keep_panics(file: PathBuf) {
+    let _ = CRASH_FILE.set(file);
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let text = format!("Git Krill {} on {}, thread {}\n{info}\n", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::thread::current().name().unwrap_or("unnamed"));
+        trace(&text);
+        if let Some(file) = CRASH_FILE.get() {
+            let _ = file.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::write(file, &text);
+        }
+        default(info);
+    }));
+}
+
+/// \brief What the last run's panic said, once: its file is removed; "" for none.
+#[tauri::command]
+fn last_crash() -> String {
+    let Some(file) = CRASH_FILE.get() else { return String::new() };
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let _ = std::fs::remove_file(file);
+    text
+}
+
 /// \brief Where the update check reads the latest published version: the landing page, KRILL_UPDATE_URL when set, an empty one for no check (the tests' default).
 /// GitHub's API allows 60 requests an hour per address, shared by a whole office; GitHub Pages has no such limit.
 #[tauri::command]
@@ -2714,6 +2741,9 @@ pub fn run() {
         .manage(pty::Ptys::default())
         .manage(askpass::Askpass::default())
         .setup(|app| {
+            if let Ok(dir) = tauri::Manager::path(app).app_data_dir() {
+                keep_panics(dir.join("crash.log"));
+            }
             if let Err(e) = askpass::start(app.handle()) {
                 eprintln!("no passphrase prompts: {e}");
             }
@@ -2738,7 +2768,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             already_in,
             initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
-            is_merged, has_identity, revert_lines, index_tree, stash_print, clone_cancel, tracing, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
+            is_merged, has_identity, revert_lines, index_tree, stash_print, clone_cancel, tracing, last_crash, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
             pty::pty_spawn, pty::pty_write, pty::pty_resize, pty::pty_kill, askpass::askpass_reply
         ])
         .build(tauri::generate_context!())
@@ -2749,6 +2779,17 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn panic_kept_once() {
+        let file = std::env::temp_dir().join(format!("krill-crash-{}.log", std::process::id()));
+        keep_panics(file.clone());
+        let _ = std::panic::catch_unwind(|| panic!("boom"));
+        let _ = std::panic::take_hook();
+        let text = last_crash();
+        assert!(text.contains("boom") && text.contains("lib.rs"), "{text}");
+        assert!(!file.exists() && last_crash().is_empty());
+    }
 
     #[test]
     fn progress_lines() {

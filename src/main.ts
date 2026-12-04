@@ -4,7 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import { Mode, backToPage, closeDiff, confirmDiscard, closeMerge, diffEditor, diffFile, editor, findInText, fitImages, goConflict, hist, histEd, histView, leaveHistory, leavingHistory, loadMerge, loadMonaco, merging, nextChange, openDiff, openDiffFile, openHistory, paintBlame, paintBlameBtn, pickAll, relayout, save, saveMerge, setFileView, setFontSize, setMode, setWordWrap, setSvgView, showRev, warmDiff } from "./diff";
 import { rebaseKey } from "./rebase";
 import { SORTS, allFiles, amending, commit, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setAllFiles, setMsg, showInList } from "./panel";
-import { $, ICONS, ask, closeDialog, dismissToast, hideBanner, input, mod, onCtrlEnter, pickDir, popup, say, store, svg, warnNoGit } from "./ui";
+import { $, ICONS, ask, closeDialog, copy, dismissToast, h, hideBanner, input, mod, onCtrlEnter, pickDir, popup, say, store, svg, toast, warnNoGit } from "./ui";
 import { closeFind, drawRows, findStep, findTyped, stepBack, laneBarScrolled, openFind, paintSelection, refsFit, scrollLanes, showRow, shown, wheelLanes } from "./graph";
 import { Change, Tab, active, addTab, autoFetch, cloneDialog, closeTab, fetchMinutes, gitOp, opInfo, newTabMenu, nextTab, openPicked, openRepo, openSettings, paintPull, paintStash, pull, pullMenu, push, refresh, renderTabHits, reopenTab, repo, restoreTabs, run, selection, stash, stashMenu, status, switchTab, tabs, undoMenu, undoRedo } from "./repo";
 import { askIdentity, checkTools, checkUpdate, noIdentity } from "./settings";
@@ -480,6 +480,12 @@ addEventListener("keydown", (e) => {
 const restored = restoreTabs(loadMonaco().then(() => (diffEditor ? undefined : warmDiff())).catch(() => {}));
 // a newer release said once the window is up
 restored.then(checkUpdate, () => {});
+// the last run ended on a panic: what it said, once, to copy into a report
+invoke<string>("last_crash").then((text) => {
+  if (!text) return;
+  const t = toast("Git Krill closed on an error last time", `${text}\nCopy it into your report.`, "err");
+  t.el.querySelector(".t-body")!.append(h("div", { className: "t-actions" }, h("button", { textContent: "Copy", onclick: () => copy(text) })));
+}, () => {});
 // once a run, as soon as it starts: git missing is said before any repository fails on it
 checkTools().then(async (t) => {
   if (!t.git) return warnNoGit(t.gitHelp);
