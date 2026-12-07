@@ -9,7 +9,8 @@ type Dir = { dirs: Map<string, Dir>; files: Change[] };
 export const SORTS: Record<string, string> = { "": "A–Z", desc: "Z–A", status: "Status" };
 let panelSeq = 0;
 let rewording = "";
-let fileQuery = "";
+// the filter box's comma-separated parts: a path any of them matches is listed
+let fileQuery: RegExp[] = [];
 // tree folders start shut; Expand all flips the default, a click flips one folder
 let foldersOpen = false;
 const foldersFlipped = new Set<string>();
@@ -255,7 +256,7 @@ function fileList(
   actions: [string, (f: Change) => void, ((f: Change) => boolean)?][],
   menu: (f: Change) => MenuItem[],
 ) {
-  if (fileQuery) files = files.filter((f) => f.path.toLowerCase().includes(fileQuery));
+  if (fileQuery.length) files = files.filter((f) => fileQuery.some((re) => re.test(f.path)));
   const sort = store("files-sort") ?? "", dir = sort === "desc" ? -1 : 1;
   if (sort === "desc") files = [...files].sort((a, b) => b.path.localeCompare(a.path));
   if (sort === "status")
@@ -349,9 +350,15 @@ function fileList(
   draw();
 }
 
-/** Filter the file lists by `text`; both filter boxes show it. */
+/** A filter part as a case-blind pattern: with * or ?, it matches the path's end from the start of a name (*.c, crypto*, src/*.h); else any run of it. */
+function pathPattern(part: string) {
+  const re = part.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  return new RegExp(/[*?]/.test(part) ? `(^|/)${re}$` : re, "i");
+}
+
+/** Filter the file lists by `text`, a list of parts between commas; both filter boxes show it. */
 export function filterFiles(text: string) {
-  fileQuery = text.trim().toLowerCase();
+  fileQuery = text.split(",").map((q) => q.trim()).filter(Boolean).map(pathPattern);
   document.querySelectorAll<HTMLInputElement>(".file-filter").forEach((o) => (o.value = text));
   renderPanel();
 }

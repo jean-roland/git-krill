@@ -491,6 +491,18 @@ test("a commit of thousands of files draws 2000 rows and counts the rest, which 
   await filter("f2099.");
   await k.until(() => document.querySelector('#commit-files .file[data-path="bulk/f2099.txt"]'));
   assert.ok(!(await k.js(() => document.querySelector("#commit-files .files-more"))));
+  // several, between commas
+  await filter("f2099., zeta/z1");
+  await k.until(() => document.querySelector('#commit-files .file[data-path="zeta/z1.txt"]'));
+  assert.deepEqual(await k.js(() => [...document.querySelectorAll("#commit-files .file")].map((f) => f.dataset.path).sort()), ["bulk/f2099.txt", "zeta/z1.txt"]);
+  // a wildcard part matches whole names: f10.txt to f19.txt, none from a name's middle
+  await filter("F1?.txt");
+  await k.until(() => !document.querySelector('#commit-files .file[data-path="zeta/z1.txt"]'));
+  const hits = await k.js(() => [...document.querySelectorAll("#commit-files .file")].map((f) => f.dataset.path));
+  assert.equal(hits.length, 10);
+  assert.ok(hits.every((p) => /^bulk\/f1\d\.txt$/.test(p)), hits.join());
+  await filter("1?.txt");
+  await k.until(() => !document.querySelector("#commit-files .file"));
   await filter("");
   git("reset", "-q", "--hard", "HEAD~1");
 });
