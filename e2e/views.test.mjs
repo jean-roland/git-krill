@@ -634,3 +634,26 @@ test("Open in editor, with no editor command set, opens the working tree file in
   assert.notEqual(await k.js(() => localStorage.getItem("diff-view")), "file");
   await k.keys("");
 });
+
+test("a search in a file's text is forgotten once another file opens", async () => {
+  const box = "#diff-editor .editor.modified .find-widget.visible .find-part textarea";
+  await k.click("#graph .row", "feat(cli): --json output");
+  await k.click('#commit-files .file[data-path="src/main.rs"]');
+  await k.until(() => document.querySelector("#diff-editor .editor.modified .view-line"));
+  await k.keys("", "f");
+  // WebDriver finds Monaco's find box not interactable
+  await k.js((box) => {
+    const input = document.querySelector(box);
+    input.value = "json";
+    input.dispatchEvent(new Event("input"));
+  }, box);
+  await k.click('#commit-files .file[data-path="src/tide.rs"]');
+  await k.until(() => document.getElementById("diff-path").textContent.startsWith("src/tide.rs"));
+  await k.settle();
+  assert.ok(!(await k.js(() => document.querySelector("#diff-editor .find-widget.visible"))));
+  await k.keys("", "f");
+  await k.until((box) => document.querySelector(box), box);
+  assert.notEqual(await k.js((box) => document.querySelector(box).value, box), "json");
+  await k.keys("");
+  await k.keys("");
+});

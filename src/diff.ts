@@ -532,6 +532,8 @@ export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistor
   const copy = document.querySelector(".still") ?? still(merging ? $("merge") : [$("diff-editor"), $("diff-binary")].find((e) => !$("diff").hidden && !e.hidden && !e.classList.contains("images")));
   await closeMerge(true);
   dropParked();
+  // a history step shows the same file: its search stays
+  if (!hist) forgetFind();
   diffFile = { kind, f, c, orig, mod, dirty: false, full: false, same: !sub && (!f.code || alike(orig, mod)), sub, ids };
   if (fresh) $("diff").classList.add("blank");
   $("diff").hidden = false;
@@ -907,6 +909,16 @@ export function findInText() {
   ed.focus();
   void ed.getAction("actions.find")?.run();
   return true;
+}
+
+// Monaco's find controller, missing from its public types
+type FindController = Monaco.editor.IEditorContribution & { getState(): { change(s: { isRevealed: boolean; searchString: string }, moveCursor: boolean): void } };
+
+/** Every text view's find widget closed and its search emptied: Monaco keeps both for the next file an editor shows. */
+function forgetFind() {
+  // through its state: the controller's closeFindWidget() also focuses its editor
+  for (const ed of [diffEditor?.getOriginalEditor(), diffEditor?.getModifiedEditor(), fileEd, histEd])
+    ed?.getContribution<FindController>("editor.contrib.findController")?.getState().change({ isRevealed: false, searchString: "" }, false);
 }
 
 /** Where the open file is read: the page's first block in sight, else the editor's top line. */
@@ -1729,6 +1741,7 @@ function dropParked() {
 export async function closeDiff(force = false) {
   if (!force && diffFile?.dirty && !(await ask(`Drop unsaved edits to ${diffFile.f.path}?`, "Drop edits"))) return;
   dropParked();
+  if (!hist) forgetFind();
   diffFile = null;
   // no way back to a page once its diff is closed
   followed.length = 0;
@@ -2393,6 +2406,7 @@ export async function closeHistory() {
   $("hist-file").hidden = true;
   dimDiffOpts(false);
   hist = null;
+  forgetFind();
   $("hist").hidden = true;
   document.body.classList.remove("history");
   $("merge").before($("diff"));
