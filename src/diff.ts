@@ -242,17 +242,33 @@ function anchorLine() {
   return line ? { line, offset: me.getTopForLineNumber(line) - me.getScrollTop() } : null;
 }
 
-/** Hunk, Inline or Split, remembered for the next diffs; the line being read stays where it is on screen. */
+// ends the last layout switch's hold on the line being read
+let unhold = () => {};
+
+/** Hunk, Inline or Split, remembered for the next diffs; the line being read stays where it is on screen until the reader moves. */
 export function setMode(m: Mode) {
+  unhold();
   const keep = diffView ? anchorLine() : null;
+  // Monaco adds the zones matching the other side's lines on a timer, the scroll they make room for clamped until then: the view as it was stays over it
+  const copy = still($("diff-editor"));
   store("diff-mode", m);
   applyMode();
+  // queued after Monaco's timer: the copy goes with the frame drawn after it
+  setTimeout(() => requestAnimationFrame(() => copy?.remove()));
   if (!keep) return;
-  // the folds open or close with the diff's next layout: the line is put back after it, unless another diff opened meanwhile
-  const me = editor().getModifiedEditor(), view = diffView;
-  requestAnimationFrame(() => {
+  // later realigns scroll to keep Monaco's own top line: the line is put back on each, until the reader scrolls, clicks or types, unless another diff opened meanwhile
+  const me = editor().getModifiedEditor(), view = diffView, moves = ["wheel", "mousedown", "keydown"];
+  const put = () => {
     if (diffView === view) me.setScrollTop(me.getTopForLineNumber(keep.line) - keep.offset);
-  });
+  };
+  put();
+  const scrolled = me.onDidScrollChange(put);
+  unhold = () => {
+    scrolled.dispose();
+    moves.forEach((t) => removeEventListener(t, unhold, true));
+    unhold = () => {};
+  };
+  moves.forEach((t) => addEventListener(t, unhold, true));
 }
 
 /** Hunk `c` in the whole file: Inline, its first line where it was. */

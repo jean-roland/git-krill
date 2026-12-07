@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { launch, repo } from "./driver.mjs";
 
-const lines = (n, at) => Array.from({ length: n }, (_, i) => (at.includes(i + 1) ? `line ${i + 1} changed` : `line ${i + 1}`)).join("\n") + "\n";
+// lines of growing lengths: Split wraps more of them than Inline
+const lines = (n, at) => Array.from({ length: n }, (_, i) => (at.includes(i + 1) ? `line ${i + 1} changed` : `line ${i + 1} ${"word ".repeat(i % 50)}`)).join("\n") + "\n";
 
 let k;
 before(async () => {
@@ -20,28 +21,52 @@ after(() => k?.quit());
 // Monaco draws spaces as no-break ones
 const line300 = () => [...document.querySelectorAll("#diff .view-line")].find((l) => l.textContent.replace(/\s+/g, " ").trim() === "line 300 changed")?.getBoundingClientRect().top ?? null;
 const mode = () => k.js(() => document.querySelector("[data-mode].on")?.dataset.mode);
+// each frame until 20 after the switch to `layout`, those under a still copy aside: line 300's farthest distance from `was`, out of view as 1e6
+const watch = (was, layout) =>
+  k.js(`(was, layout) => {
+    const line300 = ${line300};
+    window.off = 0;
+    window.watched = false;
+    let after = 20;
+    const look = () => {
+      const at = line300();
+      if (!document.querySelector("#diff .still")) window.off = Math.max(window.off, at === null ? 1e6 : Math.abs(at - was));
+      if (document.querySelector("[data-mode].on")?.dataset.mode === layout) after--;
+      if (after) requestAnimationFrame(look);
+      else window.watched = true;
+    };
+    requestAnimationFrame(look);
+  }`, was, layout);
 
-test("a hunk's Inline button and Alt+H, Alt+I, Alt+S switch the layout, the line being read kept where it is on screen", async () => {
+test("a hunk's Inline button and Alt+H, Alt+I, Alt+S switch the layout, the line being read kept where it is on screen in every frame", async () => {
   await k.click('#unstaged .file[data-path="long.txt"]');
+  await k.click("#wrap");
   await k.click('[data-mode="hunk"]');
   await k.until(() => document.querySelectorAll("#diff .hunk-bar").length === 2);
   const was = await k.until(line300);
-  await k.js(() => [...document.querySelectorAll("#diff .hunk-bar")].find((b) => b.textContent.includes("+300,")).querySelector(".hunk-inline").click());
-  await k.until(() => document.querySelector('[data-mode="inline"]').classList.contains("on"));
-  await k.settle();
-  // the whole file above it now: without the anchor, line 300 would be far below the view
-  const near = async () => {
-    const at = await k.js(line300);
-    assert.ok(at !== null && Math.abs(at - was) <= 2, `line 300 at ${at}, was ${was}`);
+  // the whole file above it in Inline: without the anchor, line 300 would be far below the view
+  const near = async (layout) => {
+    await k.until(() => window.watched);
+    const off = await k.js(() => window.off);
+    assert.ok(off <= 2, `line 300 off by ${off} px in a frame of ${layout}`);
   };
-  await near();
+  await watch(was, "inline");
+  await k.js(() => [...document.querySelectorAll("#diff .hunk-bar")].find((b) => b.textContent.includes("+300,")).querySelector(".hunk-inline").click());
+  await near("inline");
   for (const [letter, layout] of [["h", "hunk"], ["s", "split"], ["i", "inline"]]) {
+    await watch(was, layout);
     await k.keys("", letter);
-    await k.until((layout) => document.querySelector("[data-mode].on")?.dataset.mode === layout, layout);
-    await k.settle();
-    await near();
+    await near(layout);
   }
   assert.equal(await mode(), "inline");
+  // the reader's own scroll ends the hold: unwrapping the lines above keeps Monaco's top line, line 300 only goes up
+  await k.js(() => document.querySelector("#diff-editor .editor.modified .monaco-scrollable-element").dispatchEvent(new WheelEvent("wheel", { deltaY: 300, bubbles: true, cancelable: true })));
+  await k.settle();
+  const wheeled = await k.js(line300);
+  await k.click("#wrap");
+  await k.settle();
+  const at = await k.js(line300);
+  assert.ok(wheeled < was - 2 && (at === null || at <= wheeled + 2), `line 300 at ${at}, ${wheeled} after the wheel, ${was} before`);
 });
 
 test("Alt+F switches a diff to its File view and back", async () => {
