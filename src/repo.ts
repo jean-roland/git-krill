@@ -1574,6 +1574,8 @@ export function cloneDialog() {
       else if (!cancelled) toast(`Clone of ${name.value.trim()} failed`, String(e), "err");
       go.textContent = "Clone";
       [step.textContent, bar.hidden, progress.hidden] = ["Clone cancelled", true, !(cancelled && here)];
+      // over before the repaint: Clone on again, to try again
+      cloning = false;
       paint();
     }
     [cloning, behind] = [false, null];

@@ -33,6 +33,8 @@ test("a clone from a path that is no repository says why, no tab opened", async 
   await k.click("#dialog .dlg-actions button.primary", "Clone");
   await k.until(() => document.body.textContent.includes("does not exist"));
   assert.equal(await k.js(() => document.querySelectorAll("#tablist .tab").length), before);
+  // the dialog stays to try again: Clone is back on
+  assert.ok(await k.js(() => !document.querySelector("#dialog .dlg-actions button.primary").disabled));
 });
 
 test("with gh signed in, the clone dialog lists its repositories in host and owner folders, kept for the next dialog; the filter and Enter put one's URL", async () => {
