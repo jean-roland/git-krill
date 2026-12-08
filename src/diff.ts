@@ -532,8 +532,8 @@ export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistor
   const copy = document.querySelector(".still") ?? still(merging ? $("merge") : [$("diff-editor"), $("diff-binary")].find((e) => !$("diff").hidden && !e.hidden && !e.classList.contains("images")));
   await closeMerge(true);
   dropParked();
-  // a history step shows the same file: its search stays
-  if (!hist) forgetFind();
+  // a history step, or the same file's other side after staging it whole, keeps its search
+  if (!hist && diffFile?.f.path !== f.path) forgetFind();
   diffFile = { kind, f, c, orig, mod, dirty: false, full: false, same: !sub && (!f.code || alike(orig, mod)), sub, ids };
   if (fresh) $("diff").classList.add("blank");
   $("diff").hidden = false;
@@ -916,9 +916,13 @@ type FindController = Monaco.editor.IEditorContribution & { getState(): { change
 
 /** Every text view's find widget closed and its search emptied: Monaco keeps both for the next file an editor shows. */
 function forgetFind() {
-  // through its state: the controller's closeFindWidget() also focuses its editor
+  // Monaco focuses an editor whose shown find widget it hides: the focus goes back where it was
+  const was = document.activeElement;
   for (const ed of [diffEditor?.getOriginalEditor(), diffEditor?.getModifiedEditor(), fileEd, histEd])
     ed?.getContribution<FindController>("editor.contrib.findController")?.getState().change({ isRevealed: false, searchString: "" }, false);
+  if (document.activeElement === was) return;
+  if (was instanceof HTMLElement && was !== document.body) was.focus();
+  else (document.activeElement as HTMLElement | null)?.blur();
 }
 
 /** Where the open file is read: the page's first block in sight, else the editor's top line. */

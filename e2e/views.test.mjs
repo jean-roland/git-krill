@@ -652,7 +652,7 @@ test("a search in a file's text is forgotten once another file opens", async () 
   await k.click("#graph .row", "feat(cli): --json output");
   await k.click('#commit-files .file[data-path="src/main.rs"]');
   await k.until(() => document.querySelector("#diff-editor .editor.modified .view-line"));
-  await k.keys("", "f");
+  await k.keys("\uE009", "f");
   // WebDriver finds Monaco's find box not interactable
   await k.js((box) => {
     const input = document.querySelector(box);
@@ -663,9 +663,11 @@ test("a search in a file's text is forgotten once another file opens", async () 
   await k.until(() => document.getElementById("diff-path").textContent.startsWith("src/tide.rs"));
   await k.settle();
   assert.ok(!(await k.js(() => document.querySelector("#diff-editor .find-widget.visible"))));
-  await k.keys("", "f");
+  // the keys stay krill's: hiding the widget left no focus in the editor
+  assert.ok(!(await k.js(() => document.activeElement?.closest("#diff-editor"))));
+  await k.keys("\uE009", "f");
   await k.until((box) => document.querySelector(box), box);
   assert.notEqual(await k.js((box) => document.querySelector(box).value, box), "json");
-  await k.keys("");
-  await k.keys("");
+  await k.keys("\uE00C");
+  await k.keys("\uE00C");
 });
