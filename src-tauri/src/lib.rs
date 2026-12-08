@@ -846,6 +846,46 @@ fn repo_root(path: String) -> Result<String, String> {
     Ok(git(&path, &["rev-parse", "--show-toplevel"])?.trim().to_string())
 }
 
+// a folder of repositories is searched this deep, as zephyr's modules/hal/nordic or a repo tool's prebuilts/clang/host/linux-x86
+const FIND_DEPTH: usize = 6;
+// folders read at most: a home folder opened by mistake still answers; TODO: bench
+const FIND_DIRS: usize = 50_000;
+
+/// \brief The git repositories in folder `dir`, which is none, as (path in it, full path), A-Z: a repo tool checkout's from its project list, nested ones included; else each one found is not searched further, nor hidden folders or links.
+#[tauri::command(async)]
+fn find_repos(dir: String) -> Vec<(String, PathBuf)> {
+    let Ok(top) = std::fs::canonicalize(home_path(&dir)) else { return vec![] };
+    let is_repo = |p: &Path| p.join(".git").exists();
+    let mut found: Vec<(String, PathBuf)> = match std::fs::read_to_string(top.join(".repo/project.list")) {
+        Ok(list) => list.lines().filter(|l| !l.is_empty() && is_repo(&top.join(l))).map(|l| (l.to_string(), top.join(l))).collect(),
+        Err(_) => tokio::task::block_in_place(|| {
+            let (mut found, mut todo, mut read) = (vec![], vec![(top.clone(), 0)], 0);
+            while let Some((folder, depth)) = todo.pop() {
+                read += 1;
+                if read > FIND_DIRS {
+                    break;
+                }
+                for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+                    // the entry's own type: a link to a folder is no folder
+                    let shown = entry.file_type().is_ok_and(|t| t.is_dir()) && !entry.file_name().to_string_lossy().starts_with('.');
+                    if !shown {
+                        continue;
+                    }
+                    let path = entry.path();
+                    if is_repo(&path) {
+                        found.push((path.strip_prefix(&top).unwrap_or(&path).to_string_lossy().into_owned(), path));
+                    } else if depth + 1 < FIND_DEPTH {
+                        todo.push((path, depth + 1));
+                    }
+                }
+            }
+            found
+        }),
+    };
+    found.sort();
+    found
+}
+
 #[tauri::command(async)]
 fn log(repo: String, limit: u32, hide: Vec<String>, show: Vec<String>) -> Result<Vec<Commit>, String> {
     let n = format!("-n{limit}");
@@ -2786,7 +2826,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             already_in,
             initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
-            is_merged, has_identity, gh_auth_status, revert_lines, index_tree, stash_print, clone_cancel, tracing, last_crash, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
+            is_merged, has_identity, gh_auth_status, find_repos, revert_lines, index_tree, stash_print, clone_cancel, tracing, last_crash, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
             pty::pty_spawn, pty::pty_write, pty::pty_resize, pty::pty_kill, askpass::askpass_reply
         ])
         .build(tauri::generate_context!())

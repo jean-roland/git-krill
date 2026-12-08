@@ -900,14 +900,14 @@ function joinGroup(list: Tab[], g: TabGroup) {
   renderTabs();
 }
 
-/** Tabs `list`, in tab order, in a new group of the first color no group wears, its name typed next. */
-function newGroup(list: Tab[]) {
+/** Tabs `list`, in tab order, in a new group of the first color no group wears, named `name`, else its name typed next. */
+function newGroup(list: Tab[], name = "") {
   const worn = tabGroups().map((g) => g.color);
   const color = TAB_COLORS.map((_, c) => (TEAL + c) % TAB_COLORS.length).find((c) => !worn.includes(c)) ?? TEAL;
   // one group open at a time, a group the open tab is not in starts folded
-  const g = { name: "", color, folded: oneGroupOpen() && !list.includes(tabs[active]), last: null };
+  const g = { name, color, folded: oneGroupOpen() && !list.includes(tabs[active]), last: null };
   joinGroup(list, g);
-  renameGroup(g);
+  if (!name) renameGroup(g);
 }
 
 const chipOf = (g: TabGroup) => $("tablist").querySelectorAll<HTMLElement>(".tab-group")[tabGroups().indexOf(g)];
@@ -1310,6 +1310,54 @@ export function openSettings() {
   switchTab(tabs.length - 1);
 }
 
+/** Repositories `paths` as tabs of a new group `name`, the first one shown; already open ones stay where they are, a Home tab that led here closes. */
+async function openGroup(name: string, paths: string[]) {
+  if (!(await dropEdits())) return false;
+  keepTab();
+  const home = tabs[active].repo || tabs[active].settings ? -1 : active;
+  const fresh = paths.filter((p) => !tabs.some((t) => t.repo === p)).map((p) => newTab(p));
+  if (!fresh.length) return false;
+  tabs.push(...fresh);
+  newGroup(fresh, name);
+  await switchTab(tabs.indexOf(fresh[0]), false);
+  if (home >= 0) closeTab(home);
+  return true;
+}
+
+/** Folder `top` holds repositories `found` without being one: the ones picked open as a tab group named after it; false when none is. */
+function pickRepos(top: string, found: [string, string][]) {
+  const many = (n: number) => plural(n, "repository", "repositories");
+  const boxes = found.map(() => h("input", { type: "checkbox", checked: true }));
+  const rows = found.map(([path], i) => h("label", { className: "pick-repo", title: found[i][1] }, boxes[i], path));
+  const all = h("input", { type: "checkbox", checked: true, title: "Pick every repository shown" });
+  const filter = h("input", { placeholder: "Filter repositories", spellcheck: false });
+  const go = h("button", { className: "primary" });
+  const paint = () => {
+    const n = boxes.filter((b) => b.checked).length;
+    go.textContent = `Open ${many(n)}`;
+    go.disabled = !n;
+    [all.checked, all.indeterminate] = [n === found.length, n > 0 && n < found.length];
+  };
+  boxes.forEach((b) => (b.onchange = paint));
+  // the rows the filter shows, all of them picked or none
+  all.onchange = () => {
+    rows.forEach((r, i) => {
+      if (!r.hidden) boxes[i].checked = all.checked;
+    });
+    paint();
+  };
+  filter.oninput = () => rows.forEach((r, i) => (r.hidden = !found[i][0].toLowerCase().includes(filter.value.trim().toLowerCase())));
+  paint();
+  return new Promise<boolean>((done) => {
+    go.onclick = () => {
+      hideDialog();
+      done(openGroup(basename(top), found.filter((_, i) => boxes[i].checked).map(([, full]) => full)));
+    };
+    showDialog(`${basename(top)} holds ${many(found.length)}\nIt is no repository itself: the ones picked open as a tab group.`, [h("div", { className: "dlg-row" }, h("label", { className: "pick-repo" }, all, "All"), filter), h("div", { className: "pick-repos" }, ...rows)], [go], () => done(false), "pick-repos-dlg");
+    filter.focus();
+  });
+}
+
 /** Open `path` in its existing tab, the current Home tab, or a new tab. */
 export async function openRepo(path: string): Promise<boolean> {
   let root: string;
@@ -1332,6 +1380,9 @@ export async function openRepo(path: string): Promise<boolean> {
     // a worktree whose repository moved says "not a git repository: <its gitdir>": init cannot mend it
     if (/not a git repository \(or any/.test(String(e))) {
       $("splash").hidden = true;
+      // a folder of repositories, as a repo tool or west checkout: some of them open together
+      const found = await run<[string, string][]>("find_repos", { dir: path });
+      if (found.length) return pickRepos(path, found);
       return (await ask(`${path} is not a git repository. Init one there?`, "Init repository")) &&
         invoke("init", { path }).then(() => openRepo(path), (e) => (say(String(e), true), false));
     }

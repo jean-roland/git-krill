@@ -1139,6 +1139,12 @@ svg.blame-av { cursor: pointer; }
 /* a fixed width: the folder path would stretch it */
 .clone-dlg { width: min(720px, 80vw); }
 /* the parent folder gives way to the name */
+.pick-repos-dlg { width: min(640px, 80vw); }
+.pick-repos { max-height: 50vh; overflow-y: auto; margin-top: 8px; padding: 4px 0; border: 1px solid var(--border); border-radius: 6px; }
+.pick-repo { display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 10px; color: var(--text); font: 13px var(--mono); cursor: pointer; }
+.pick-repo:hover { background: var(--hover); }
+/* the dialog's field padding and the row's stretch are for text boxes */
+.pick-repos-dlg input[type="checkbox"] { flex: none; margin: 0; padding: 0; }
 .clone-repos-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .clone-repos-head label { margin-top: 0; }
 .clone-search { width: 240px; padding: 3px 8px; font-size: 12px; }
