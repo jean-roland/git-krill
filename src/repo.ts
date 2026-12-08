@@ -1480,7 +1480,8 @@ export function cloneDialog() {
     at.textContent = parent.value.trim().replace(/\/+$/, "");
     at.title = at.textContent;
     fullLabel.hidden = full.hidden = !url.value.trim();
-    go.disabled = !parent.value.trim() || !url.value.trim() || !name.value.trim();
+    // a gh answer repaints during a clone: Clone stays off until it ends
+    go.disabled = cloning || !parent.value.trim() || !url.value.trim() || !name.value.trim();
   };
   parent.oninput = url.oninput = paint;
   name.oninput = () => ((named = !!name.value), paint());
@@ -1532,9 +1533,9 @@ export function cloneDialog() {
   };
   for (const i of [parent, url, name]) i.onkeydown = (e) => void (e.key === "Enter" && submit());
   search.oninput = paint;
-  // Enter in the filter takes the first repository it shows
+  // Enter in the filter takes the first repository it shows; an empty filter shows none, its folders shut
   search.onkeydown = (e) => {
-    if (e.key !== "Enter" || !hits.length) return;
+    if (e.key !== "Enter" || !search.value.trim() || !hits.length) return;
     url.value = hits[0].url;
     paint();
   };
@@ -1562,8 +1563,9 @@ export function cloneDialog() {
   paint();
   void ghHosts().then((found) => {
     const names = found.map((f) => f.host);
-    // a host signed out of since drops out
+    // a host signed out of since drops out, from the kept list too
     [repos, hosts] = [repos.filter((r) => names.includes(r.host)), hosts.filter((host) => names.includes(host))];
+    store(GH_REPOS_KEY, JSON.stringify(repos));
     let pending = found.length;
     listHead.hidden = list.hidden = !pending;
     spinner.hidden = !pending;

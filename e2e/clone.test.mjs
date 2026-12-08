@@ -71,12 +71,33 @@ test("with gh signed in, the clone dialog lists its repositories in host and own
   await k.click("#dialog .clone-repos .folder", "krill");
   // the last pushed first
   assert.deepEqual(await rows(), ["github.com2", "krill2", "reef", "tides"]);
+  // Enter in the empty filter puts nothing: its first repository sits in a shut folder
+  await k.click("#dialog .clone-search");
+  await k.keys("\uE007");
+  assert.equal(await k.js(() => document.querySelector('#dialog input[placeholder^="git@"]').value), "");
   await k.type("#dialog .clone-search", "TID");
   assert.deepEqual(await rows(), ["github.com1", "krill1", "tides"]);
   // gh's protocol there is https: the clone URL
   await k.keys("\uE007");
   assert.equal(await k.js(() => document.querySelector('#dialog input[placeholder^="git@"]').value), origin);
   assert.ok(await k.js(() => document.querySelector("#dialog .clone-repos .repo.on")));
+  await k.keys("\uE00C");
+  await k.until(() => document.getElementById("dialog").hidden);
+  // gh's protocol there is ssh: the ssh URL
+  writeFileSync(join(d, "gh", "protocol"), "ssh");
+  await open();
+  await k.until(() => document.querySelector("#dialog label .spinner").hidden);
+  await k.type("#dialog .clone-search", "reef");
+  await k.click("#dialog .clone-repos .repo", "reef");
+  assert.equal(await k.js(() => document.querySelector('#dialog input[placeholder^="git@"]').value), "git@github.invalid:krill/reef.git");
+  await k.keys("\uE00C");
+  await k.until(() => document.getElementById("dialog").hidden);
+  rmSync(join(d, "gh", "protocol"));
+  // signed out: the next dialog drops the kept list
+  writeFileSync(join(d, "gh", "signed-out"), "");
+  await open();
+  await k.until(() => localStorage.getItem("gh-repos") === "[]" && document.querySelector("#dialog .clone-repos").hidden);
+  rmSync(join(d, "gh", "signed-out"));
   await k.keys("\uE00C");
   await k.until(() => document.getElementById("dialog").hidden);
 });

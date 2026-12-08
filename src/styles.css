@@ -1144,7 +1144,8 @@ svg.blame-av { cursor: pointer; }
 .clone-search { width: 240px; padding: 3px 8px; font-size: 12px; }
 .clone-repos { height: 260px; overflow-y: auto; margin-top: 6px; padding: 2px 0; border: 1px solid var(--border); border-radius: 6px; }
 .clone-repos .folder small { margin-left: 4px; font-size: 12px; }
-.clone-repos .repo { display: flex; align-items: center; gap: 10px; height: 26px; padding-right: 8px; cursor: pointer; white-space: nowrap; }
+/* the name and its smaller description on one baseline, in the row's middle */
+.clone-repos .repo { display: flex; align-items: baseline; gap: 10px; height: 26px; line-height: 26px; padding-right: 8px; cursor: pointer; white-space: nowrap; }
 .clone-repos .repo:hover { background-color: var(--hover); }
 .clone-repos .repo.on { background-color: var(--sel); }
 .clone-repos .repo b { font-weight: 600; }
