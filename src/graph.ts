@@ -954,11 +954,13 @@ async function pruneHolder(local: string, verb: string) {
   return (await ask(q, `Prune and ${verb}`)) && gitOp("worktree-prune");
 }
 
-/** The local branch remote branch `name` checks out as: the one of its name when it follows `name`, else one that does, as a repo tool's `default` follows origin/main, else the one of its name. */
+/** The local branch remote branch `name` checks out as: the one of its name when it follows `name`, else the only one that does, as a repo tool's `default` follows origin/main, else the one of its name. */
 function localOf(name: string) {
   const same = splitRemote(name)[1];
   if (findRef(`refs/heads/${same}`)?.upstream === name) return same;
-  return refs.refs.find((r) => r.name.startsWith("refs/heads/") && r.upstream === name)?.name.slice("refs/heads/".length) ?? same;
+  // several following it are topic branches started from it: none of them is its local one
+  const following = refs.refs.filter((r) => r.name.startsWith("refs/heads/") && r.upstream === name);
+  return following.length === 1 ? following[0].name.slice("refs/heads/".length) : same;
 }
 
 /** Check out `name`; a remote branch whose local one is elsewhere catches it up when only behind, else asks: reset the local one to it, or take it as it is. */

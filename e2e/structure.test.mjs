@@ -330,6 +330,16 @@ test("a remote branch checks out as the local branch following it, as a repo too
     await k.until(() => [...document.querySelectorAll("#graph .ref")].some((r) => r.textContent.includes("default")));
     // origin/main shares main's label in the graph: the sidebar has it alone
     await k.js(() => document.querySelectorAll('#sidebar details[data-key="remote"], #sidebar details[data-key="remote"] details').forEach((d) => (d.open = true)));
+    // two following it: topic branches started from it, none is its local one
+    git("branch", "-q", "--track", "topic", "origin/main");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.until(() => [...document.querySelectorAll("#sidebar .item")].some((r) => r.textContent.includes("topic")));
+    await k.menu('#sidebar [data-key="remote"] .item', "main");
+    assert.ok(!(await k.js(() => [...document.querySelectorAll("#menu button")].some((b) => b.textContent.startsWith("Checkout as")))));
+    await k.keys("\uE00C");
+    git("branch", "-q", "-D", "topic");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.until(() => ![...document.querySelectorAll("#sidebar .item")].some((r) => r.textContent.includes("topic")));
     await k.menu('#sidebar [data-key="remote"] .item', "main");
     await k.click("#menu button", "Checkout as default");
     await k.until(() => document.querySelector("#dialog:not([hidden])")?.textContent.includes("Local default is not at origin/main (ahead 1)"));
