@@ -1442,23 +1442,26 @@ function renderRecent() {
 // a repository gh's signed-in account on `host` can clone: `owner` its user or organization, `url` in the protocol gh's git operations use there, `pushed` an ISO date
 type GhRepo = { host: string; owner: string; name: string; url: string; about: string; pushed: string };
 
-/** The hosts gh is signed in to, each with whether its git operations use ssh; none without gh. */
+/** The hosts gh knows, each with whether it is signed in there and whether its git operations use ssh; none without gh or an answer. */
 async function ghHosts() {
   // gh answers from the open repository's folder: e2e/bin's gh finds its answers beside it
   const status = await run<string>("gh_auth_status", { repo: repo || "." }, true).catch(() => "");
   // one block per host: "host\n  ✓ Logged in to host account …\n  - Git operations protocol: ssh", before gh 2.40 "… as …\n  ✓ Git operations for host configured to use ssh protocol."
+  // a host block's first line is the host, unindented: gh's other lines start with a mark or a space
   return status
     .split(/\n(?=\S)/)
-    .filter((b) => b.includes("Logged in to"))
-    .map((b) => ({ host: b.split("\n")[0].trim(), ssh: /protocol: ssh|use ssh protocol/.test(b) }));
+    .filter((b) => /^[\w.-]+(:\d+)?\n/.test(b))
+    .map((b) => ({ host: b.split("\n")[0].trim(), signedIn: b.includes("Logged in to"), ssh: /protocol: ssh|use ssh protocol/.test(b) }));
 }
 
 // repositories per gh API call: each page within gh's 30 s, the first shown in about a second
 const GH_PAGE = 100;
+// pages asked at most per host: a server that ignores the page number does not loop forever
+const GH_PAGES = 100;
 
 /** The repositories gh's account on `host` lists, handed to `got` a page at a time, their URLs over ssh when `ssh`, else https. */
 async function ghHostRepos(host: string, ssh: boolean, got: (page: GhRepo[]) => void) {
-  for (let page = 1; ; page++) {
+  for (let page = 1; page <= GH_PAGES; page++) {
     const args = ["api", "--hostname", host, `user/repos?per_page=${GH_PAGE}&sort=pushed&page=${page}`, "--jq", ".[] | {full_name, ssh_url, clone_url, description, pushed_at}"];
     const out = await run<string>("gh", { repo: repo || ".", args }, true);
     const repos = out
@@ -1619,13 +1622,13 @@ export function cloneDialog() {
   hosts = [...new Set(repos.map((r) => r.host))];
   listHead.hidden = list.hidden = !repos.length;
   paint();
-  void ghHosts().then((found) => {
-    const names = found.map((f) => f.host);
-    // a host signed out of since drops out, from the kept list too
+  void ghHosts().then((known) => {
+    const names = known.map((f) => f.host), found = known.filter((f) => f.signedIn);
+    // a host gh no longer names drops out, from the kept list too; one it cannot reach now, offline, keeps its list
     [repos, hosts] = [repos.filter((r) => names.includes(r.host)), hosts.filter((host) => names.includes(host))];
     store(GH_REPOS_KEY, JSON.stringify(repos));
     let pending = found.length;
-    listHead.hidden = list.hidden = !pending;
+    listHead.hidden = list.hidden = !pending && !repos.length;
     spinner.hidden = !pending;
     paint();
     // a host's pages join its kept list, which goes once the last page is in: a repository gone since leaves then

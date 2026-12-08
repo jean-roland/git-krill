@@ -1217,6 +1217,16 @@ fn gh(repo: String, args: Vec<String>) -> Result<String, String> {
 
 /// \brief gh's output in folder `dir`; "gh-missing" or "gh-auth" when it is not installed or signed out, for the window to say what to do.
 fn gh_run(dir: &str, args: &[&str], wait: Option<std::time::Duration>) -> Result<String, String> {
+    let out = gh_output(dir, args, wait)?;
+    if out.status.success() {
+        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+    }
+    let err = output_text(&out);
+    Err(if err.contains("gh auth login") { "gh-auth".into() } else { err })
+}
+
+/// \brief gh with `args` in folder `dir`, as it ended, whatever its exit code; "gh-missing" when it is not installed, an error when it gave no answer within `wait`.
+fn gh_output(dir: &str, args: &[&str], wait: Option<std::time::Duration>) -> Result<Output, String> {
     let started = std::time::Instant::now();
     let mut gh = command("gh");
     gh.current_dir(dir).args(args).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1").env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -1235,12 +1245,7 @@ fn gh_run(dir: &str, args: &[&str], wait: Option<std::time::Duration>) -> Result
     if trace_file().is_some() {
         trace(&format!("{:>6}ms gh {}", started.elapsed().as_millis(), args.join(" ").chars().take(160).collect::<String>()));
     }
-    let out = out?.map_err(|e| e.to_string())?;
-    if out.status.success() {
-        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
-    }
-    let err = output_text(&out);
-    Err(if err.contains("gh auth login") { "gh-auth".into() } else { err })
+    out?.map_err(|e| e.to_string())
 }
 
 // a gh question that is not answered by then never will be: the network or the server is down
@@ -1990,11 +1995,10 @@ fn gh_auth_text(dir: &Path) -> String {
     out.map_or(String::new(), |o| format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
 }
 
-/// \brief `gh auth status`'s text from `repo`'s folder, for the clone dialog's repository list: e2e/bin's gh answers from beside it.
+/// \brief `gh auth status`'s text from `repo`'s folder, for the clone dialog's repository list (e2e/bin's gh answers from beside it); "" without gh or an answer within GH_WAIT.
 #[tauri::command(async)]
 fn gh_auth_status(repo: String) -> String {
-    // gh asks its servers: off the async pool while it waits
-    tokio::task::block_in_place(|| gh_auth_text(Path::new(&repo)))
+    gh_output(&repo, &["auth", "status"], Some(GH_WAIT)).map_or(String::new(), |o| format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
 }
 
 /// \brief The tools krill leans on, as they stand now.
