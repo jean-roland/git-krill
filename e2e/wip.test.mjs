@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -109,12 +110,34 @@ test("WIP files picked together keep a diff open, the last clicked one's; Shift+
   await k.keys("\uE008", "\uE013");
   await shows("z2.txt");
   assert.deepEqual(await picked(), ["z1.txt", "z2.txt"]);
+  // the open file staged: the rest of the pick stays, the diff on the one before it
+  await k.keys("\uE008", "\uE015");
+  await shows("z3.txt");
+  await k.js(() => [...document.querySelectorAll('#unstaged .file[data-path="z3.txt"] button')].find((b) => b.textContent === "Stage").click());
+  await k.until(() => document.querySelector('#staged .file[data-path="z3.txt"]'));
+  await shows("z2.txt");
+  assert.deepEqual(await picked(), ["z1.txt", "z2.txt"]);
   // a click in the pick brings it down to that file, its diff still open
   await k.click('#unstaged .file[data-path="z2.txt"]');
   await k.until(() => document.querySelectorAll("#unstaged .file.sel").length === 1);
   await shows("z2.txt");
+  // edits kept on a refused drop: the pick goes back to the file still open, the head's buttons with it
+  await ctrlClick("z1.txt");
+  await shows("z1.txt");
+  await k.click("#diff-file .view-lines");
+  await k.keys("x");
+  await k.until(() => !document.getElementById("diff-save").disabled);
+  await k.click('#unstaged .file[data-path="z2.txt"]');
+  await k.click("#dialog .dlg-actions button", "Cancel");
+  await k.until(() => document.getElementById("dialog").hidden);
+  assert.deepEqual(await picked(), ["z1.txt"]);
+  assert.equal(await k.js(() => document.getElementById("stage-all").textContent), "Stage all changes");
+  await k.click('#unstaged .file[data-path="z2.txt"]');
+  await k.click("#dialog .dlg-actions button", "Drop edits");
+  await shows("z2.txt");
   await k.keys("\uE00C");
   await k.until(() => document.getElementById("diff").hidden);
+  execFileSync("git", ["reset", "-q", "--", "z3.txt"], { cwd: repository });
   for (const n of [1, 2, 3]) rmSync(join(repository, `z${n}.txt`));
   await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   await k.until(() => !document.querySelector('#unstaged .file[data-path="z1.txt"]'));

@@ -1,7 +1,7 @@
 // The right panel: work in progress or a commit's details, the file lists, the commit box.
 import { Blob, Change, Commit, commits, fakeCommit, gitOp, headHash, isHead, lfsChip, opInfo, refresh, refs, repo, run, runFixed, selection, status } from "./repo";
 import { $, ICONS, MenuItem, ask, avatar, basename, copy, dateTimeText, h, ico, input, mod, onCtrlEnter, label, plural, popup, say, shaLink, short, store, svg, warnOnce } from "./ui";
-import { DiffSource, closeDiff, confirmDiscard, diffFile, hist, merging, openDiff, openHistory, openInEditor } from "./diff";
+import { DiffSource, cancelOpen, closeDiff, confirmDiscard, diffFile, hist, merging, openDiff, openHistory, openInEditor } from "./diff";
 import { discardSubmodule, linkRemote, openSubmodule, webUrl } from "./graph";
 import { planOpen } from "./rebase";
 
@@ -172,8 +172,8 @@ export const pathArg = (files: Change[]) => files.map((f) => f.path).join("\0");
 /** The files picked in `list`, when two or more. */
 export const pickedFiles = (list: WipList) => (picked.repo === repo && picked.list === list && picked.paths.size > 1 ? status?.[list].filter((f) => picked.paths.has(f.path)) : undefined);
 
-/** The paths of the rows `list` shows, in order: a folded folder's files stay out. */
-const shownPaths = (list: WipList) => [...$(list).querySelectorAll<HTMLElement>(".file")].map((r) => r.dataset.path!);
+/** The paths of the changed rows `list` shows, in order: a folded folder's files and All files' unchanged ones stay out. */
+const shownPaths = (list: WipList) => [...$(list).querySelectorAll<HTMLElement>(".file:not(.same)")].map((r) => r.dataset.path!);
 
 /** The run of rows `list` shows from `from` to `to`, both in. */
 function rowsBetween(list: WipList, from: string, to: string) {
@@ -185,10 +185,14 @@ function rowsBetween(list: WipList, from: string, to: string) {
 function showPicked(list: WipList, path: string | undefined) {
   const f = path === undefined ? undefined : fileLists.get($(list))?.order.find((x) => x.path === path);
   if (!f) return void closeDiff().then(markOpenFile);
-  // a second openDiff of the open file would close it
+  // a second openDiff of the open file would close it; one still loading for another file gives way
   const open = openFile();
-  if (open?.kind === list && open.f.path === f.path) return markOpenFile();
-  return openDiff(list, f);
+  if (open?.kind === list && open.f.path === f.path) {
+    cancelOpen();
+    return markOpenFile();
+  }
+  // painted again whatever happens: unsaved edits kept, the pick goes back to the file still open
+  return openDiff(list, f).then(markOpenFile);
 }
 
 /** Click opens a file's diff; Ctrl+click picks files of one list, Shift+click a run of them: the diff shows the file clicked, or the last one picked when it left the pick. */
@@ -198,7 +202,7 @@ function clickFile(list: WipList, f: Change, e: MouseEvent) {
     // a click in a pick of several keeps the file's diff open, the pick down to it; a click on the one open file closes it
     const several = mine && picked.paths.size > 1;
     picked = { repo, list, paths: new Set([f.path]), anchor: f.path };
-    return several ? showPicked(list, f.path) : openDiff(list, f);
+    return several ? showPicked(list, f.path) : openDiff(list, f).then(markOpenFile);
   }
   const anchor = mine ? picked.anchor : f.path;
   const paths = e.shiftKey ? rowsBetween(list, anchor, f.path) : new Set(mine ? picked.paths : []);
@@ -212,9 +216,11 @@ function clickFile(list: WipList, f: Change, e: MouseEvent) {
 /** Shift+Down/Up: the pick runs from its anchor to the row below or above the open file, whose diff opens; false when no WIP file is open. */
 export function stepPick(down: boolean) {
   const open = openFile(), list = open?.kind;
-  if (!open || (list !== "unstaged" && list !== "staged")) return false;
-  const order = shownPaths(list), next = order[order.indexOf(open.f.path) + (down ? 1 : -1)];
-  if (!next) return true;
+  // a WIP file open while the panel shows a commit: its list is not on screen
+  if (!open || (list !== "unstaged" && list !== "staged") || !$(list).offsetParent) return false;
+  // the open file folded or filtered out of its list: no row to step from
+  const order = shownPaths(list), at = order.indexOf(open.f.path), next = order[at + (down ? 1 : -1)];
+  if (at < 0 || !next) return true;
   const mine = picked.repo === repo && picked.list === list && picked.paths.has(open.f.path) && picked.paths.has(picked.anchor);
   const anchor = mine ? picked.anchor : open.f.path;
   picked = { repo, list, paths: rowsBetween(list, anchor, next), anchor };
@@ -745,8 +751,9 @@ export function markOpenFile() {
   document.querySelectorAll(".file.sel").forEach((r) => r.classList.remove("sel"));
   const open = openFile();
   paintRail();
-  // a diff opened in a list on a file out of its pick, by click or arrow key, ends the pick
-  if (open && open.kind === picked.list && !picked.paths.has(open.f.path)) picked = { repo, list: picked.list, paths: new Set([open.f.path]), anchor: open.f.path };
+  // a diff opened in a list on a file out of its pick, by click or arrow key, ends the pick; the open file staged or discarded meanwhile, its next one decides
+  const listed = !!open && !!status?.[picked.list].some((f) => f.path === open.f.path);
+  if (open && open.kind === picked.list && listed && !picked.paths.has(open.f.path)) picked = { repo, list: picked.list, paths: new Set([open.f.path]), anchor: open.f.path };
   // the head's buttons act on the pick
   const unstaged = pickedFiles("unstaged"), staged = pickedFiles("staged"), n = (unstaged ?? staged)?.length ?? 0, why = cannotDiscard(unstaged ?? staged ?? []);
   ($("discard-all") as HTMLButtonElement).disabled = !!why;
