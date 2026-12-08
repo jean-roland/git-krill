@@ -172,25 +172,55 @@ export const pathArg = (files: Change[]) => files.map((f) => f.path).join("\0");
 /** The files picked in `list`, when two or more. */
 export const pickedFiles = (list: WipList) => (picked.repo === repo && picked.list === list && picked.paths.size > 1 ? status?.[list].filter((f) => picked.paths.has(f.path)) : undefined);
 
-/** Click opens a file's diff; Ctrl+click picks files of one list, Shift+click a run of them: two or more close the diff. */
+/** The paths of the rows `list` shows, in order: a folded folder's files stay out. */
+const shownPaths = (list: WipList) => [...$(list).querySelectorAll<HTMLElement>(".file")].map((r) => r.dataset.path!);
+
+/** The run of rows `list` shows from `from` to `to`, both in. */
+function rowsBetween(list: WipList, from: string, to: string) {
+  const order = shownPaths(list), [a, b] = [order.indexOf(from), order.indexOf(to)].sort((x, y) => x - y);
+  return new Set(order.slice(Math.max(a, 0), b + 1));
+}
+
+/** The diff of `path`, a file of the pick in `list`; none left closes the diff. */
+function showPicked(list: WipList, path: string | undefined) {
+  const f = path === undefined ? undefined : fileLists.get($(list))?.order.find((x) => x.path === path);
+  if (!f) return void closeDiff().then(markOpenFile);
+  // a second openDiff of the open file would close it
+  const open = openFile();
+  if (open?.kind === list && open.f.path === f.path) return markOpenFile();
+  return openDiff(list, f);
+}
+
+/** Click opens a file's diff; Ctrl+click picks files of one list, Shift+click a run of them: the diff shows the file clicked, or the last one picked when it left the pick. */
 function clickFile(list: WipList, f: Change, e: MouseEvent) {
   const mine = picked.repo === repo && picked.list === list;
   if (!mod(e) && !e.shiftKey) {
+    // a click in a pick of several keeps the file's diff open, the pick down to it; a click on the one open file closes it
+    const several = mine && picked.paths.size > 1;
     picked = { repo, list, paths: new Set([f.path]), anchor: f.path };
-    return openDiff(list, f);
+    return several ? showPicked(list, f.path) : openDiff(list, f);
   }
-  const paths = new Set(mine ? picked.paths : []), anchor = mine ? picked.anchor : f.path;
-  if (e.shiftKey) {
-    // the rows shown: a folded folder's files stay out
-    const order = [...$(list).querySelectorAll<HTMLElement>(".file")].map((r) => r.dataset.path!);
-    const [a, b] = [order.indexOf(anchor), order.indexOf(f.path)].sort((x, y) => x - y);
-    paths.clear();
-    order.slice(Math.max(a, 0), b + 1).forEach((p) => paths.add(p));
-  } else if (!paths.delete(f.path)) paths.add(f.path);
-  picked = { repo, list, paths, anchor: e.shiftKey ? anchor : f.path };
-  const [one] = paths;
-  if (paths.size === 1) return openDiff(list, status![list].find((x) => x.path === one)!);
-  closeDiff().then(markOpenFile);
+  const anchor = mine ? picked.anchor : f.path;
+  const paths = e.shiftKey ? rowsBetween(list, anchor, f.path) : new Set(mine ? picked.paths : []);
+  if (!e.shiftKey && !paths.delete(f.path)) paths.add(f.path);
+  // the diff shows the file clicked, else the last one picked; after a Ctrl+click, the next run starts from it
+  const shown = paths.has(f.path) ? f.path : [...paths].pop();
+  picked = { repo, list, paths, anchor: e.shiftKey ? anchor : (shown ?? f.path) };
+  return showPicked(list, shown);
+}
+
+/** Shift+Down/Up: the pick runs from its anchor to the row below or above the open file, whose diff opens; false when no WIP file is open. */
+export function stepPick(down: boolean) {
+  const open = openFile(), list = open?.kind;
+  if (!open || (list !== "unstaged" && list !== "staged")) return false;
+  const order = shownPaths(list), next = order[order.indexOf(open.f.path) + (down ? 1 : -1)];
+  if (!next) return true;
+  const mine = picked.repo === repo && picked.list === list && picked.paths.has(open.f.path) && picked.paths.has(picked.anchor);
+  const anchor = mine ? picked.anchor : open.f.path;
+  picked = { repo, list, paths: rowsBetween(list, anchor, next), anchor };
+  showInList(list, next);
+  void showPicked(list, next);
+  return true;
 }
 
 /** What two or more picked files can do together. */
@@ -715,8 +745,8 @@ export function markOpenFile() {
   document.querySelectorAll(".file.sel").forEach((r) => r.classList.remove("sel"));
   const open = openFile();
   paintRail();
-  // a diff opened in a list, by click or arrow key, ends its pick
-  if (open && open.kind === picked.list) picked.paths = new Set([open.f.path]);
+  // a diff opened in a list on a file out of its pick, by click or arrow key, ends the pick
+  if (open && open.kind === picked.list && !picked.paths.has(open.f.path)) picked = { repo, list: picked.list, paths: new Set([open.f.path]), anchor: open.f.path };
   // the head's buttons act on the pick
   const unstaged = pickedFiles("unstaged"), staged = pickedFiles("staged"), n = (unstaged ?? staged)?.length ?? 0, why = cannotDiscard(unstaged ?? staged ?? []);
   ($("discard-all") as HTMLButtonElement).disabled = !!why;

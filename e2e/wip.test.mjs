@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { demo, launch } from "./driver.mjs";
 
-let k;
-before(async () => (k = await launch(`${demo()}/tidepool`)));
+let k, repository;
+before(async () => (k = await launch((repository = `${demo()}/tidepool`))));
 after(() => k?.quit());
 
 const listed = (list) => k.js((list) => [...document.querySelectorAll(`#${list} .file`)].map((f) => f.dataset.path), list);
@@ -79,4 +81,41 @@ test("Stash puts the rest away, Pop brings it back", async () => {
   await k.click('[data-op="stash-pop"]');
   await k.until(() => document.querySelector('#unstaged .file[data-path="src/units.rs"]')?.getClientRects().length);
   assert.equal(await stashes(), before);
+});
+
+test("WIP files picked together keep a diff open, the last clicked one's; Shift+Down/Up grow and shrink the pick", async () => {
+  for (const n of [1, 2, 3]) writeFileSync(join(repository, `z${n}.txt`), `${n}\n`);
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.click("#graph .row", "// WIP");
+  await k.until(() => document.querySelector('#unstaged .file[data-path="z3.txt"]'));
+  const picked = () => k.js(() => [...document.querySelectorAll("#unstaged .file.sel")].map((f) => f.dataset.path));
+  const shows = (path) => k.until((path) => !document.getElementById("diff").hidden && document.getElementById("diff-path").textContent.startsWith(path), path);
+  const ctrlClick = (path) => k.js((path) => document.querySelector(`#unstaged .file[data-path="${path}"]`).dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true })), path);
+  await k.click('#unstaged .file[data-path="z1.txt"]');
+  await shows("z1.txt");
+  await ctrlClick("z3.txt");
+  await shows("z3.txt");
+  assert.deepEqual(await picked(), ["z1.txt", "z3.txt"]);
+  assert.equal(await k.js(() => document.getElementById("stage-all").textContent), "Stage 2 files");
+  // the open file out of the pick: the one left shows
+  await ctrlClick("z3.txt");
+  await shows("z1.txt");
+  // Shift+Down grows the pick from it, Shift+Up shrinks it, the file reached shown
+  await k.keys("\uE008", "\uE015");
+  await shows("z2.txt");
+  await k.keys("\uE008", "\uE015");
+  await shows("z3.txt");
+  assert.deepEqual(await picked(), ["z1.txt", "z2.txt", "z3.txt"]);
+  await k.keys("\uE008", "\uE013");
+  await shows("z2.txt");
+  assert.deepEqual(await picked(), ["z1.txt", "z2.txt"]);
+  // a click in the pick brings it down to that file, its diff still open
+  await k.click('#unstaged .file[data-path="z2.txt"]');
+  await k.until(() => document.querySelectorAll("#unstaged .file.sel").length === 1);
+  await shows("z2.txt");
+  await k.keys("\uE00C");
+  await k.until(() => document.getElementById("diff").hidden);
+  for (const n of [1, 2, 3]) rmSync(join(repository, `z${n}.txt`));
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.until(() => !document.querySelector('#unstaged .file[data-path="z1.txt"]'));
 });

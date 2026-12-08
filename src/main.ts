@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import "@xterm/xterm/css/xterm.css";
 import { Mode, backToPage, closeDiff, confirmDiscard, closeMerge, diffEditor, diffFile, editor, findInText, fitImages, goConflict, hist, histEd, histView, leaveHistory, leavingHistory, loadMerge, loadMonaco, merging, nextChange, openDiff, openDiffFile, openHistory, paintBlame, paintBlameBtn, pickAll, relayout, save, saveMerge, setFileView, setFontSize, setMode, setWordWrap, setSvgView, showRev, warmDiff } from "./diff";
 import { rebaseKey } from "./rebase";
-import { SORTS, allFiles, amending, commit, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setAllFiles, setMsg, showInList } from "./panel";
+import { SORTS, allFiles, amending, commit, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setAllFiles, setMsg, showInList, stepPick } from "./panel";
 import { $, ICONS, ask, closeDialog, copy, dismissToast, h, hideBanner, input, mod, onCtrlEnter, pickDir, popup, say, store, svg, toast, warnNoGit } from "./ui";
 import { closeFind, drawRows, findStep, findTyped, stepBack, laneBarScrolled, openFind, paintSelection, refsFit, scrollLanes, showRow, shown, wheelLanes } from "./graph";
 import { Change, Tab, active, addTab, autoFetch, cloneDialog, closeTab, fetchMinutes, gitOp, opInfo, newTabMenu, nextTab, openPicked, openRepo, openSettings, paintPull, paintStash, pull, pullMenu, push, refresh, renderTabHits, reopenTab, repo, restoreTabs, run, selection, stash, stashMenu, status, switchTab, tabs, undoMenu, undoRedo } from "./repo";
@@ -472,6 +472,8 @@ addEventListener("keydown", (e) => {
   else if (mod(e) && key === "z") (e.preventDefault(), undoRedo(!e.shiftKey));
   else if (mod(e) && key === "y") (e.preventDefault(), undoRedo(false));
   else if (e.key.startsWith("Arrow") && !mod(e) && !e.altKey && !e.shiftKey) (e.preventDefault(), arrow(e.key));
+  // Shift+Down/Up grow or shrink a WIP list's pick, the file reached opened
+  else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && e.shiftKey && !mod(e) && !e.altKey && stepPick(e.key === "ArrowDown")) e.preventDefault();
   // a focused button or box keeps its Space
   else if (e.key === " " && !mod(e) && $("dialog").hidden && !(e.target as HTMLElement).closest?.("button, select, input, label") && fitImages()) e.preventDefault();
 });
