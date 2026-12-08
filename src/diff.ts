@@ -921,8 +921,9 @@ function forgetFind() {
   for (const ed of [diffEditor?.getOriginalEditor(), diffEditor?.getModifiedEditor(), fileEd, histEd])
     ed?.getContribution<FindController>("editor.contrib.findController")?.getState().change({ isRevealed: false, searchString: "" }, false);
   if (document.activeElement === was) return;
-  if (was instanceof HTMLElement && was !== document.body) was.focus();
-  else (document.activeElement as HTMLElement | null)?.blur();
+  // the find box itself, or an element gone or hidden since, takes no focus back: none then
+  if (was instanceof HTMLElement && was !== document.body && !was.closest(".find-widget")) was.focus();
+  if (document.activeElement !== was) (document.activeElement as HTMLElement | null)?.blur();
 }
 
 /** Where the open file is read: the page's first block in sight, else the editor's top line. */
