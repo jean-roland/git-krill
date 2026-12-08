@@ -954,9 +954,16 @@ async function pruneHolder(local: string, verb: string) {
   return (await ask(q, `Prune and ${verb}`)) && gitOp("worktree-prune");
 }
 
+/** The local branch remote branch `name` checks out as: the one of its name when it follows `name`, else one that does, as a repo tool's `default` follows origin/main, else the one of its name. */
+function localOf(name: string) {
+  const same = splitRemote(name)[1];
+  if (findRef(`refs/heads/${same}`)?.upstream === name) return same;
+  return refs.refs.find((r) => r.name.startsWith("refs/heads/") && r.upstream === name)?.name.slice("refs/heads/".length) ?? same;
+}
+
 /** Check out `name`; a remote branch whose local one is elsewhere catches it up when only behind, else asks: reset the local one to it, or take it as it is. */
 async function checkoutBranch(name: string, remote: boolean) {
-  const local = remote ? splitRemote(name)[1] : name;
+  const local = remote ? localOf(name) : name;
   // git refuses a branch another worktree has (but 2.43's checkout -B takes it, leaving its files behind): open that worktree instead
   const wt = worktreeOf(local);
   if (wt) return openHolder(wt, local);
@@ -1015,10 +1022,12 @@ function refMenu(name: string, remote: boolean): MenuItem[] {
       interactive,
     ];
   // a branch another worktree has: checkout opens that worktree, or the two trade branches
-  const holder = worktreeOf(remote ? splitRemote(name)[1] : name), from = status?.branch;
+  const local = remote ? localOf(name) : name, holder = worktreeOf(local), from = status?.branch;
+  // a remote branch followed by a local one of another name says which
+  const label = remote && local !== splitRemote(name)[1] ? `Checkout as ${local}` : "Checkout";
   const checkout: MenuItem = holder
-    ? ["Checkout ({icon})", () => checkoutBranch(name, remote), `Opens the worktree ${basename(holder.path)}, where it is checked out`, ICONS.worktree]
-    : ["Checkout", () => checkoutBranch(name, remote)];
+    ? [`${label} ({icon})`, () => checkoutBranch(name, remote), `Opens the worktree ${basename(holder.path)}, where it is checked out`, ICONS.worktree]
+    : [label, () => checkoutBranch(name, remote)];
   return [
     checkout,
     ...(holder && !remote && from
@@ -1132,8 +1141,8 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
   const up = ref?.upstream ?? "", upRemote = refs.remotes.find((r) => up.startsWith(`${r}/`)) ?? "";
   const sameOn = remote ? "" : ([upRemote, ...refs.remotes].find((r) => r && findRef(`refs/remotes/${r}/${name}`)?.hash === sha) ?? "");
   const [rem, remBranch] = remote ? splitRemote(name) : [sameOn, name];
-  // a remote branch checks out as the local one of the same name
-  const local = remote ? remBranch : name, [newBranch, newTag] = createItems(sha);
+  // a remote branch checks out as the local one following it, else the one of its name
+  const local = remote ? localOf(name) : name, [newBranch, newTag] = createItems(sha);
   // Pull and Push: the checked out branch's as on the toolbar; another local one's by name, its pull a fast-forward only
   let sync: MenuItem[] = [];
   if (current) sync = [["Pull", pull], ["Push", push], ["Push to…", () => pushTo(name)], null];

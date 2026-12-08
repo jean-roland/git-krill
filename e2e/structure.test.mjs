@@ -315,3 +315,30 @@ test("a worktree opened by a double-click in the sidebar keeps the sidebar where
     execFileSync("git", ["branch", "-q", "-D", "keep"], { cwd: top });
   }
 });
+
+test("a remote branch checks out as the local branch following it, as a repo tool's default follows origin/main", async () => {
+  const repo = join(dir, "tidepool");
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repo }).toString().trim();
+  // main follows nothing, default follows origin/main with a commit of its own
+  git("branch", "-q", "--unset-upstream", "main");
+  git("branch", "-q", "--track", "default", "origin/main");
+  git("checkout", "-q", "default");
+  git("commit", "-q", "--allow-empty", "-m", "local manifest tweak");
+  git("checkout", "-q", "main");
+  try {
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.until(() => [...document.querySelectorAll("#graph .ref")].some((r) => r.textContent.includes("default")));
+    // origin/main shares main's label in the graph: the sidebar has it alone
+    await k.js(() => document.querySelectorAll('#sidebar details[data-key="remote"], #sidebar details[data-key="remote"] details').forEach((d) => (d.open = true)));
+    await k.menu('#sidebar [data-key="remote"] .item', "main");
+    await k.click("#menu button", "Checkout as default");
+    await k.until(() => document.querySelector("#dialog:not([hidden])")?.textContent.includes("Local default is not at origin/main (ahead 1)"));
+    await k.click("#dialog .dlg-actions button", "Reset default to origin/main");
+    await k.until(() => document.getElementById("branch").textContent === "default");
+    assert.equal(git("rev-parse", "default"), git("rev-parse", "origin/main"));
+  } finally {
+    git("checkout", "-q", "main");
+    git("branch", "-q", "-D", "default");
+    git("branch", "-q", "-u", "origin/main", "main");
+  }
+});
