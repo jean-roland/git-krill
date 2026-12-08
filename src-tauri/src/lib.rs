@@ -1943,6 +1943,20 @@ struct Tools {
     git_help: &'static str,
 }
 
+/// \brief What `gh auth status` says in `dir`, whatever its exit code: gh before 2.40 says it on stderr, a later one exits 1 when one account's sign-in fails; "" without gh.
+fn gh_auth_text(dir: &Path) -> String {
+    // gh as everywhere here: no prompt, no update notice
+    let out = command("gh").args(["auth", "status"]).current_dir(dir).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1").stdin(Stdio::null()).output();
+    out.map_or(String::new(), |o| format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+}
+
+/// \brief `gh auth status`'s text from `repo`'s folder, for the clone dialog's repository list: e2e/bin's gh answers from beside it.
+#[tauri::command(async)]
+fn gh_auth_status(repo: String) -> String {
+    // gh asks its servers: off the async pool while it waits
+    tokio::task::block_in_place(|| gh_auth_text(Path::new(&repo)))
+}
+
 /// \brief The tools krill leans on, as they stand now.
 #[tauri::command(async)]
 fn tool_status() -> Tools {
@@ -1957,17 +1971,15 @@ fn tool_status_now() -> Tools {
     let run = |cmd: &str, args: &[&str]| command(cmd).args(args).current_dir(&home).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1").stdin(Stdio::null()).output().ok();
     let first_line = |o: Option<std::process::Output>| o.filter(|o| o.status.success()).map_or(String::new(), |o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").trim().to_string());
     let lfs = first_line(run("git", &["lfs", "version"]));
-    // gh says it on stdout or stderr depending on its version, as "Logged in to <host> account <user>" or "... as <user>"
-    let gh_hosts = run("gh", &["auth", "status"]).map_or(vec![], |o| {
-        let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-        text.lines()
-            .filter_map(|l| {
-                let words: Vec<&str> = l.split_once("Logged in to ")?.1.split_whitespace().collect();
-                let user = words.iter().position(|w| *w == "account" || *w == "as").and_then(|i| words.get(i + 1))?;
-                Some(format!("{} ({user})", words.first()?))
-            })
-            .collect()
-    });
+    // "Logged in to <host> account <user>", or "... as <user>" before gh 2.40
+    let gh_hosts = gh_auth_text(&home)
+        .lines()
+        .filter_map(|l| {
+            let words: Vec<&str> = l.split_once("Logged in to ")?.1.split_whitespace().collect();
+            let user = words.iter().position(|w| *w == "account" || *w == "as").and_then(|i| words.get(i + 1))?;
+            Some(format!("{} ({user})", words.first()?))
+        })
+        .collect();
     Tools {
         git: first_line(run("git", &["--version"])),
         lfs_set_up: !lfs.is_empty() && run("git", &["config", "--get-regexp", r"^filter\.lfs\."]).is_some_and(|o| o.status.success()),
@@ -2774,7 +2786,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             already_in,
             initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
-            is_merged, has_identity, revert_lines, index_tree, stash_print, clone_cancel, tracing, last_crash, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
+            is_merged, has_identity, gh_auth_status, revert_lines, index_tree, stash_print, clone_cancel, tracing, last_crash, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
             pty::pty_spawn, pty::pty_write, pty::pty_resize, pty::pty_kill, askpass::askpass_reply
         ])
         .build(tauri::generate_context!())

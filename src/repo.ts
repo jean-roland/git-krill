@@ -1391,30 +1391,35 @@ function renderRecent() {
 // a repository gh's signed-in account on `host` can clone: `owner` its user or organization, `url` in the protocol gh's git operations use there, `pushed` an ISO date
 type GhRepo = { host: string; owner: string; name: string; url: string; about: string; pushed: string };
 
-// gh answers from the open repository's folder: e2e/bin's gh finds its answers beside it
-const ghHere = (args: string[]) => run<string>("gh", { repo: repo || ".", args }, true);
-
 /** The hosts gh is signed in to, each with whether its git operations use ssh; none without gh. */
 async function ghHosts() {
-  const status = await ghHere(["auth", "status"]).catch(() => "");
-  // one block per host: "host\n  ✓ Logged in to host account …\n  - Git operations protocol: ssh"
+  // gh answers from the open repository's folder: e2e/bin's gh finds its answers beside it
+  const status = await run<string>("gh_auth_status", { repo: repo || "." }, true).catch(() => "");
+  // one block per host: "host\n  ✓ Logged in to host account …\n  - Git operations protocol: ssh", before gh 2.40 "… as …\n  ✓ Git operations for host configured to use ssh protocol."
   return status
     .split(/\n(?=\S)/)
     .filter((b) => b.includes("Logged in to"))
-    .map((b) => ({ host: b.split("\n")[0].trim(), ssh: b.includes("protocol: ssh") }));
+    .map((b) => ({ host: b.split("\n")[0].trim(), ssh: /protocol: ssh|use ssh protocol/.test(b) }));
 }
 
-/** The repositories gh's account on `host` lists, their URLs over ssh when `ssh`, else https. */
-async function ghHostRepos(host: string, ssh: boolean): Promise<GhRepo[]> {
-  // ponytail: every page, one after the other: 450 repositories take 8 s; a search on the typed text if that grows
-  const out = await ghHere(["api", "--hostname", host, "--paginate", "user/repos?per_page=100&sort=pushed", "--jq", ".[] | {full_name, ssh_url, clone_url, description, pushed_at}"]);
-  return out
-    .split("\n")
-    .filter(Boolean)
-    .map((line): GhRepo => {
-      const r = JSON.parse(line), [owner, name] = r.full_name.split("/");
-      return { host, owner, name, url: ssh ? r.ssh_url : r.clone_url, about: r.description ?? "", pushed: r.pushed_at ?? "" };
-    });
+// repositories per gh API call: each page within gh's 30 s, the first shown in about a second
+const GH_PAGE = 100;
+
+/** The repositories gh's account on `host` lists, handed to `got` a page at a time, their URLs over ssh when `ssh`, else https. */
+async function ghHostRepos(host: string, ssh: boolean, got: (page: GhRepo[]) => void) {
+  for (let page = 1; ; page++) {
+    const args = ["api", "--hostname", host, `user/repos?per_page=${GH_PAGE}&sort=pushed&page=${page}`, "--jq", ".[] | {full_name, ssh_url, clone_url, description, pushed_at}"];
+    const out = await run<string>("gh", { repo: repo || ".", args }, true);
+    const repos = out
+      .split("\n")
+      .filter(Boolean)
+      .map((line): GhRepo => {
+        const r = JSON.parse(line), [owner, name] = r.full_name.split("/");
+        return { host, owner, name, url: ssh ? r.ssh_url : r.clone_url, about: r.description ?? "", pushed: r.pushed_at ?? "" };
+      });
+    got(repos);
+    if (repos.length < GH_PAGE) return;
+  }
 }
 
 // gh's repositories as the last clone dialog got them, kept across launches: the next dialog shows them while gh answers again
@@ -1570,13 +1575,22 @@ export function cloneDialog() {
     listHead.hidden = list.hidden = !pending;
     spinner.hidden = !pending;
     paint();
+    // a host's pages join its kept list, which goes once the last page is in: a repository gone since leaves then
+    const loadHost = async (host: string, ssh: boolean) => {
+      const kept = repos.filter((r) => r.host === host), fresh: GhRepo[] = [];
+      const show = (done: boolean) => {
+        const seen = new Set(fresh.map((r) => r.url));
+        repos = [...repos.filter((r) => r.host !== host), ...fresh, ...(done ? [] : kept.filter((r) => !seen.has(r.url)))];
+        if (!hosts.includes(host)) hosts = [...hosts, host];
+        paint();
+      };
+      await ghHostRepos(host, ssh, (page) => (fresh.push(...page), show(false)));
+      show(true);
+      store(GH_REPOS_KEY, JSON.stringify(repos));
+    };
     for (const { host, ssh } of found)
-      ghHostRepos(host, ssh)
-        .then((got) => {
-          if (!hosts.includes(host)) hosts = [...hosts, host];
-          repos = [...repos.filter((r) => r.host !== host), ...got];
-          store(GH_REPOS_KEY, JSON.stringify(repos));
-        }, () => {})
+      loadHost(host, ssh)
+        .catch(() => {})
         .finally(() => {
           pending--;
           spinner.hidden = pending === 0;

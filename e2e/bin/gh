@@ -27,7 +27,8 @@ if (cmd !== "--version" && read("signed-out", null) !== null) fail("To get start
 // gh/slow there: every API answer takes 2 s
 if (cmd === "api" && read("slow", null) !== null) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
 if (cmd === "--version") console.log("gh version 2.0.0 (e2e)");
-// gh/protocol there: the git protocol gh's git operations use, https by default
+// gh/protocol there: the git protocol gh's git operations use, https by default; gh/old-status there: said on stderr as gh before 2.40 does
+else if (cmd === "auth" && read("old-status", null) !== null) console.error(`github.com\n  ✓ Logged in to github.com as krill-e2e (oauth_token)\n  ✓ Git operations for github.com configured to use ${read("protocol", "https").trim()} protocol.`);
 else if (cmd === "auth") console.log(`github.com\n  ✓ Logged in to github.com account krill-e2e (keyring)\n  - Git operations protocol: ${read("protocol", "https").trim()}`);
 else if (cmd === "pr" && sub === "list") process.stdout.write(args.includes("merged") ? read("prs-merged.json", "[]") : read("prs.json"));
 // a pull request's stack, number=7 -> stack-7.json; none by default
@@ -35,8 +36,10 @@ else if (cmd === "api" && sub === "graphql") {
   const number = args.find((a) => a.startsWith("number=")).slice("number=".length);
   process.stdout.write(read(`stack-${number}.json`, JSON.stringify({ data: { repository: { pullRequest: { stack: null } } } })));
 } else if (cmd === "api" && args.some((a) => a.startsWith("user/repos"))) {
-  // the repositories the account can clone, as krill's --jq prints them
-  process.stdout.write(read("user-repos.jsonl", ""));
+  // the repositories the account can clone, as krill's --jq prints them, the page asked for
+  const q = new URLSearchParams(args.find((a) => a.startsWith("user/repos")).split("?")[1]), per = +(q.get("per_page") ?? 30), page = +(q.get("page") ?? 1);
+  const lines = read("user-repos.jsonl", "").split("\n").filter(Boolean);
+  process.stdout.write(lines.slice((page - 1) * per, page * per).map((l) => `${l}\n`).join(""));
 } else if (cmd === "api") {
   // repos/<owner>/<name>/pulls/7/reviews?per_page=100 -> pulls-7-reviews.json
   const path = args.find((a) => a.startsWith("repos/")).split("?")[0].split("/").slice(3).join("-");

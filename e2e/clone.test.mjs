@@ -93,6 +93,22 @@ test("with gh signed in, the clone dialog lists its repositories in host and own
   await k.keys("\uE00C");
   await k.until(() => document.getElementById("dialog").hidden);
   rmSync(join(d, "gh", "protocol"));
+  // gh before 2.40 says it on stderr, in its own words
+  writeFileSync(join(d, "gh", "old-status"), "");
+  await open();
+  await k.until(() => document.querySelector("#dialog label .spinner").hidden);
+  assert.deepEqual(await rows(), ["github.com2", "krill2"]);
+  await k.keys("\uE00C");
+  await k.until(() => document.getElementById("dialog").hidden);
+  rmSync(join(d, "gh", "old-status"));
+  // past a page: the next one asked, all of them listed
+  const bulk = Array.from({ length: 150 }, (_, i) => ({ full_name: `bulk/r${i}`, ssh_url: "", clone_url: `https://github.invalid/bulk/r${i}.git`, description: null, pushed_at: "2026-11-01T00:00:00Z" }));
+  writeFileSync(join(d, "gh", "user-repos.jsonl"), [...repos, ...bulk].map((r) => `${JSON.stringify(r)}\n`).join(""));
+  await open();
+  await k.until(() => document.querySelector("#dialog label .spinner").hidden);
+  assert.deepEqual(await rows(), ["github.com152", "bulk150", "krill2"]);
+  await k.keys("\uE00C");
+  await k.until(() => document.getElementById("dialog").hidden);
   // signed out: the next dialog drops the kept list
   writeFileSync(join(d, "gh", "signed-out"), "");
   await open();
