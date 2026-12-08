@@ -257,7 +257,7 @@ export function setMode(m: Mode) {
   setTimeout(() => requestAnimationFrame(() => copy?.remove()));
   if (!keep) return;
   // later realigns scroll to keep Monaco's own top line: the line is put back on each, until the reader scrolls, clicks or types, unless another diff opened meanwhile
-  const me = editor().getModifiedEditor(), view = diffView, moves = ["wheel", "mousedown", "keydown"];
+  const me = editor().getModifiedEditor(), view = diffView, moves = ["wheel", "pointerdown", "keydown"];
   const put = () => {
     if (diffView === view) me.setScrollTop(me.getTopForLineNumber(keep.line) - keep.offset);
   };

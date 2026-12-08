@@ -49,6 +49,8 @@ test("a hunk's Inline button and Alt+H, Alt+I, Alt+S switch the layout, the line
     await k.until(() => window.watched);
     const off = await k.js(() => window.off);
     assert.ok(off <= 2, `line 300 off by ${off} px in a frame of ${layout}`);
+    // frames under a still copy are skipped: one left over would hide every frame
+    assert.ok(!(await k.js(() => document.querySelector("#diff .still"))), `a still copy left in ${layout}`);
   };
   await watch(was, "inline");
   await k.js(() => [...document.querySelectorAll("#diff .hunk-bar")].find((b) => b.textContent.includes("+300,")).querySelector(".hunk-inline").click());
@@ -67,6 +69,19 @@ test("a hunk's Inline button and Alt+H, Alt+I, Alt+S switch the layout, the line
   await k.settle();
   const at = await k.js(line300);
   assert.ok(wheeled < was - 2 && (at === null || at <= wheeled + 2), `line 300 at ${at}, ${wheeled} after the wheel, ${was} before`);
+  // so does a press Monaco cancels, as on its scrollbar's track: no mousedown follows it
+  await k.keys("\uE00A", "s");
+  await k.settle();
+  const slider = () => k.js(() => parseFloat(document.querySelector("#diff-editor .editor.modified .scrollbar.vertical .slider").style.top));
+  const held = await slider();
+  const track = await k.js(() => {
+    const r = document.querySelector("#diff-editor .editor.modified .scrollbar.vertical").getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 4) };
+  });
+  await k.cmd("POST", "actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", origin: "viewport", ...track }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+  await k.settle();
+  const top = await slider();
+  assert.ok(top < held - 20, `slider at ${top} px after a click on the track's top, ${held} before`);
 });
 
 test("Alt+F switches a diff to its File view and back", async () => {
