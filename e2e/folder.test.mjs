@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, test } from "node:test";
@@ -22,31 +22,36 @@ test("a folder holding repositories lists them, those picked open as a tab group
   const top = mkdtempSync(join(tmpdir(), "krill-folder-"));
   for (const path of ["zephyr", "modules/hal/nordic", "zephyr/nested", ".west/hidden"]) repoAt(top, path);
   mkdirSync(join(top, "empty"));
+  // a .git git cannot open: listed, then refused
+  mkdirSync(join(top, "broken", ".git"), { recursive: true });
   k = await launch(top);
   await k.until(() => document.querySelector("#dialog .pick-repos-dlg"));
   // a repository is not searched further, nor a hidden folder
-  assert.deepEqual(await rows(k), ["modules/hal/nordic", "zephyr"]);
-  assert.match(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").textContent), /^Open 2 repositories$/);
+  assert.deepEqual(await rows(k), ["broken", "modules/hal/nordic", "zephyr"]);
+  assert.equal(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").textContent), "Open 3 repositories");
   await k.type("#dialog .pick-repos-dlg input:not([type])", "zep");
   assert.deepEqual(await rows(k), ["zephyr"]);
   // the box over the list picks the rows shown
   await k.click("#dialog .pick-repos-dlg .dlg-row label", "All");
-  assert.equal(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").textContent), "Open 1 repository");
+  assert.equal(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").textContent), "Open 2 repositories");
   await k.click("#dialog .dlg-actions .primary");
+  await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Not opened: 1 folder") && t.textContent.includes("broken")));
   await k.until(() => document.getElementById("repo-name").textContent.trim() === "nordic");
   assert.deepEqual(await k.js(() => [...document.querySelectorAll("#tablist .tab .tab-name")].map((t) => t.textContent)), ["nordic"]);
   assert.equal(await k.js(() => document.querySelector("#tablist .tab-group")?.textContent), basename(top));
 });
 
-test("a repo tool checkout lists its projects from its project list, a nested one too", async () => {
+test("a repo tool checkout lists its projects from its project list, a nested one too; past 12, none starts picked", async () => {
   await k.quit();
   const top = mkdtempSync(join(tmpdir(), "krill-folder-repo-"));
+  const projects = ["build", "build/soong", ...Array.from({ length: 11 }, (_, i) => `device/board${String(i).padStart(2, "0")}`)];
   mkdirSync(join(top, ".repo"));
-  for (const path of ["build", "build/soong", "device/board"]) {
-    repoAt(top, path);
-    appendFileSync(join(top, ".repo", "project.list"), `${path}\n`);
-  }
+  for (const path of projects) repoAt(top, path);
+  // a line out of the checkout, and one whose folder is gone, are none of its projects
+  writeFileSync(join(top, ".repo", "project.list"), [...projects, "../outside", "gone/since"].map((p) => `${p}\n`).join(""));
   k = await launch(top);
   await k.until(() => document.querySelector("#dialog .pick-repos-dlg"));
-  assert.deepEqual(await rows(k), ["build", "build/soong", "device/board"]);
+  assert.deepEqual(await rows(k), projects);
+  assert.equal(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").textContent), "Open 0 repositories");
+  assert.ok(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").disabled));
 });

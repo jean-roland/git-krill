@@ -1313,23 +1313,36 @@ export function openSettings() {
 /** Repositories `paths` as tabs of a new group `name`, the first one shown; already open ones stay where they are, a Home tab that led here closes. */
 async function openGroup(name: string, paths: string[]) {
   if (!(await dropEdits())) return false;
+  // git's own path for each, as openRepo keys its tabs: one git refuses (another user's, a broken .git) is said, not opened
+  const roots = await Promise.all(paths.map((path) => invoke<string>("repo_root", { path }).catch(() => "")));
+  const refused = paths.filter((_, i) => !roots[i]), opened = roots.filter(Boolean);
+  if (refused.length) toast(`Not opened: ${plural(refused.length, "folder")}`, `git cannot open them as repositories:\n${refused.join("\n")}`, "err");
   keepTab();
-  const home = tabs[active].repo || tabs[active].settings ? -1 : active;
-  const fresh = paths.filter((p) => !tabs.some((t) => t.repo === p)).map((p) => newTab(p));
-  if (!fresh.length) return false;
+  const home = tabs[active].repo || tabs[active].settings ? null : tabs[active];
+  const fresh = opened.filter((root) => !tabs.some((t) => t.repo === root)).map((root) => newTab(root));
+  // all of them open already: the first shown
+  if (!fresh.length) {
+    if (!opened.length) return false;
+    await switchTab(tabs.findIndex((t) => t.repo === opened[0]), false);
+    return true;
+  }
   tabs.push(...fresh);
   newGroup(fresh, name);
   await switchTab(tabs.indexOf(fresh[0]), false);
-  if (home >= 0) closeTab(home);
+  // looked up again: the switch may have moved it
+  if (home && tabs.includes(home)) closeTab(tabs.indexOf(home));
   return true;
 }
+
+// repositories a folder's list picks itself, more start unpicked: a repo tool checkout of hundreds would open as many tabs
+const PICK_ALL_MAX = 12;
 
 /** Folder `top` holds repositories `found` without being one: the ones picked open as a tab group named after it; false when none is. */
 function pickRepos(top: string, found: [string, string][]) {
   const many = (n: number) => plural(n, "repository", "repositories");
-  const boxes = found.map(() => h("input", { type: "checkbox", checked: true }));
+  const boxes = found.map(() => h("input", { type: "checkbox", checked: found.length <= PICK_ALL_MAX }));
   const rows = found.map(([path], i) => h("label", { className: "pick-repo", title: found[i][1] }, boxes[i], path));
-  const all = h("input", { type: "checkbox", checked: true, title: "Pick every repository shown" });
+  const all = h("input", { type: "checkbox", title: "Pick every repository shown" });
   const filter = h("input", { placeholder: "Filter repositories", spellcheck: false });
   const go = h("button", { className: "primary" });
   const paint = () => {
@@ -1381,7 +1394,7 @@ export async function openRepo(path: string): Promise<boolean> {
     if (/not a git repository \(or any/.test(String(e))) {
       $("splash").hidden = true;
       // a folder of repositories, as a repo tool or west checkout: some of them open together
-      const found = await run<[string, string][]>("find_repos", { dir: path });
+      const found = await run<[string, string][]>("find_repos", { dir: path }).catch((): [string, string][] => []);
       if (found.length) return pickRepos(path, found);
       return (await ask(`${path} is not a git repository. Init one there?`, "Init repository")) &&
         invoke("init", { path }).then(() => openRepo(path), (e) => (say(String(e), true), false));

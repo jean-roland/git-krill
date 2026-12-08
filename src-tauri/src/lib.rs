@@ -851,14 +851,23 @@ const FIND_DEPTH: usize = 6;
 // folders read at most: a home folder opened by mistake still answers; TODO: bench
 const FIND_DIRS: usize = 50_000;
 
-/// \brief The git repositories in folder `dir`, which is none, as (path in it, full path), A-Z: a repo tool checkout's from its project list, nested ones included; else each one found is not searched further, nor hidden folders or links.
+/// \brief The git repositories in folder `dir`, which is none, as (path in it, full path), A-Z: a repo tool checkout's from its project list, nested ones included; else each one found is not searched further, nor hidden folders, links or names that are not UTF-8.
 #[tauri::command(async)]
-fn find_repos(dir: String) -> Vec<(String, PathBuf)> {
+fn find_repos(dir: String) -> Vec<(String, String)> {
     let Ok(top) = std::fs::canonicalize(home_path(&dir)) else { return vec![] };
     let is_repo = |p: &Path| p.join(".git").exists();
-    let mut found: Vec<(String, PathBuf)> = match std::fs::read_to_string(top.join(".repo/project.list")) {
-        Ok(list) => list.lines().filter(|l| !l.is_empty() && is_repo(&top.join(l))).map(|l| (l.to_string(), top.join(l))).collect(),
-        Err(_) => tokio::task::block_in_place(|| {
+    // a line leading out of the checkout, absolute or through "..", is none of its projects
+    let listed: Vec<(String, PathBuf)> = std::fs::read_to_string(top.join(".repo/project.list"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| !l.is_empty() && Path::new(l).is_relative() && !Path::new(l).components().any(|c| c == std::path::Component::ParentDir) && is_repo(&top.join(l)))
+        .map(|l| (l.to_string(), top.join(l)))
+        .collect();
+    // none listed or still there: the folder searched
+    let mut found = if !listed.is_empty() {
+        listed
+    } else {
+        tokio::task::block_in_place(|| {
             let (mut found, mut todo, mut read) = (vec![], vec![(top.clone(), 0)], 0);
             while let Some((folder, depth)) = todo.pop() {
                 read += 1;
@@ -880,10 +889,10 @@ fn find_repos(dir: String) -> Vec<(String, PathBuf)> {
                 }
             }
             found
-        }),
+        })
     };
     found.sort();
-    found
+    found.into_iter().filter_map(|(rel, path)| Some((rel, path.to_str()?.to_string()))).collect()
 }
 
 #[tauri::command(async)]

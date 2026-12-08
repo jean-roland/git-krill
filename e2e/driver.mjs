@@ -121,8 +121,8 @@ export async function launch(repo, more = {}, home = mkdtempSync(join(tmpdir(), 
     }
   }
   try {
-    // the repository, Settings or a question, as for a folder of repositories, on screen, the splash gone: a click before lands on it
-    await k.until(() => document.querySelector("#graph .row") || !document.getElementById("settings").hidden || !document.getElementById("dialog").hidden);
+    // the repository, Settings or the pick of a folder's repositories on screen, the splash gone: a click before lands on it
+    await k.until(() => document.querySelector("#graph .row") || !document.getElementById("settings").hidden || document.querySelector("#dialog:not([hidden]) .pick-repos-dlg"));
     await k.settle();
     return k;
   } catch (e) {
