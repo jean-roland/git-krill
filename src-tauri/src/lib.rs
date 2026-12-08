@@ -2747,6 +2747,12 @@ pub fn run() {
             if let Err(e) = askpass::start(app.handle()) {
                 eprintln!("no passphrase prompts: {e}");
             }
+            // the first launch fills the screen; later ones get the size the window-state plugin saved
+            if let (Some(w), Ok(dir)) = (tauri::Manager::get_webview_window(app, "main"), tauri::Manager::path(app).app_config_dir()) {
+                if !dir.join(tauri_plugin_window_state::DEFAULT_FILENAME).exists() {
+                    w.maximize()?;
+                }
+            }
             #[cfg(target_os = "macos")]
             app.set_menu(mac_menu(app.handle())?)?;
             // WebKitGTK checks spelling only when asked, in languages given: the desktop's, and English for commit messages
