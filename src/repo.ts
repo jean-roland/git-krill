@@ -1388,7 +1388,39 @@ function renderRecent() {
   );
 }
 
-/** Clone dialog: where to (typed or browsed, remembered), the URL, then the folder name, from the URL until edited. */
+// a repository gh's signed-in account on `host` can clone: `owner` its user or organization, `url` in the protocol gh's git operations use there, `pushed` an ISO date
+type GhRepo = { host: string; owner: string; name: string; url: string; about: string; pushed: string };
+
+// gh answers from the open repository's folder: e2e/bin's gh finds its answers beside it
+const ghHere = (args: string[]) => run<string>("gh", { repo: repo || ".", args }, true);
+
+/** The hosts gh is signed in to, each with whether its git operations use ssh; none without gh. */
+async function ghHosts() {
+  const status = await ghHere(["auth", "status"]).catch(() => "");
+  // one block per host: "host\n  ✓ Logged in to host account …\n  - Git operations protocol: ssh"
+  return status
+    .split(/\n(?=\S)/)
+    .filter((b) => b.includes("Logged in to"))
+    .map((b) => ({ host: b.split("\n")[0].trim(), ssh: b.includes("protocol: ssh") }));
+}
+
+/** The repositories gh's account on `host` lists, their URLs over ssh when `ssh`, else https. */
+async function ghHostRepos(host: string, ssh: boolean): Promise<GhRepo[]> {
+  // ponytail: every page, one after the other: 450 repositories take 8 s; a search on the typed text if that grows
+  const out = await ghHere(["api", "--hostname", host, "--paginate", "user/repos?per_page=100&sort=pushed", "--jq", ".[] | {full_name, ssh_url, clone_url, description, pushed_at}"]);
+  return out
+    .split("\n")
+    .filter(Boolean)
+    .map((line): GhRepo => {
+      const r = JSON.parse(line), [owner, name] = r.full_name.split("/");
+      return { host, owner, name, url: ssh ? r.ssh_url : r.clone_url, about: r.description ?? "", pushed: r.pushed_at ?? "" };
+    });
+}
+
+// gh's repositories as the last clone dialog got them, kept across launches: the next dialog shows them while gh answers again
+const GH_REPOS_KEY = "gh-repos";
+
+/** Clone dialog: where to (typed or browsed, remembered), the URL, typed or picked from gh's repositories, then the folder name, from the URL until edited. */
 export function cloneDialog() {
   const recent = recentRepos()[0] ?? "";
   const parent = h("input", { value: store("clone-dir") ?? recent.slice(0, recent.lastIndexOf("/")), spellcheck: false });
@@ -1399,9 +1431,51 @@ export function cloneDialog() {
   const go = h("button", { className: "primary", textContent: "Clone" });
   const bar = h("progress", { max: 100, value: 0 }), step = h("small");
   const progress = h("div", { className: "clone-progress", hidden: true }, step, bar);
+  // gh's repositories in folders per host and owner, once gh is signed in: the filter narrows them down, a click puts one's URL there
+  // turning from the start: the last dialog's list shows while gh is asked again
+  const spinner = h("span", { className: "spinner", title: "Asking gh" });
+  const search = h("input", { className: "clone-search", placeholder: "Filter repositories", spellcheck: false });
+  const listHead = h("div", { className: "clone-repos-head", hidden: true }, h("label", { textContent: "Repositories to clone" }, spinner), search);
+  const list = h("div", { className: "clone-repos", hidden: true });
+  // hosts in the order they answered: a folder drawn never moves down for a later one
+  let hosts: string[] = [], repos: GhRepo[] = [], hits: GhRepo[] = [];
+  // folders the reader opened or shut: hosts start open, owners shut, any folder with a match to the typed text open
+  const flipped = new Set<string>();
+  const folderRow = (key: string, depth: number, icon: string, name: string, n: number, open: boolean) => {
+    const row = h("div", { className: "folder", onclick: () => (flipped.has(key) ? flipped.delete(key) : flipped.add(key), paint()) }, h("span", { className: "twisty", textContent: open ? "▾" : "▸" }), ico(icon), name, h("small", { textContent: String(n) }));
+    row.style.paddingLeft = `${8 + depth * 20}px`;
+    row.style.setProperty("--depth", String(depth));
+    return row;
+  };
+  const repoRow = (r: GhRepo) => {
+    const row = h("div", { className: `repo${r.url === url.value.trim() ? " on" : ""}`, title: r.url, onclick: () => ((url.value = r.url), paint()) }, h("b", { textContent: r.name }), h("small", { textContent: r.about }));
+    row.style.paddingLeft = "48px";
+    row.style.setProperty("--depth", "2");
+    return row;
+  };
+  const ownerRows = (host: string, theirs: GhRepo[], typed: boolean) =>
+    [...new Set(theirs.map((r) => r.owner))].flatMap((owner) => {
+      const key = `${host}/${owner}`, mine = theirs.filter((r) => r.owner === owner), open = typed || flipped.has(key);
+      return [folderRow(key, 1, open ? ICONS.folderOpen : ICONS.folder, owner, mine.length, open), ...(open ? mine.map(repoRow) : [])];
+    });
+  const paintRepos = () => {
+    const q = search.value.trim().toLowerCase();
+    // in the order drawn, for Enter to take the first: hosts, owners A-Z, the last pushed first
+    hits = repos
+      .filter((r) => `${r.owner}/${r.name}`.toLowerCase().includes(q))
+      .sort((a, b) => hosts.indexOf(a.host) - hosts.indexOf(b.host) || a.owner.localeCompare(b.owner, undefined, { sensitivity: "base" }) || b.pushed.localeCompare(a.pushed));
+    const rows = hosts.flatMap((host) => {
+      const theirs = hits.filter((r) => r.host === host), open = !!q || !flipped.has(host);
+      if (!theirs.length) return [];
+      return [folderRow(host, 0, ICONS.globe, host, theirs.length, open), ...(open ? ownerRows(host, theirs, !!q) : [])];
+    });
+    const none = spinner.hidden ? h("div", { className: "clone-none", textContent: repos.length ? "No repository matches" : "No repositories" }) : "";
+    list.replaceChildren(...(rows.length ? rows : [none]));
+  };
   // a typed name sticks, an emptied one follows the URL again
   let named = false;
   const paint = () => {
+    paintRepos();
     if (!named) name.value = repoName(url.value);
     at.textContent = parent.value.trim().replace(/\/+$/, "");
     at.title = at.textContent;
@@ -1457,6 +1531,13 @@ export function cloneDialog() {
     behind.el.querySelector(".t-body")!.append(progress, stop);
   };
   for (const i of [parent, url, name]) i.onkeydown = (e) => void (e.key === "Enter" && submit());
+  search.oninput = paint;
+  // Enter in the filter takes the first repository it shows
+  search.onkeydown = (e) => {
+    if (e.key !== "Enter" || !hits.length) return;
+    url.value = hits[0].url;
+    paint();
+  };
   go.onclick = submit;
   const browse = async () => {
     const p = await pickDir("Select folder to clone into");
@@ -1464,7 +1545,7 @@ export function cloneDialog() {
   };
   showDialog(
     "Clone a repository",
-    [h("label", { textContent: "Where to clone to" }), h("div", { className: "dlg-row" }, parent, h("button", { textContent: "Browse…", onclick: browse })), h("label", { textContent: "URL" }), url, fullLabel, full, progress],
+    [h("label", { textContent: "Where to clone to" }), h("div", { className: "dlg-row" }, parent, h("button", { textContent: "Browse…", onclick: browse })), h("label", { textContent: "URL" }), url, listHead, list, fullLabel, full, progress],
     [go],
     background,
     "clone-dlg",
@@ -1474,6 +1555,32 @@ export function cloneDialog() {
   cancel.onclick = () => (cloning ? ((cancelled = true), invoke("clone_cancel")) : hideDialog());
   paint();
   url.focus();
+  // the last dialog's list at once; gh's hosts, then each host's list, replace it as they come, the spinner turning until the last
+  repos = JSON.parse(store(GH_REPOS_KEY) ?? "[]") as GhRepo[];
+  hosts = [...new Set(repos.map((r) => r.host))];
+  listHead.hidden = list.hidden = !repos.length;
+  paint();
+  void ghHosts().then((found) => {
+    const names = found.map((f) => f.host);
+    // a host signed out of since drops out
+    [repos, hosts] = [repos.filter((r) => names.includes(r.host)), hosts.filter((host) => names.includes(host))];
+    let pending = found.length;
+    listHead.hidden = list.hidden = !pending;
+    spinner.hidden = !pending;
+    paint();
+    for (const { host, ssh } of found)
+      ghHostRepos(host, ssh)
+        .then((got) => {
+          if (!hosts.includes(host)) hosts = [...hosts, host];
+          repos = [...repos.filter((r) => r.host !== host), ...got];
+          store(GH_REPOS_KEY, JSON.stringify(repos));
+        }, () => {})
+        .finally(() => {
+          pending--;
+          spinner.hidden = pending === 0;
+          paint();
+        });
+  });
 }
 
 // ssh asking for a key's passphrase, or git for https credentials, while krill runs them

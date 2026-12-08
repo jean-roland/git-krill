@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { demo, launch } from "./driver.mjs";
 
-let k, origin;
+let k, origin, d;
 before(async () => {
-  const d = demo();
+  d = demo();
   origin = join(d, "origin.git");
   k = await launch(`${d}/tidepool`);
 });
@@ -33,4 +33,50 @@ test("a clone from a path that is no repository says why, no tab opened", async 
   await k.click("#dialog .dlg-actions button.primary", "Clone");
   await k.until(() => document.body.textContent.includes("does not exist"));
   assert.equal(await k.js(() => document.querySelectorAll("#tablist .tab").length), before);
+});
+
+test("with gh signed in, the clone dialog lists its repositories in host and owner folders, kept for the next dialog; the filter and Enter put one's URL", async () => {
+  mkdirSync(join(d, "gh"), { recursive: true });
+  const repos = [
+    { full_name: "krill/tides", ssh_url: "git@github.invalid:krill/tides.git", clone_url: origin, description: "Tide tables", pushed_at: "2026-12-01T00:00:00Z" },
+    { full_name: "krill/reef", ssh_url: "git@github.invalid:krill/reef.git", clone_url: "https://github.invalid/krill/reef.git", description: null, pushed_at: "2026-12-05T00:00:00Z" },
+  ];
+  writeFileSync(join(d, "gh", "user-repos.jsonl"), repos.map((r) => `${JSON.stringify(r)}\n`).join(""));
+  // the last test's dialog closed; e2e/bin's gh answers from beside the open repository: the demo's, not the clone's
+  await k.keys("\uE00C");
+  await k.until(() => document.getElementById("dialog").hidden);
+  await k.click("#tablist .tab", "tidepool");
+  await k.until(() => document.getElementById("repo-name").textContent.trim() === "tidepool");
+  const open = async () => {
+    await k.keys("\uE009", "n");
+    await k.until(() => document.querySelector("#dialog .clone-dlg"));
+  };
+  const rows = () => k.js(() => [...document.querySelectorAll("#dialog .clone-repos > div")].map((r) => (r.classList.contains("repo") ? r.querySelector("b").textContent : r.textContent.slice(1))));
+  const spinning = () => k.js(() => !document.querySelector("#dialog label .spinner").hidden);
+  // gh's API answers in 2 s: the box shows empty first, the spinner turning
+  writeFileSync(join(d, "gh", "slow"), "");
+  await open();
+  await k.until(() => !document.querySelector("#dialog .clone-repos").hidden && !document.querySelector("#dialog label .spinner").hidden);
+  assert.deepEqual(await rows(), []);
+  // the host open, its owners shut
+  await k.until(() => document.querySelector("#dialog .clone-repos .folder") && document.querySelector("#dialog label .spinner").hidden);
+  assert.deepEqual(await rows(), ["github.com2", "krill2"]);
+  // the next dialog has them at once, while gh answers again
+  await k.keys("\uE00C");
+  await k.until(() => document.getElementById("dialog").hidden);
+  await open();
+  assert.deepEqual(await rows(), ["github.com2", "krill2"]);
+  assert.ok(await spinning());
+  rmSync(join(d, "gh", "slow"));
+  await k.click("#dialog .clone-repos .folder", "krill");
+  // the last pushed first
+  assert.deepEqual(await rows(), ["github.com2", "krill2", "reef", "tides"]);
+  await k.type("#dialog .clone-search", "TID");
+  assert.deepEqual(await rows(), ["github.com1", "krill1", "tides"]);
+  // gh's protocol there is https: the clone URL
+  await k.keys("\uE007");
+  assert.equal(await k.js(() => document.querySelector('#dialog input[placeholder^="git@"]').value), origin);
+  assert.ok(await k.js(() => document.querySelector("#dialog .clone-repos .repo.on")));
+  await k.keys("\uE00C");
+  await k.until(() => document.getElementById("dialog").hidden);
 });

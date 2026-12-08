@@ -600,7 +600,7 @@ main.rail #sidebar:not(.peek) summary .ico svg { width: 18px; height: 18px; }
 .folder { display: flex; align-items: center; gap: 5px; height: 28px; color: var(--dim); cursor: pointer; white-space: nowrap; }
 .folder:hover { background-color: var(--hover); }
 /* a faint line down each level of the tree */
-.folder, .file { background: repeating-linear-gradient(90deg, transparent 0 14px, var(--guide) 0 15px, transparent 0 20px) 0 0 / calc(var(--depth, 0) * 20px) 100% no-repeat; }
+.folder, .file, .clone-repos .repo { background: repeating-linear-gradient(90deg, transparent 0 14px, var(--guide) 0 15px, transparent 0 20px) 0 0 / calc(var(--depth, 0) * 20px) 100% no-repeat; }
 .twisty { width: 12px; font-size: 11px; text-align: center; }
 .count { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; font-size: 12px; font-style: normal; }
 .count svg { width: 13px; height: 13px; stroke-width: 2.2; }
@@ -1139,6 +1139,18 @@ svg.blame-av { cursor: pointer; }
 /* a fixed width: the folder path would stretch it */
 .clone-dlg { width: min(720px, 80vw); }
 /* the parent folder gives way to the name */
+.clone-repos-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.clone-repos-head label { margin-top: 0; }
+.clone-search { width: 240px; padding: 3px 8px; font-size: 12px; }
+.clone-repos { height: 260px; overflow-y: auto; margin-top: 6px; padding: 2px 0; border: 1px solid var(--border); border-radius: 6px; }
+.clone-repos .folder small { margin-left: 4px; font-size: 12px; }
+.clone-repos .repo { display: flex; align-items: center; gap: 10px; height: 26px; padding-right: 8px; cursor: pointer; white-space: nowrap; }
+.clone-repos .repo:hover { background-color: var(--hover); }
+.clone-repos .repo.on { background-color: var(--sel); }
+.clone-repos .repo b { font-weight: 600; }
+.clone-repos .repo small { overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+.clone-none { padding: 24px 12px; text-align: center; color: var(--dim); }
+.dlg label .spinner { display: inline-block; width: 10px; height: 10px; margin-left: 8px; border-width: 2px; vertical-align: -1px; }
 .clone-progress { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; color: var(--dim); }
 .clone-progress progress { width: 100%; accent-color: var(--accent); }
 .clone-at { flex: 0 1 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 13px var(--mono); color: var(--dim); }

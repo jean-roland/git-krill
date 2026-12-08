@@ -33,6 +33,9 @@ else if (cmd === "pr" && sub === "list") process.stdout.write(args.includes("mer
 else if (cmd === "api" && sub === "graphql") {
   const number = args.find((a) => a.startsWith("number=")).slice("number=".length);
   process.stdout.write(read(`stack-${number}.json`, JSON.stringify({ data: { repository: { pullRequest: { stack: null } } } })));
+} else if (cmd === "api" && args.some((a) => a.startsWith("user/repos"))) {
+  // the repositories the account can clone, as krill's --jq prints them
+  process.stdout.write(read("user-repos.jsonl", ""));
 } else if (cmd === "api") {
   // repos/<owner>/<name>/pulls/7/reviews?per_page=100 -> pulls-7-reviews.json
   const path = args.find((a) => a.startsWith("repos/")).split("?")[0].split("/").slice(3).join("-");
