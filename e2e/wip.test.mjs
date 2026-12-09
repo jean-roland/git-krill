@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { demo, launch } from "./driver.mjs";
@@ -135,6 +135,15 @@ test("WIP files picked together keep a diff open, the last clicked one's; Shift+
   await k.click('#unstaged .file[data-path="z2.txt"]');
   await k.click("#dialog .dlg-actions button", "Drop edits");
   await shows("z2.txt");
+  // saved instead: the edit on disk, the other file shown
+  const z2 = readFileSync(join(repository, "z2.txt"), "utf8");
+  await k.click("#diff-file .view-lines");
+  await k.keys("y");
+  await k.until(() => !document.getElementById("diff-save").disabled);
+  await k.click('#unstaged .file[data-path="z1.txt"]');
+  await k.click("#dialog .dlg-actions button", "Save");
+  await shows("z1.txt");
+  assert.notEqual(readFileSync(join(repository, "z2.txt"), "utf8"), z2);
   await k.keys("\uE00C");
   await k.until(() => document.getElementById("diff").hidden);
   execFileSync("git", ["reset", "-q", "--", "z3.txt"], { cwd: repository });

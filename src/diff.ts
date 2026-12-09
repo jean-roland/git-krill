@@ -3,7 +3,7 @@ import type * as Monaco from "monaco-editor/esm/vs/editor/edcore.main";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { applyChanges, allLines, pickLines, parseConflicts, mergeSides, pickedLines, parseBlame, toggleSide, toggleLine, hasSide, pickedOf } from "./core.js";
 import { Blob, Change, Commit, active, busy, fakeCommit, gitOp, headHash, lfsChip, opInfo, recordUndo, refresh, repo, run, selection, status, tabs } from "./repo";
-import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, esc, h, hideBanner, input, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
+import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, dialog, esc, h, hideBanner, input, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
 import { allFiles, fileLists, isConflict, isSubmodule, listId, markOpenFile, paintRail, setAllFiles, showInList, wipFiles } from "./panel";
 import { openSubmodule, selectWip } from "./graph";
 
@@ -490,9 +490,14 @@ async function fetchSides(kind: DiffSource, f: Change, c?: Commit, full = false)
   return Promise.all([o, m]);
 }
 
-/** Whether the open diff's and merge's unsaved edits may go, asking first; nothing closes yet. */
-export const confirmDrop = async () =>
-  (!diffFile?.dirty || (await ask(`Drop unsaved edits to ${diffFile.f.path}?`, "Drop edits"))) && (!merging?.dirty || (await ask(`Drop the merge of ${merging.f.path}?`, "Drop")));
+/** Whether the open diff's and merge's unsaved edits may go, asking first: saved or dropped; nothing closes yet. */
+export const confirmDrop = async () => (!diffFile?.dirty || (await askEdits(diffFile.f.path))) && (!merging?.dirty || (await ask(`Drop the merge of ${merging.f.path}?`, "Drop")));
+
+/** The diff's unsaved edits to `path` saved, dropped, or kept: whether they may go, false when the save failed. */
+const askEdits = (path: string) =>
+  savable()
+    ? new Promise<boolean>((done) => dialog(`Save your edits to ${path}?`, [], "Save", () => save().then(() => done(!diffFile?.dirty)), [["Drop edits", () => done(true)]], () => done(false)))
+    : ask(`Drop unsaved edits to ${path}?`, "Drop edits");
 
 /** What submodule `f` went through between the diff's two sides. */
 function submoduleChange(kind: DiffSource, f: Change, c?: Commit) {
@@ -1757,9 +1762,11 @@ export async function closeDiff(force = false) {
   markOpenFile();
 }
 
+// only the working tree file as it is, never a part or a listing of it
+const savable = () => diffFile?.kind === "unstaged" && !diffFile.shown;
+
 export async function save() {
-  // only the working tree file as it is, never a part or a listing of it
-  if (!diffFile?.dirty || diffFile.kind !== "unstaged" || diffFile.shown) return;
+  if (!diffFile?.dirty || !savable()) return;
   const text = editor().getModifiedEditor().getModel()!.getValue(monaco.editor.EndOfLinePreference.TextDefined, true);
   try {
     await run("write_file", { path: diffFile.f.path, text });
