@@ -35,3 +35,17 @@ test("a branch following another name, as a repo tool's, pushes under its own na
   assert.equal(git("ls-remote", "origin", "refs/heads/topic").split("\t")[0], git("rev-parse", "topic"));
   assert.equal(git("rev-parse", "--abbrev-ref", "topic@{upstream}"), "origin/main");
 });
+
+test("a remote whose push refspec decides, as a review server's refs/for/<branch>, gets git's own push", async () => {
+  git("config", "remote.origin.push", "refs/heads/*:refs/for/*");
+  git("checkout", "-q", "-b", "review", "--track", "origin/main");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.until(() => document.getElementById("branch").textContent === "review");
+  await k.click('[data-op="push"]');
+  // up for review, not on main yet: its count against main stays
+  for (let i = 0; i < 100 && !git("ls-remote", "origin", "refs/for/review"); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(await k.js(() => document.getElementById("dialog").hidden));
+  assert.equal(git("ls-remote", "origin", "refs/for/review").split("\t")[0], git("rev-parse", "review"));
+  assert.equal(git("ls-remote", "origin", "refs/heads/review"), "");
+});

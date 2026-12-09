@@ -590,7 +590,7 @@ fn refs(repo: String) -> Result<Refs, String> {
     // off the async pool while the threads run, as each git run is
     let (remotes, out, stashes, worktrees, superproject, submodules) = tokio::task::block_in_place(|| std::thread::scope(|s| {
         let run = |args: &'static [&'static str]| s.spawn(move || git(repo, args));
-        let push_simple = s.spawn(|| is_push_simple(repo));
+        let push = s.spawn(|| push_config(repo));
         let [remotes, out, stashes, worktrees] = [
             run(&["remote"]),
             run(&["for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track)%00%(push:remotename)%00%(push)%00%(upstream:remotename)", "refs/heads", "refs/remotes", "refs/tags"]),
@@ -601,7 +601,7 @@ fn refs(repo: String) -> Result<Refs, String> {
         let gone = |_| "a git run crashed".to_string();
         (
             remotes.join().map_err(gone),
-            out.join().map_err(gone).map(|out| (out, push_simple.join().unwrap_or(true))),
+            out.join().map_err(gone).map(|out| (out, push.join().unwrap_or_default())),
             stashes.join().map_err(gone),
             worktrees.join().map_err(gone),
             superproject.join().map_err(gone),
@@ -611,13 +611,13 @@ fn refs(repo: String) -> Result<Refs, String> {
     let remotes: Vec<String> = remotes??.lines().map(String::from).collect();
     // refs/remotes/<x>/ of no configured remote: the `repo` tool's m/<branch> pointer, a pull request head fetched by hand
     let stray = |name: &str| name.strip_prefix("refs/remotes/").is_some_and(|r| !remotes.iter().any(|m| r.starts_with(&format!("{m}/"))));
-    let (out, push_simple) = out?;
+    let (out, push) = out?;
     let out = out?;
     let refs = out
         .lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split('\0').collect();
-            let push = f.get(5..8).zip(f[0].strip_prefix("refs/heads/")).and_then(|(p, b)| push_dest(p[0], p[1], p[2], b, push_simple));
+            let push = f.get(5..8).zip(f[0].strip_prefix("refs/heads/")).and_then(|(p, b)| push_dest(p[0], p[1], p[2], b, &push));
             // annotated tags point at the tag object, the commit is the peeled one
             (f.len() == 8 && !f[0].ends_with("/HEAD") && !stray(f[0])).then(|| Ref {
                 name: f[0].to_string(),
@@ -2529,24 +2529,49 @@ fn push_target(repo: &str, b: &str) -> Option<(String, String)> {
     let out = git(repo, &["for-each-ref", "--format=%(push:remotename)%00%(push)%00%(upstream:remotename)", &format!("refs/heads/{b}")]).ok()?;
     let mut fields = out.trim_end().split('\0');
     let (remote, tracking, upstream) = (fields.next()?, fields.next()?, fields.next()?);
-    push_dest(remote, tracking, upstream, b, is_push_simple(repo))
+    push_dest(remote, tracking, upstream, b, &push_config(repo))
 }
 
-/// \brief Whether push.default is simple, git's default.
-fn is_push_simple(repo: &str) -> bool {
-    git(repo, &["config", "push.default"]).map_or(true, |mode| mode.trim() == "simple")
+/// How `git push` picks a branch's destination here, where @{push} leaves it to git.
+struct PushConfig {
+    /// push.default is simple, git's default
+    simple: bool,
+    /// the remotes a push refspec or mirror setting sends to instead, as a review server's refs/for/<branch>
+    decided: Vec<String>,
+}
+
+impl Default for PushConfig {
+    fn default() -> Self {
+        PushConfig { simple: true, decided: Vec::new() }
+    }
+}
+
+/// \brief This repository's push.default and the remotes whose own settings decide where a push goes.
+fn push_config(repo: &str) -> PushConfig {
+    // "push.default current", "remote.origin.push HEAD:refs/for/main", "remote.backup.mirror true"; none set: git exits 1
+    let out = git(repo, &["config", "--get-regexp", r"^(push\.default|remote\..*\.(push|mirror))$"]).unwrap_or_default();
+    let mut config = PushConfig::default();
+    for line in out.lines() {
+        let (key, value) = line.split_once(' ').unwrap_or((line, "true"));
+        match key.strip_prefix("remote.").and_then(|k| k.rsplit_once('.')) {
+            Some((_, "mirror")) if matches!(value.to_ascii_lowercase().as_str(), "false" | "no" | "off" | "0") => {}
+            Some((remote, _)) => config.decided.push(remote.to_string()),
+            None => config.simple = value == "simple",
+        }
+    }
+    config
 }
 
 /// \brief Where `git push` sends branch `b`, from its %(push:remotename), %(push) and %(upstream:remotename): (remote, full ref there), or None.
-fn push_dest(remote: &str, tracking: &str, upstream: &str, b: &str, simple: bool) -> Option<(String, String)> {
+fn push_dest(remote: &str, tracking: &str, upstream: &str, b: &str, push: &PushConfig) -> Option<(String, String)> {
     // @{push} names the destination's remote-tracking branch; push:remoteref is set only by a remote's push refspec
     if let Some(there) = tracking.strip_prefix(&format!("refs/remotes/{remote}/")) {
         return Some((remote.to_string(), format!("refs/heads/{there}")));
     }
     // git leaves @{push} empty for push.default simple to another remote than the upstream's, where `git push` sends the branch under its own name,
     // and to the upstream's own remote under another name, which git refuses: there krill sends it under its own name too, as a repo tool's branch following main;
-    // with no upstream, git weighs the push remote against origin; "." is this repository
-    if !simple || remote.is_empty() || remote == "." {
+    // with no upstream, git weighs the push remote against origin; "." is this repository; a remote's push refspec, as a review server's, decides alone
+    if !push.simple || remote.is_empty() || remote == "." || push.decided.iter().any(|r| r == remote) {
         return None;
     }
     (!upstream.is_empty() || remote != "origin").then(|| (remote.to_string(), format!("refs/heads/{b}")))
@@ -2889,7 +2914,7 @@ mod tests {
 
     #[test]
     fn push_destinations() {
-        let dest = |remote: &str, tracking: &str, upstream: &str, simple: bool| push_dest(remote, tracking, upstream, "topic", simple);
+        let dest = |remote: &str, tracking: &str, upstream: &str, simple: bool| push_dest(remote, tracking, upstream, "topic", &PushConfig { simple, decided: Vec::new() });
         let own = Some(("origin".to_string(), "refs/heads/topic".to_string()));
         // @{push} as git names it
         assert_eq!(dest("origin", "refs/remotes/origin/topic", "origin", true), own);
@@ -2902,6 +2927,8 @@ mod tests {
         assert_eq!(dest("origin", "", "", true), None);
         assert_eq!(dest("origin", "", "origin", false), None);
         assert_eq!(dest(".", "", ".", true), None);
+        // a remote's push refspec decides, as refs/for/<branch> on a review server
+        assert_eq!(push_dest("origin", "", "origin", "topic", &PushConfig { simple: true, decided: vec!["origin".into()] }), None);
     }
 
     #[test]
