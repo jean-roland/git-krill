@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Getting started – Git Krill</title>
-<meta name="description" content="Getting started with Git Krill, for people who know the git command line: where each everyday command lives in the window, with a short clip for each.">
+<meta name="description" content="Getting started with Git Krill, for people new to git and for command line users: where each everyday task lives in the window, with a short clip for each.">
 <link rel="canonical" href="https://jean-roland.github.io/git-krill/guide.html">
 <link rel="icon" type="image/png" href="logo.png">
 <style>
@@ -72,7 +72,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   <ol class="legend">
     <li><b>1</b>Tabs: one project each. <kbd>Ctrl</kbd>+<kbd>O</kbd> opens a project folder, <kbd>Ctrl</kbd>+<kbd>N</kbd> downloads one from a server.</li>
     <li><b>2</b>The toolbar: Undo and Redo, Fetch, Pull and Push to sync with the server, Stash and Pop to set changes aside, and a terminal.</li>
-    <li><b>3</b>The sidebar: branches, remotes, tags, stashes, worktrees, submodules and pull requests. A click finds the item in the graph, a double-click switches to it, a right-click lists everything else.</li>
+    <li><b>3</b>The sidebar: branches, remotes, tags, stashes, worktrees, submodules and pull requests. A click finds the item in the graph, a double-click on a branch switches to it, a right-click lists everything else.</li>
     <li><b>4</b>The graph: every commit, newest on top, with its branches and tags. The <i>WIP</i> row on top holds the changes you have not committed yet: click it to commit them.</li>
     <li><b>5</b>The side panel: the files of the WIP or of the commit you clicked. Click a file to see its changes in the middle.</li>
   </ol>
@@ -95,7 +95,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   <p class="cli">On the command line: <code>git status</code> · <code>git add -p</code> · <code>git commit</code></p>
 
   <h2 id="history">Look back in time</h2>
-  <p>Click a commit to list the files it changed, and a file to see how. Hunk, Inline and Split change the layout. The search above the graph, or <kbd>Ctrl</kbd>+<kbd>F</kbd>, finds commits by message, author, hash or branch.</p>
+  <p>Click a commit to list the files it changed, and a file to see how. The layout buttons above the diff show the changed hunks only, the whole file in one column, or side by side. The search above the graph, or <kbd>Ctrl</kbd>+<kbd>F</kbd>, finds commits by message, author, hash or branch.</p>
   <video class="shot" data-src="guide/history.mp4" poster="guide/history.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="A commit's files, a file's changes side by side, then the graph searched"></video>
   <p class="cli">On the command line: <code>git log --graph</code> · <code>git show</code> · <code>git log --grep</code></p>
 
@@ -119,7 +119,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   <p class="cli">On the command line: <code>git rebase -i</code></p>
 
   <h2 id="conflicts">Settle conflicts</h2>
-  <p>When a merge, a rebase or a pop changes the same lines as yours, it stops on a conflict. Conflicted files list first. Click one to open the merge tool: your version on the left, the incoming one on the right, the result below. Tick a side's blocks, or single lines, then Save. Once no conflict is left, the button under the files finishes the merge.</p>
+  <p>When a merge, a rebase or a pop changes the same lines as yours, it stops on a conflict. Conflicted files list first. Click one to open the merge tool: the two versions side by side, the result below. Tick a side's blocks, or single lines, then Save. Once no conflict is left, the button under the files finishes the merge.</p>
   <video class="shot" data-src="guide/conflict.mp4" poster="guide/conflict.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="A conflicted file in the merge tool, both sides picked, saved, then the merge committed"></video>
   <p class="cli">On the command line: <code>git mergetool</code> · <code>git merge --continue</code></p>
 
