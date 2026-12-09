@@ -787,7 +787,7 @@ export function conflictLine(): (Node | string)[] {
 
 export const amending = () => $("amend").classList.contains("on");
 
-// set while a commit runs, its refresh included: a second click or Ctrl+Enter meanwhile would find nothing to commit
+// set while a commit, Continue or Skip runs, its refresh included: a second click or Ctrl+Enter meanwhile would find nothing left to do
 let committing = false;
 
 export function renderCommitBtn() {
@@ -800,7 +800,7 @@ export function renderCommitBtn() {
   if (opInfo) {
     const left = conflictCount(), c = $("op-continue");
     label(c, ICONS.check, opInfo.state === "merge" ? "Commit and merge" : "Continue");
-    c.classList.toggle("off", left > 0);
+    c.classList.toggle("off", committing || left > 0);
     c.title = left ? `Resolve the ${plural(left, "conflicted file")} first` : emptyStep() ? "Nothing left to commit in this step: Continue skips it" : "";
     $("op-skip").hidden = opInfo.state === "merge";
   }
@@ -815,14 +815,20 @@ export function renderCommitBtn() {
 export async function commit() {
   const amend = amending();
   if (($("commit-btn") as HTMLButtonElement).disabled) return;
-  committing = true;
-  renderCommitBtn();
-  const ok = await gitOp(amend ? "amend" : "commit", getMsg()).finally(() => (committing = false));
-  if (ok) {
+  if (await commitOp(amend ? "amend" : "commit", getMsg())) {
     $("amend").classList.remove("on");
     setMsg("");
     // back to the graph, where the commit landed; unsaved edits keep their diff open
     if (diffFile && !diffFile.dirty && !hist) closeDiff();
   }
+}
+
+/** git `op` run unless a commit, Continue or Skip still runs, its buttons off until it and its refresh are done: whether it ran and went through. */
+export async function commitOp(op: string, arg = "") {
+  if (committing) return false;
+  committing = true;
   renderCommitBtn();
+  const ok = await gitOp(op, arg).finally(() => (committing = false));
+  renderCommitBtn();
+  return ok;
 }
