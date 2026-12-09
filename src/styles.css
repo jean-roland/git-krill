@@ -418,7 +418,7 @@ body.home main { grid-template-columns: 1fr; }
 #sidebar summary .add.busy svg { animation: spin 0.8s linear infinite; }
 /* the same size drawn: + spans 14 of its 24 units, the sync arrows 18 */
 #sidebar summary .add.a svg { width: 18px; height: 18px; }
-#sidebar summary .add.sync svg, #sidebar summary .add.user svg { width: 14px; height: 14px; }
+#sidebar summary .add.sync svg, #sidebar summary .add.user svg, #sidebar summary .add.branch svg { width: 14px; height: 14px; }
 #sidebar details.hidden-remote > summary, #sidebar .item.hidden-ref { opacity: 0.5; }
 /* a file open: the sidebar folds to its section icons; peeking, it spreads over the diff */
 main.rail { grid-template-columns: 40px 1fr var(--details-w, 400px); }

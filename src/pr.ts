@@ -125,10 +125,34 @@ export const toggleMineOnly = () => store(mineKey(), isMineOnly() ? "0" : "1");
 /** Whether `me` opened `pr`, is assigned to it or is asked to review it. */
 const isMine = (pr: Pr, me: string) => pr.author?.login === me || !!pr.assignees?.some((u) => u?.login === me) || !!pr.reviewRequests?.some((u) => u.login === me);
 
-/** The pull requests the sidebar lists: all, or the signed-in account's with Mine on, all until its login is known. */
-function shownPrs(p: Pulls) {
+/** `p`'s pull requests, with Mine on the signed-in account's only: all until its login is known. */
+function mineOf(p: Pulls) {
   const me = isMineOnly() ? myLogin(p.slug.split("/")[0]) : "";
   return me ? p.list.filter((pr) => isMine(pr, me)) : p.list;
+}
+
+const baseKey = () => `pr-base:${repo}`;
+/** The target branch the sidebar lists the pull requests into, "" for every one. */
+export const prBase = () => store(baseKey()) ?? "";
+export const setPrBase = (base: string) => store(baseKey(), base);
+
+/** The pull requests of `list` into target branch `base`, all for "". */
+const intoBase = (list: Pr[], base: string) => (base ? list.filter((pr) => pr.baseRefName === base) : list);
+
+/** The pull requests the sidebar lists: the Mine filter's, into the filtered target branch. */
+const shownPrs = (p: Pulls) => intoBase(mineOf(p), prBase());
+
+/** How many pull requests the sidebar lists with Mine off. */
+export const everyonesCount = () => intoBase(pulls.get(repo)?.list ?? [], prBase()).length;
+
+/** The target branch menu: every target branch of this repository's pull requests, with as many as the sidebar would list, the filtered one ticked. */
+export function baseItems(pick: (base: string) => void): MenuItem[] {
+  const p = pulls.get(repo);
+  if (!p) return [];
+  const mine = mineOf(p), now = prBase();
+  const item = (label: string, base: string): MenuItem => [`${label} (${intoBase(mine, base).length})${base === now ? "  ✓" : ""}`, () => pick(base)];
+  const bases = [...new Set(p.list.map((pr) => pr.baseRefName))].sort();
+  return [{ title: "Target branch", icon: ICONS.branch }, item("Every branch", ""), null, ...bases.map((b) => item(b, b))];
 }
 
 /** The count on the sidebar's Pull requests header, of the ones it lists; null while gh is asked. */

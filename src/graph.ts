@@ -3,9 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { layoutGraph } from "./core.js";
 import { closeRebase, ontoRange, openRebase, rebaseRange } from "./rebase";
 import { Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, opInfo, openRepo, paintRepoName, pull, push, pushBranch, pushTo, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
-import { $, COLORS, ICONS, MenuItem, ask, askName, basename, copy, dateTimeText, dialog, h, hideBanner, ico, input, mod, plural, popup, say, short, showBanner, spriteId, store, svg, toast } from "./ui";
+import { $, COLORS, ICONS, MenuItem, ask, askName, basename, copy, dateTimeText, dialog, h, hideBanner, ico, input, mod, plural, popup, say, short, showBanner, showMenu, spriteId, store, svg, toast } from "./ui";
 import { dropTerm } from "./terminal";
-import { closePr, isMineOnly, mergedHeads, newPr, prChip, prCount, prItems, prOf, prRows, pullsHere, toggleMineOnly } from "./pr";
+import { baseItems, closePr, everyonesCount, isMineOnly, mergedHeads, newPr, prBase, prChip, prCount, prItems, prOf, prRows, pullsHere, setPrBase, toggleMineOnly } from "./pr";
 import { conflictCount, conflictLine, fileCounts, opLine, renderPanel, wipFiles } from "./panel";
 
 type Label = { name: string; tag: boolean; head: boolean; local: boolean; remotes: string[] };
@@ -388,17 +388,24 @@ export function trimReach() {
 }
 
 /** A button on a section's header, shown on hover: by default its +, adding one more of what it lists; `icon` an ICONS key, its class too. */
-function addButton(d: HTMLElement, title: string, add: () => unknown, icon = "a") {
+function addButton(d: HTMLElement, title: string, add: (b: HTMLElement) => unknown, icon = "a") {
   // the fold stays as it is
-  d.querySelector("summary .n")!.after(h("button", { className: `add ${icon}`, title, innerHTML: svg(ICONS[icon]), onclick: (e: Event) => (e.preventDefault(), e.stopPropagation(), add()) }));
+  d.querySelector("summary .n")!.after(h("button", { className: `add ${icon}`, title, innerHTML: svg(ICONS[icon]), onclick: (e: Event) => (e.preventDefault(), e.stopPropagation(), add(e.currentTarget as HTMLElement)) }));
   return d;
 }
 
-/** The Pull requests section `d` with its + and, left of it, its Mine button: shown while on, as its count is then a part. */
+/** The Pull requests section `d` with its + and, left of it, its Mine and target branch filters: shown while on, as its count is then a part. */
 function prSection(d: HTMLElement) {
-  const mine = isMineOnly();
-  const tip = mine ? `Show every pull request (${pullsHere()?.list.length ?? 0})` : "Show only mine: opened by me, assigned to me or waiting for my review";
-  addButton(d, tip, () => keepHeader("pulls", () => (toggleMineOnly(), renderSide())), "user").querySelector(".add.user")!.classList.toggle("on", mine);
+  const mine = isMineOnly(), base = prBase();
+  const filter = (change: () => unknown) => keepHeader("pulls", () => (change(), renderSide()));
+  const baseTip = base ? `Only the pull requests into ${base}: pick another target branch` : "Show only the pull requests into one target branch";
+  const pickBase = (b: HTMLElement) => {
+    const r = b.getBoundingClientRect();
+    showMenu(baseItems((to) => filter(() => setPrBase(to))), r.left, r.bottom, b);
+  };
+  addButton(d, baseTip, pickBase, "branch").querySelector(".add.branch")!.classList.toggle("on", !!base);
+  const mineTip = mine ? `Show everyone's pull requests (${everyonesCount()})` : "Show only mine: opened by me, assigned to me or waiting for my review";
+  addButton(d, mineTip, () => filter(toggleMineOnly), "user").querySelector(".add.user")!.classList.toggle("on", mine);
   return addButton(d, "Create a pull request from the checked out branch", newPr);
 }
 

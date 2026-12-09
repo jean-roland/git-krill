@@ -43,7 +43,8 @@ before(async () => {
     const run = (name, conclusion) => ({ __typename: "CheckRun", name, workflowName: "CI", status: "COMPLETED", conclusion, detailsUrl: "https://github.invalid/krill/tides/actions/1" });
     writeFileSync(join(gh, "prs.json"), JSON.stringify([
       pr(7, "feature/moon", "Follow the moon", { body: "The tide **follows** the moon:\n\n- a lunar day\n- `12 * 2 + 1`", statusCheckRollup: [run("build", "SUCCESS"), run("test", "FAILURE")] }),
-      pr(8, "docs/tides", "Document the tides", { isDraft: true, statusCheckRollup: [{ __typename: "CheckRun", name: "build", workflowName: "CI", status: "IN_PROGRESS", conclusion: "" }], reviewRequests: [{ login: "krill-e2e" }] }),
+      // into another branch than main, for the target branch filter
+      pr(8, "docs/tides", "Document the tides", { baseRefName: "feature/moon", isDraft: true, statusCheckRollup: [{ __typename: "CheckRun", name: "build", workflowName: "CI", status: "IN_PROGRESS", conclusion: "" }], reviewRequests: [{ login: "krill-e2e" }] }),
       // a fork's main: not this clone's main
       pr(6, "main", "From a fork", { isCrossRepository: true, headRefOid: sha("fix/typo"), assignees: [{ login: "krill-e2e" }] }),
     ]));
@@ -95,6 +96,21 @@ test("Mine lists only the pull requests the signed-in account is asked to review
   assert.equal(await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "2" && document.querySelector('#sidebar [data-key="pulls"] summary .add.user.on') && [...document.querySelectorAll('#sidebar [data-key="pulls"] .item .label')].map((l) => l.textContent).join(", ")), "Document the tides, From a fork");
   await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.user').click());
   await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "3" && !document.querySelector('#sidebar [data-key="pulls"] .add.user.on'));
+});
+
+test("the target branch menu lists only the pull requests into the branch picked, Mine cutting them further", async () => {
+  await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.branch').click());
+  assert.deepEqual(await k.until(() => !document.querySelector("#menu").hidden && [...document.querySelectorAll("#menu button")].map((b) => b.textContent)), ["Every branch (3)  ✓", "feature/moon (1)", "main (2)"]);
+  await k.click("#menu button", "main (2)");
+  assert.equal(await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "2" && document.querySelector('#sidebar [data-key="pulls"] summary .add.branch.on') && [...document.querySelectorAll('#sidebar [data-key="pulls"] .item .label')].map((l) => l.textContent).join(", ")), "Follow the moon, From a fork");
+  // Mine as well: the counts are of what each choice would list
+  await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.user').click());
+  assert.equal(await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "1" && document.querySelector('#sidebar [data-key="pulls"] summary .add.user').title), "Show everyone's pull requests (2)");
+  await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.branch').click());
+  assert.deepEqual(await k.until(() => !document.querySelector("#menu").hidden && [...document.querySelectorAll("#menu button")].map((b) => b.textContent)), ["Every branch (2)", "feature/moon (1)", "main (1)  ✓"]);
+  await k.click("#menu button", "Every branch");
+  await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.user').click());
+  await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "3" && !document.querySelector('#sidebar [data-key="pulls"] summary .add.on'));
 });
 
 test("a pull request shows its checks, description, review thread and files, the page and the files in one frame", async () => {
