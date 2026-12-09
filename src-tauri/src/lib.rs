@@ -2404,7 +2404,8 @@ fn rebase_interactive(repo: &str, base: &str, steps: &str) -> Result<String, Str
         if let ([msg], false) = (msg, verb == "drop") {
             let file = dir.join(format!("{i}.msg"));
             std::fs::write(&file, msg).map_err(|e| e.to_string())?;
-            todo += &format!("exec git commit --amend --only -q -F {}\n", sh_quote(&file.to_string_lossy()));
+            // an empty commit too, as one made with --allow-empty: git would stop the rebase on it
+            todo += &format!("exec git commit --amend --only --allow-empty -q -F {}\n", sh_quote(&file.to_string_lossy()));
         }
     }
     let plan = dir.join("todo");

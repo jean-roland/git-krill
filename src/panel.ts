@@ -523,7 +523,9 @@ function fileStats(files: Change[]) {
 /** The commits from HEAD down to `c` on its first-parent line, newest first, that rewording `c` replays; null when a merge is among them, `c` is off that line or has no parent loaded. */
 function rewordRange(c: Commit) {
   const parent = commits.find((p) => p.hash === c.parents[0]);
-  return parent ? rebaseRange(parent) : null;
+  const range = parent ? rebaseRange(parent) : null;
+  // another branch's commit off a commit of this line: the range is this line's, without it
+  return range?.[range.length - 1].hash === c.hash ? range : null;
 }
 
 /** `c`'s message set to `msg`: HEAD amended, an older commit through a rebase replaying the ones after it as they are. */

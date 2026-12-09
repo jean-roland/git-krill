@@ -25,13 +25,27 @@ test("an interactive rebase squashes a commit, the changes kept aside and back",
 test("an older commit of the branch is reworded in place, the commits after it replayed as they were", async () => {
   const dir = repo(({ git, commit, write }) => {
     for (const n of ["zero", "one", "two", "three"]) {
+      // an empty one: git refuses to amend it unless told
+      if (n === "one") {
+        git("commit", "-q", "--allow-empty", "-m", n);
+        continue;
+      }
       write(`${n}.md`, `${n}\n`);
       git("add", ".");
       commit(n);
     }
+    // a commit of another branch, off this one's first commit
+    git("checkout", "-qb", "side", "HEAD~3");
+    write("side.md", "side\n");
+    git("add", ".");
+    commit("side");
+    git("checkout", "-q", "main");
   });
   await k.quit();
   k = await launch(dir);
+  await k.click("#graph .row", "side");
+  await k.until(() => document.getElementById("commit-summary")?.textContent === "side");
+  assert.equal(await k.js(() => document.querySelector("#commit-msg .edit")), null);
   await k.click("#graph .row", "one");
   await k.until(() => document.getElementById("commit-summary")?.textContent === "one");
   assert.equal(await k.js(() => document.querySelector("#commit-msg .edit").title), "Reword (double-click): rewrites the 2 commits after it too");
