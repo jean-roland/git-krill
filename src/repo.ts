@@ -395,12 +395,14 @@ export function push() {
   return pushBranch(status?.branch ?? "");
 }
 
-/** Push `branch` where git would; with no upstream, a banner asks where to first. One not checked out goes by its name. */
-export function pushBranch(branch: string) {
-  const mine = branch === (status?.branch ?? ""), r = findRef(`refs/heads/${branch}`), up = r?.upstream ?? "";
-  // git's own push, but for an upstream of another name on the remote it pushes to, as a repo tool's branch following main: git refuses it, push-branch sends it under its own name
-  const refused = !!up && !!r?.push && r.push !== up && splitRemote(r.push)[0] === splitRemote(up)[0];
+/** Push `branch` where git would, or under its own name where git refuses its upstream's other name, asked first while that is new; with no upstream, a banner asks where to first. One not checked out goes by its name. */
+export async function pushBranch(branch: string) {
+  const mine = branch === (status?.branch ?? ""), r = findRef(`refs/heads/${branch}`), up = r?.upstream ?? "", to = r?.push ?? "";
+  // an upstream of another name on the remote it pushes to, as a repo tool's branch following main: git refuses it, push-branch sends it under its own name
+  const refused = !!up && !!to && to !== up && splitRemote(to)[0] === splitRemote(up)[0];
   if (mine && (!branch || (up && !refused))) return gitOp("push");
+  // its first push there makes a branch git was not asked for, as a local master following origin/main would
+  if (refused && !findRef(`refs/remotes/${to}`) && !(await ask(`Push ${branch} to ${to}?\nIt follows ${up}, another name, which git does not push to. This creates ${to}, where its next pushes go too.`, "Push"))) return false;
   if (up) return gitOp("push-branch", branch);
   // by name: the branch the banner asked about, whichever is checked out by then
   pushBanner(branch, `Where should "${branch}" push to and pull from?`, refs.remotes.includes("origin") ? "origin" : refs.remotes[0], (remote, to) => gitOp("push-branch-upstream", [remote, `${branch}:${to}`]));

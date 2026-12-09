@@ -30,7 +30,10 @@ test("a branch following another name, as a repo tool's, pushes under its own na
   // never pushed: what the push sends
   assert.equal(await k.until(() => document.getElementById("ahead").textContent), "1");
   assert.equal(await k.js(() => document.getElementById("push").title), "Push to origin/topic");
+  // its first push there makes the branch: asked first
   await k.click('[data-op="push"]');
+  assert.equal(await k.until(() => !document.getElementById("dialog").hidden && document.querySelector("#dialog .dlg-head b")?.textContent), "Push topic to origin/topic?");
+  await k.click("#dialog button.primary", "Push");
   await k.until(() => document.getElementById("ahead").textContent === "");
   assert.equal(git("ls-remote", "origin", "refs/heads/topic").split("\t")[0], git("rev-parse", "topic"));
   assert.equal(git("rev-parse", "--abbrev-ref", "topic@{upstream}"), "origin/main");

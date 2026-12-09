@@ -343,6 +343,8 @@ test("a branch not checked out pulls by fast-forward from its menu; its push, re
   await refresh();
   await k.menu('#sidebar [data-key="local"] .item', fix);
   await k.click("#menu button", "Push");
+  // its first push there makes the branch: asked first
+  await k.click("#dialog button.primary", "Push");
   await toast(`Pushed ${fix}`);
   assert.equal(git(dir, "ls-remote", "origin.git", `refs/heads/${fix}`).split("\t")[0], git(top, "rev-parse", fix).trim());
   assert.equal(git(dir, "ls-remote", "origin.git", "refs/heads/main"), main);
