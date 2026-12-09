@@ -397,11 +397,12 @@ function addButton(d: HTMLElement, title: string, add: (b: HTMLElement) => unkno
 /** The Pull requests section `d` with its + and, left of it, its Mine and target branch filters: shown while on, as its count is then a part. */
 function prSection(d: HTMLElement) {
   const mine = isMineOnly(), base = prBase();
-  const filter = (change: () => unknown) => keepHeader("pulls", () => (change(), renderSide()));
+  // the target branch menu closed too: its counts follow Mine
+  const filter = (change: () => unknown) => (($("menu").hidden = true), keepHeader("pulls", () => (change(), renderSide())));
   const baseTip = base ? `Only the pull requests into ${base}: pick another target branch` : "Show only the pull requests into one target branch";
   const pickBase = (b: HTMLElement) => {
-    const r = b.getBoundingClientRect();
-    showMenu(baseItems((to) => filter(() => setPrBase(to))), r.left, r.bottom, b);
+    const r = b.getBoundingClientRect(), items = baseItems((to) => filter(() => setPrBase(to)));
+    if (items.length) showMenu(items, r.left, r.bottom, b);
   };
   addButton(d, baseTip, pickBase, "branch").querySelector(".add.branch")!.classList.toggle("on", !!base);
   const mineTip = mine ? `Show everyone's pull requests (${everyonesCount()})` : "Show only mine: opened by me, assigned to me or waiting for my review";

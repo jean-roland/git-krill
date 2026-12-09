@@ -151,7 +151,8 @@ export function baseItems(pick: (base: string) => void): MenuItem[] {
   if (!p) return [];
   const mine = mineOf(p), now = prBase();
   const item = (label: string, base: string): MenuItem => [`${label} (${intoBase(mine, base).length})${base === now ? "  ✓" : ""}`, () => pick(base)];
-  const bases = [...new Set(p.list.map((pr) => pr.baseRefName))].sort();
+  // the filtered branch listed even once its last pull request is gone, ticked
+  const bases = [...new Set(p.list.map((pr) => pr.baseRefName)).add(now)].filter(Boolean).sort();
   return [{ title: "Target branch", icon: ICONS.branch }, item("Every branch", ""), null, ...bases.map((b) => item(b, b))];
 }
 
