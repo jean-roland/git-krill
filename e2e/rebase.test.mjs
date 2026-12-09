@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -19,6 +20,30 @@ test("an interactive rebase squashes a commit, the changes kept aside and back",
   await k.until(() => document.querySelector("#graph .row.row-head")?.textContent.includes("chore: move to the 2024 edition"));
   // the uncommitted changes went into a stash for the rebase and came back
   await k.until(() => [...document.querySelectorAll("#graph .row.wip")].some((r) => /\d/.test(r.textContent)));
+});
+
+test("an older commit of the branch is reworded in place, the commits after it replayed as they were", async () => {
+  const dir = repo(({ git, commit, write }) => {
+    for (const n of ["zero", "one", "two", "three"]) {
+      write(`${n}.md`, `${n}\n`);
+      git("add", ".");
+      commit(n);
+    }
+  });
+  await k.quit();
+  k = await launch(dir);
+  await k.click("#graph .row", "one");
+  await k.until(() => document.getElementById("commit-summary")?.textContent === "one");
+  assert.equal(await k.js(() => document.querySelector("#commit-msg .edit").title), "Reword (double-click): rewrites the 2 commits after it too");
+  // shown on hover only
+  await k.js(() => document.querySelector("#commit-msg .edit").click());
+  await k.js(() => (document.querySelector("#commit-msg input.msg-in").value = "TIDE-42 one"));
+  await k.click("#commit-msg .edit-btns button", "Update message");
+  await k.until(() => [...document.querySelectorAll("#graph .row")].some((r) => r.textContent.includes("TIDE-42 one")));
+  const git = (...args) => execFileSync("git", args, { cwd: dir }).toString();
+  assert.deepEqual(git("log", "--format=%s").trim().split("\n"), ["three", "two", "TIDE-42 one", "zero"]);
+  // the commits after it keep their changes
+  assert.equal(git("show", "--format=", "--name-only", "HEAD~1").trim(), "two.md");
 });
 
 test("a commit ahead on the branch's own line is fast-forwarded to, not rebased onto, the changes kept", async () => {

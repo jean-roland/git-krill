@@ -3,7 +3,7 @@ import { Blob, Change, Commit, commits, fakeCommit, gitOp, headHash, isHead, lfs
 import { $, ICONS, MenuItem, ask, avatar, basename, copy, dateTimeText, h, ico, input, mod, onCtrlEnter, label, plural, popup, say, shaLink, short, store, svg, warnOnce } from "./ui";
 import { DiffSource, cancelOpen, closeDiff, confirmDiscard, diffFile, hist, merging, openDiff, openHistory, openInEditor } from "./diff";
 import { discardSubmodule, linkRemote, openSubmodule, webUrl } from "./graph";
-import { planOpen } from "./rebase";
+import { planOpen, rebaseRange } from "./rebase";
 
 type Dir = { dirs: Map<string, Dir>; files: Change[] };
 export const SORTS: Record<string, string> = { "": "A–Z", desc: "Z–A", status: "Status" };
@@ -520,9 +520,23 @@ function fileStats(files: Change[]) {
   });
 }
 
-/** Swap the HEAD commit's message for an editor that rewrites it in place. */
+/** The commits from HEAD down to `c` on its first-parent line, newest first, that rewording `c` replays; null when a merge is among them, `c` is off that line or has no parent loaded. */
+function rewordRange(c: Commit) {
+  const parent = commits.find((p) => p.hash === c.parents[0]);
+  return parent ? rebaseRange(parent) : null;
+}
+
+/** `c`'s message set to `msg`: HEAD amended, an older commit through a rebase replaying the ones after it as they are. */
+function reword(c: Commit, msg: string) {
+  if (isHead(c)) return gitOp("reword", msg);
+  const range = rewordRange(c);
+  if (!range) return say("Reword: a merge sits between this commit and the checked out one", true);
+  const steps = [...range].reverse().map((r) => (r.hash === c.hash ? ["pick", r.hash, msg] : ["pick", r.hash]));
+  return gitOp("rebase-interactive", [c.parents[0], JSON.stringify(steps)]);
+}
+
+/** Swap commit `c`'s message for an editor that rewrites it. */
 function editMessage(c: Commit, msg: string) {
-  if (!isHead(c)) return say("only the checked out commit can be reworded", true);
   rewording = c.hash;
   $("commit-msg").ondblclick = null;
   const [s, d] = splitMsg(msg);
@@ -533,7 +547,7 @@ function editMessage(c: Commit, msg: string) {
   const update = async () => {
     const m = joinMsg(summary.value, desc.value);
     if (!m) return say("empty commit message", true);
-    await gitOp("reword", m);
+    await reword(c, m);
   };
   summary.oninput = () => countLeft(summary, left);
   countLeft(summary, left);
@@ -717,14 +731,17 @@ async function renderCommitDetails(n: number) {
       rewording = "";
       const [summary, desc] = splitMsg(msg);
       // the open rebase plan owns the messages until it runs: Edit stays, greyed
-      const locked = planOpen(), reword = view.author && isHead(view.c) ? () => editMessage(view.c, msg) : null;
+      // an older commit of the checked out branch too: the commits after it are replayed
+      const after = isHead(view.c) ? [] : rewordRange(view.c)?.slice(0, -1);
+      const locked = planOpen(), edit = view.author && after ? () => editMessage(view.c, msg) : null;
+      const tip = after?.length ? `Reword (double-click): rewrites the ${plural(after.length, "commit")} after it too` : "Reword (double-click)";
       $("commit-msg").classList.remove("editing");
       $("commit-msg").replaceChildren(
         h("div", { id: "commit-summary", textContent: summary }),
         h("div", { id: "commit-desc", textContent: desc }),
-        ...(reword ? [h("button", { className: `edit${locked ? " off" : ""}`, innerHTML: svg(ICONS.m), title: locked ? "Close the interactive rebase to edit here" : "Reword (double-click)", onclick: reword }, "Edit")] : []),
+        ...(edit ? [h("button", { className: `edit${locked ? " off" : ""}`, innerHTML: svg(ICONS.m), title: locked ? "Close the interactive rebase to edit here" : tip, onclick: edit }, "Edit")] : []),
       );
-      $("commit-msg").ondblclick = locked ? null : reword;
+      $("commit-msg").ondblclick = locked ? null : edit;
     }
     $("commit-author").replaceChildren(...(view.author ? authorBlock(view.author, info.email, info.sign) : []));
     $("commit-stats").replaceChildren(...fileStats(info.files));
