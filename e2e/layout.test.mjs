@@ -135,13 +135,18 @@ test("Option+S as macOS sends it, ß by the S key's place: typed in a field, Spl
   await k.until(() => document.querySelector("[data-mode].on")?.dataset.mode === "split");
 });
 
-test("a section folded at the sidebar's bottom keeps its header under the pointer, the blank space under it gone once scrolled back up", async () => {
+test("a section folded at the sidebar's bottom keeps its header under the pointer, the blank space under it gone once scrolled back up; its scrollbar widens it, not its rows", async () => {
   // the diff open: the sidebar is a rail
   await k.keys("\uE00C");
   await k.until(() => !document.querySelector("main.rail"));
   const top = () => k.js(() => document.querySelector('#sidebar [data-key="tags"] > summary').getBoundingClientRect().top);
+  // the widths of the rows, the sidebar, and the grip's place
+  const widths = () => k.js(() => [document.querySelector('#sidebar [data-key="tags"] > summary').offsetWidth, document.getElementById("sidebar").offsetWidth, document.getElementById("sidebar-grip").getBoundingClientRect().left]);
+  const [row, side, grip] = await widths();
   await k.click('#sidebar [data-key="tags"] > summary');
   await k.until(() => document.querySelectorAll('#sidebar [data-key="tags"] .item').length === 60);
+  // its scrollbar widens the sidebar, not its rows: the grip follows
+  assert.deepEqual(await widths(), [row, side + 14, grip + 14]);
   // its header at the sidebar's top: folded, the rest fits the sidebar
   await k.js(() => (document.getElementById("sidebar").scrollTop += document.querySelector('#sidebar [data-key="tags"] > summary').getBoundingClientRect().top - document.getElementById("sidebar").getBoundingClientRect().top));
   const was = await top();
@@ -152,4 +157,5 @@ test("a section folded at the sidebar's bottom keeps its header under the pointe
   assert.equal(await top(), was);
   await k.js(() => (document.getElementById("sidebar").scrollTop = 0));
   await k.until(() => document.getElementById("sidebar").scrollHeight === document.getElementById("sidebar").clientHeight);
+  assert.deepEqual(await widths(), [row, side, grip]);
 });

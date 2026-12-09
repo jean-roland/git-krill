@@ -216,7 +216,12 @@ resizer($("graph-grip"), $("graph"), "graph-width", (m) => Math.max(64, Math.min
 new ResizeObserver(() => scrollLanes()).observe($("graph-grip").parentElement!);
 $("graph").onwheel = wheelLanes;
 $("lane-bar").onscroll = laneBarScrolled;
-resizer($("sidebar-grip"), main, "sidebar-width", (m) => Math.min(480, Math.max(160, m.clientX)), "--sidebar-w");
+// the width of the sidebar's rows: its scrollbar, while it shows, widens it past the pointer
+resizer($("sidebar-grip"), main, "sidebar-width", (m) => Math.min(480, Math.max(160, m.clientX - (parseFloat(getComputedStyle(main).getPropertyValue("--side-bar")) || 0))), "--sidebar-w");
+// the sidebar widens by its scrollbar while it shows one, its rows keeping their width: they are redrawn, folded, cut by a filter, or the sidebar resized
+const sideScrolls = () => main.classList.toggle("side-scrolls", $("sidebar").scrollHeight > $("sidebar").clientHeight);
+new MutationObserver(sideScrolls).observe($("sidebar"), { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "style"] });
+new ResizeObserver(sideScrolls).observe($("sidebar"));
 // the folded sidebar slides open over the diff while the pointer rests on it, or at once on a click; its rows stay until it is folded back
 let peeking = 0;
 const peek = (on: boolean) => (clearTimeout(peeking), $("sidebar").classList.toggle("open", on), on && $("sidebar").classList.add("peek"));
