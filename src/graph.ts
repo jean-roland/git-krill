@@ -362,6 +362,29 @@ export function renderSide() {
     addButton(section("pulls", "Pull requests", pullsHere()?.list.length ?? null, prRows, true, "pr", "Pull requests opened for this repository"), "Create a pull request from the checked out branch", newPr),
     workspace,
   );
+  trimReach();
+}
+
+// how far down the sidebar scrolls at least, in px, blank past its last section: a fold or a filter that took rows away keeps its header in place with it
+let reach = 0;
+const setReach = (px: number) => ((reach = px), $("sidebar").style.setProperty("--reach", `${px}px`));
+
+/** Run `change`, then scroll the sidebar so section `key`'s header shows where it did, blank space past the last section making up for rows gone. */
+export function keepHeader(key: string, change: () => void) {
+  const side = $("sidebar"), header = () => side.querySelector(`details[data-key="${CSS.escape(key)}"] > summary`);
+  const was = header()?.getBoundingClientRect().top;
+  change();
+  const now = header()?.getBoundingClientRect().top;
+  if (was === undefined || now === undefined) return;
+  const to = side.scrollTop + now - was;
+  if (to + side.clientHeight > side.scrollHeight) setReach(to + side.clientHeight);
+  side.scrollTop = to;
+}
+
+/** Cut the blank space past the sidebar's last section down to what shows of it: nothing moves. */
+export function trimReach() {
+  const side = $("sidebar"), shown = side.scrollTop + side.clientHeight;
+  if (reach > shown) setReach(side.scrollTop ? shown : 0);
 }
 
 /** A button on a section's header, shown on hover: by default its +, adding one more of what it lists; `icon` an ICONS key, its class too. */

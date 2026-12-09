@@ -346,7 +346,9 @@ body.home main { grid-template-columns: 1fr; }
 .recent:hover button { visibility: visible; }
 
 /* branches sidebar */
-#sidebar { border-left: none; border-right: 1px solid var(--border); overflow: auto; padding-bottom: 10px; font-size: 14px; }
+#sidebar { position: relative; border-left: none; border-right: 1px solid var(--border); overflow: auto; padding-bottom: 10px; font-size: 14px; }
+/* the sidebar scrolls at least to --reach: a folded header keeps its place */
+#sidebar::after { content: ""; position: absolute; top: 0; width: 1px; height: var(--reach, 0px); pointer-events: none; }
 #sidebar summary {
   padding: 10px 10px 5px;
   font-size: 12px;
