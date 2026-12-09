@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started – Git Krill</title>
+<meta name="description" content="Getting started with Git Krill, for people who know the git command line: where each everyday command lives in the window, with a short clip for each.">
+<link rel="canonical" href="https://jean-roland.github.io/git-krill/guide.html">
+<link rel="icon" type="image/png" href="logo.png">
+<style>
+:root { --bg: #1b1f27; --panel: #232832; --raised: #2c323d; --border: #374050; --text: #e4e8ef; --dim: #8c95a6; --accent: #1a9ea6; }
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; color: var(--text); background: var(--bg); font: 17px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+main { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+.top { display: flex; align-items: center; gap: 12px; padding: 20px 0; font-weight: 600; }
+.top a { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
+.top img { width: 32px; height: 32px; }
+.top .dl { margin-left: auto; font-weight: 400; font-size: 15px; }
+h1 { margin: 40px 0 12px; font-size: 40px; font-weight: 650; letter-spacing: -0.5px; }
+.lead { max-width: 760px; margin: 0 0 40px; font-size: 19px; color: var(--dim); }
+h2 { margin: 64px 0 8px; font-size: 26px; }
+/* what each section replaces on the command line: small, for those who know it */
+.cli { margin-top: 14px; color: var(--dim); font-size: 14px; }
+.cli code { font-size: 13px; }
+p, ol, ul { max-width: 760px; }
+.shot { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 20px 60px #0008; }
+video.shot { margin-top: 20px; cursor: pointer; }
+/* the tour's numbers, placed over the screenshot in % of its size */
+/* positioned, it paints over what follows: room for its shadow */
+.tour { position: relative; margin-bottom: 72px; }
+.tour b { position: absolute; display: grid; place-items: center; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 16px; box-shadow: 0 0 0 3px var(--bg); }
+.legend b { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 6px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 14px; }
+.legend { padding: 0; list-style: none; }
+.legend li { margin-bottom: 10px; }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 16px 0 0; padding: 0; max-width: none; list-style: none; }
+.features li { padding: 16px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font-size: 15px; color: var(--dim); }
+.features b { display: block; margin-bottom: 2px; font-size: 17px; color: var(--text); }
+/* the app's own icons, in its accent */
+.features svg { display: block; width: 26px; height: 26px; margin-bottom: 10px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+table { width: 100%; max-width: 860px; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+th { color: var(--dim); font-weight: 600; }
+td:first-child { white-space: nowrap; }
+code { padding: 1px 6px; border-radius: 5px; background: var(--raised); font: 14px "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+kbd { padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--panel); font: 14px system-ui, sans-serif; }
+footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--border); text-align: center; color: var(--dim); font-size: 14px; }
+@media (max-width: 600px) {
+  h1 { font-size: 32px; }
+  .tour b { width: 22px; height: 22px; margin: -11px 0 0 -11px; font-size: 13px; }
+  td:first-child { white-space: normal; }
+}
+</style>
+</head>
+<body>
+<main>
+  <nav class="top"><a href="./"><img src="logo.png" alt="" width="32" height="32">Git Krill</a><a class="dl" href="./">Download</a></nav>
+
+  <h1>Getting started</h1>
+  <p class="lead">Git Krill keeps your project's history and lets you save, compare, share and undo your work with a click. New to git? Read the few words below first. Already use git? Each section ends with the commands it replaces, and a cheat sheet closes the page.</p>
+
+  <h2 id="window">The window</h2>
+  <div class="tour">
+    <img class="shot" src="screenshots/graph.png" alt="Git Krill's window: tabs, toolbar, sidebar, commit graph and side panel" width="1600" height="1000">
+    <b style="left: 31.5%; top: 2.3%">1</b>
+    <b style="left: 26.5%; top: 7%">2</b>
+    <b style="left: 13%; top: 37%">3</b>
+    <b style="left: 20%; top: 13.2%">4</b>
+    <b style="left: 80%; top: 55%">5</b>
+  </div>
+  <ol class="legend">
+    <li><b>1</b>Tabs: one project each. <kbd>Ctrl</kbd>+<kbd>O</kbd> opens a project folder, <kbd>Ctrl</kbd>+<kbd>N</kbd> downloads one from a server.</li>
+    <li><b>2</b>The toolbar: Undo and Redo, Fetch, Pull and Push to sync with the server, Stash and Pop to set changes aside, and a terminal.</li>
+    <li><b>3</b>The sidebar: branches, remotes, tags, stashes, worktrees, submodules and pull requests. A click finds the item in the graph, a double-click switches to it, a right-click lists everything else.</li>
+    <li><b>4</b>The graph: every commit, newest on top, with its branches and tags. The <i>WIP</i> row on top holds the changes you have not committed yet: click it to commit them.</li>
+    <li><b>5</b>The side panel: the files of the WIP or of the commit you clicked. Click a file to see its changes in the middle.</li>
+  </ol>
+
+  <h2 id="words">Git in a few words</h2>
+  <ul class="features">
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><b>Repository</b>A project folder whose history is kept by git.</li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v6M12 16v6"/></svg><b>Commit</b>A saved version of the project, with a message saying what changed.</li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><b>Staging</b>You edit files as usual. Before a commit, you pick which changes go in it: they are staged.</li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9"/></svg><b>Branch</b>A line of work with its own commits, so that work in progress stays apart.
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 9a4.5 4.5 0 0 1 .5 9z"/></svg><b>Remote</b>A copy of the repository on a server. Fetch looks at it, Pull brings its new commits down, Push sends yours up.</li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21V9a9 9 0 0 0 9 9"/></svg><b>Merge and rebase</b>Two ways to bring the commits of one branch into another.</li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20zM12 10v5M12 18h.01"/></svg><b>Conflict</b>Two branches changed the same lines: git asks you which version to keep.</li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg><b>Stash</b>Changes put aside without a commit, to bring back later.</li>
+  </ul>
+
+  <h2 id="commit">Save your work</h2>
+  <p>Click the WIP row, then a file to see its changes. Stage hunk takes one block of changes. To take a single line, point at it and click the + in the margin. Type a short summary of what you did, then Commit.</p>
+  <video class="shot" data-src="guide/commit.mp4" poster="guide/commit.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="A block of changes staged, then a single line, then committed and undone"></video>
+  <p class="cli">On the command line: <code>git status</code> · <code>git add -p</code> · <code>git commit</code></p>
+
+  <h2 id="history">Look back in time</h2>
+  <p>Click a commit to list the files it changed, and a file to see how. Hunk, Inline and Split change the layout. The search above the graph, or <kbd>Ctrl</kbd>+<kbd>F</kbd>, finds commits by message, author, hash or branch.</p>
+  <video class="shot" data-src="guide/history.mp4" poster="guide/history.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="A commit's files, a file's changes side by side, then the graph searched"></video>
+  <p class="cli">On the command line: <code>git log --graph</code> · <code>git show</code> · <code>git log --grep</code></p>
+
+  <h2 id="branches">Branches</h2>
+  <p>The + beside Local creates a branch and switches to it. Double-click a branch to switch to it. Right-click another branch to merge it into yours, or to rebase yours onto it. The same menu renames, pushes or deletes a branch.</p>
+  <video class="shot" data-src="guide/branches.mp4" poster="guide/branches.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="A branch created, another branch's merge menu, back on main, the new branch deleted"></video>
+  <p class="cli">On the command line: <code>git switch -c</code> · <code>git switch</code> · <code>git merge</code> · <code>git branch -d</code></p>
+
+  <h2 id="sync">Share your work</h2>
+  <p>Fetch looks for new commits on the server, and krill also does it every 5 minutes. Pull brings them into your branch, and Push sends yours. The counts on the buttons say how many commits wait each way. The arrow beside Pull picks how your commits and the server's combine. A first push asks where to send the branch.</p>
+  <p class="cli">On the command line: <code>git fetch</code> · <code>git pull</code> · <code>git push</code></p>
+
+  <h2 id="stash">Put changes aside</h2>
+  <p>Stash sets every change aside, new files included, and leaves the files as they were at the last commit. The stash shows in the graph and in the sidebar. Pop brings the last one back.</p>
+  <video class="shot" data-src="guide/stash.mp4" poster="guide/stash.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="The changes stashed, then popped back"></video>
+  <p class="cli">On the command line: <code>git stash -u</code> · <code>git stash pop --index</code></p>
+
+  <h2 id="rebase">Tidy up commits</h2>
+  <p>Right-click the commit just under the ones to tidy, then pick Interactive rebase. Drag rows to reorder them. Right-click a row to reword, squash or drop it, and <kbd>Ctrl</kbd> or <kbd>Shift</kbd> picks several. Start applies it all, and Undo takes it back.</p>
+  <video class="shot" data-src="guide/rebase.mp4" poster="guide/rebase.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="Two commits squashed into the one under them, then undone"></video>
+  <p class="cli">On the command line: <code>git rebase -i</code></p>
+
+  <h2 id="conflicts">Settle conflicts</h2>
+  <p>When a merge, a rebase or a pop changes the same lines as yours, it stops on a conflict. Conflicted files list first. Click one to open the merge tool: your version on the left, the incoming one on the right, the result below. Tick a side's blocks, or single lines, then Save. Once no conflict is left, the button under the files finishes the merge.</p>
+  <video class="shot" data-src="guide/conflict.mp4" poster="guide/conflict.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="A conflicted file in the merge tool, both sides picked, saved, then the merge committed"></video>
+  <p class="cli">On the command line: <code>git mergetool</code> · <code>git merge --continue</code></p>
+
+  <h2 id="blame">One file's past</h2>
+  <p>In a file's view, History lists the commits that changed it. Click one to see the file as it was then. Blame shows who last changed each line, and a click in its margin opens that commit.</p>
+  <video class="shot" data-src="guide/blame.mp4" poster="guide/blame.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="A file's history, an older version, then blame"></video>
+  <p class="cli">On the command line: <code>git log -p -- file</code> · <code>git blame</code></p>
+
+  <h2 id="prs">Pull requests</h2>
+  <p>A pull request asks, on GitHub, to merge a branch, and others review it there. With the <a href="https://cli.github.com/">GitHub CLI</a> signed in, the sidebar lists the open ones. Click one for its checks, description, reviews and files. Double-click to switch to its branch. The person icon on the section's header keeps only yours.</p>
+  <img class="shot" src="screenshots/pull-request.png" alt="A pull request with its checks, description, review thread and changed files" width="1600" height="1000" loading="lazy">
+  <p class="cli">On the command line: <code>gh pr list</code> · <code>gh pr checkout</code> · <code>gh pr create</code></p>
+
+  <h2 id="cheat">Command line cheat sheet</h2>
+  <p>Already know git? Each command and where it lives.</p>
+  <table>
+    <tr><th>You type</th><th>In krill</th></tr>
+    <tr><td><code>git status</code>, <code>git diff</code></td><td>Click the WIP row, then a file.</td></tr>
+    <tr><td><code>git add</code>, <code>git add -p</code></td><td>Stage on a file's row, Stage hunk above a hunk, or the + beside a line.</td></tr>
+    <tr><td><code>git commit</code></td><td>Type a summary under the staged files, then Commit.</td></tr>
+    <tr><td><code>git log --graph</code>, <code>git show</code></td><td>The graph. Click a commit for its files, a file for its diff.</td></tr>
+    <tr><td><code>git switch</code>, <code>git switch -c</code></td><td>Double-click a branch. The + on Local makes one.</td></tr>
+    <tr><td><code>git merge</code>, <code>git rebase</code></td><td>Right-click the other branch.</td></tr>
+    <tr><td><code>git fetch</code>, <code>git pull</code>, <code>git push</code></td><td>The toolbar. Krill also fetches every 5 minutes.</td></tr>
+    <tr><td><code>git stash</code>, <code>git stash pop</code></td><td>Stash and Pop in the toolbar.</td></tr>
+    <tr><td><code>git rebase -i</code></td><td>Right-click the commit to rebase onto, then Interactive rebase.</td></tr>
+    <tr><td><code>git log -p -- file</code>, <code>git blame</code></td><td>History in a file's diff, then Blame.</td></tr>
+    <tr><td><code>gh pr list</code>, <code>gh pr checkout</code></td><td>Pull requests in the sidebar. Double-click one to check it out.</td></tr>
+  </table>
+
+  <h2 id="keys">Keys</h2>
+  <p>Every shortcut is in the <a href="https://github.com/jean-roland/git-krill#keys">README's key table</a>.</p>
+</main>
+<footer>Git Krill is free software under the MIT licence · <a href="https://github.com/jean-roland/git-krill">GitHub</a> · <a href="https://github.com/jean-roland/git-krill/issues">Report an issue</a></footer>
+<script>
+  // each clip loads and plays while it shows; without motion asked, it waits for a click
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const seen = new IntersectionObserver((es) => es.forEach(({ target: v, isIntersecting: on }) => {
+    if (!v.src) v.src = v.dataset.src;
+    if (still) v.controls = true;
+    else if (on) v.play().catch(() => {});
+    else v.pause();
+  }), { rootMargin: "200px 0px" });
+  document.querySelectorAll("video[data-src]").forEach((v) => seen.observe(v));
+  // a click shows a clip full screen
+  document.querySelectorAll("video.shot").forEach((v) => v.addEventListener("click", () => v.requestFullscreen?.()));
+</script>
+</body>
+</html>

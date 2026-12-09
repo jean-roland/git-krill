@@ -44,6 +44,11 @@ export async function click(css, text) {
   await pointer([{ type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]);
 }
 
+export async function dblclick(css, text) {
+  await to(css, text);
+  await pointer([{ type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]);
+}
+
 export async function shiftClick(css, text) {
   await to(css, text);
   const key = (type) => ({ type, value: "" });
@@ -83,9 +88,11 @@ export async function drawPointer() {
   });
 }
 
-/** `scene` run off the record, the recorded run starting warm where it ended, then recorded: the raw recording's path. */
-export async function record(name, scene) {
-  await scene();
+/** `warm` run off the record, by default `scene`, the recorded run starting warm where it ended, then `scene` recorded: the raw recording's path. */
+export async function record(name, scene, warm = scene) {
+  await warm();
+  // the warm run's toasts gone, as they go on their own within 10 s
+  for (let i = 0; i < 30 && (await k.js(() => !!document.querySelector("#toasts .toast"))); i++) await sleep(500);
   const raw = join(tmpdir(), `krill-${name}.mkv`);
   const { x, y, width, height } = await k.cmd("GET", "window/rect");
   const rec = spawn("ffmpeg", ["-y", "-v", "error", "-f", "x11grab", "-draw_mouse", "0", "-framerate", "30", "-video_size", `${width}x${height}`, "-i", `${process.env.DISPLAY}+${x},${y}`, "-c:v", "libx264rgb", "-crf", "0", "-preset", "ultrafast", raw], { stdio: ["pipe", "inherit", "inherit"] });

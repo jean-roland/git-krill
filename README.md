@@ -2,6 +2,8 @@
 
 A lean desktop git client for Linux, Windows and macOS: a clean interface, power features included, from interactive rebase to pull requests. It runs the `git` you already have, so your config, hooks, keys and credentials apply as usual.
 
+New to it? The [getting started guide](https://jean-roland.github.io/git-krill/guide.html) shows where each everyday git command lives, with a short clip for each.
+
 ![Staging a hunk and an SVG compared as text then as pictures, committing, squashing three commits in an interactive rebase, then undoing it all](docs/screenshots/demo.gif)
 
 ## Features

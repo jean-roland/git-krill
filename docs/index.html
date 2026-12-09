@@ -54,6 +54,12 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
 .dl a.mine:hover { background: color-mix(in srgb, var(--accent) 80%, #fff); }
 .dl a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .meta { font-size: 14px; color: var(--dim); }
+.start { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.start a { color: var(--text); text-decoration: none; }
+.start img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; }
+.start a:hover img { border-color: var(--accent); }
+.start span { display: block; margin-top: 8px; text-align: center; font-size: 15px; }
+.more { margin: 20px 0 0; text-align: center; }
 .shot { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 20px 60px #0008; }
 h2 { margin: 72px 0 20px; font-size: 28px; text-align: center; }
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
@@ -91,6 +97,15 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   </header>
 
   <video class="shot" src="screenshots/demo.mp4" poster="screenshots/demo.jpg" width="1600" height="1000" autoplay muted loop playsinline aria-label="Staging a hunk and an SVG compared as text then as pictures, committing, squashing three commits in an interactive rebase, then undoing it all"></video>
+
+  <h2>Getting started</h2>
+  <p class="sub">New to git, or coming from the command line or another git client: the guide shows each everyday task in a short clip.</p>
+  <div class="start" style="margin-top: 24px">
+    <a href="guide.html#commit"><img src="guide/commit.jpg" alt="Staging a single line" width="1280" height="800" loading="lazy"><span>Save your work</span></a>
+    <a href="guide.html#branches"><img src="guide/branches.jpg" alt="A branch's menu: merge, rebase, rename, delete" width="1280" height="800" loading="lazy"><span>Branches</span></a>
+    <a href="guide.html#conflicts"><img src="guide/conflict.jpg" alt="A conflict in the three-pane merge tool" width="1280" height="800" loading="lazy"><span>Settle conflicts</span></a>
+  </div>
+  <p class="more"><a href="guide.html">Read the guide →</a></p>
 
   <h2>What it does</h2>
   <ul class="features">
