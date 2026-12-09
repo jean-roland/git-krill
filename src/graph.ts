@@ -394,8 +394,14 @@ function addButton(d: HTMLElement, title: string, add: (b: HTMLElement) => unkno
   return d;
 }
 
-/** The Pull requests section `d` with its + and, left of it, its Mine and target branch filters: shown while on, as its count is then a part. */
+/** The Pull requests section `d` with its + and, left of it, its filters once the GitHub repository they are kept for is known. */
 function prSection(d: HTMLElement) {
+  if (pullsHere()?.slug) prFilters(d);
+  return addButton(d, "Create a pull request from the checked out branch", newPr);
+}
+
+/** The Mine and target branch buttons on `d`'s header: shown while on, as its count is then a part. */
+function prFilters(d: HTMLElement) {
   const mine = isMineOnly(), base = prBase();
   // the target branch menu closed too: its counts follow Mine
   const filter = (change: () => unknown) => (($("menu").hidden = true), keepHeader("pulls", () => (change(), renderSide())));
@@ -407,7 +413,6 @@ function prSection(d: HTMLElement) {
   addButton(d, baseTip, pickBase, "branch").querySelector(".add.branch")!.classList.toggle("on", !!base);
   const mineTip = mine ? `Show everyone's pull requests (${everyonesCount()})` : "Show only mine: opened by me, assigned to me or waiting for my review";
   addButton(d, mineTip, () => filter(toggleMineOnly), "user").querySelector(".add.user")!.classList.toggle("on", mine);
-  return addButton(d, "Create a pull request from the checked out branch", newPr);
 }
 
 /** `git submodule add`, by default in a folder named after the repository it clones. */

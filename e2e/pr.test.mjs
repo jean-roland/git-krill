@@ -279,6 +279,10 @@ test("Refresh asks the page again: a new comment shows", async () => {
 });
 
 test("a pull request whose branch another worktree has opens that worktree, its page still open", async () => {
+  // the filters are the GitHub repository's: the worktree's tab has this one too
+  await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.branch').click());
+  await k.click("#menu button", "main (2)");
+  await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "2");
   await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
   await k.until(() => !!document.querySelector("#pr-page .thread"));
   await k.menu('#sidebar [data-key="pulls"] .item', "Follow the moon");
@@ -293,6 +297,10 @@ test("a pull request whose branch another worktree has opens that worktree, its 
   // the worktree's list is the repository's, asked a moment ago
   await k.settle();
   assert.equal(lists(), asked);
+  assert.equal(await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.branch.on') && document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent), "2");
+  await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.branch').click());
+  await k.click("#menu button", "Every branch");
+  await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "3");
 });
 
 test("signed out, the section says to sign in; signed in again, the next look lists the pull requests", async () => {

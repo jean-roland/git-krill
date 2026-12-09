@@ -117,7 +117,8 @@ function myLogin(host: string) {
   return logins.get(host)!;
 }
 
-const mineKey = () => `pr-mine:${repo}`;
+// per GitHub repository: its worktrees and clones share the filters
+const mineKey = () => `pr-mine:${pulls.get(repo)?.slug}`;
 /** Whether the sidebar lists only the signed-in account's pull requests in this repository. */
 export const isMineOnly = () => store(mineKey()) === "1";
 export const toggleMineOnly = () => store(mineKey(), isMineOnly() ? "0" : "1");
@@ -131,7 +132,7 @@ function mineOf(p: Pulls) {
   return me ? p.list.filter((pr) => isMine(pr, me)) : p.list;
 }
 
-const baseKey = () => `pr-base:${repo}`;
+const baseKey = () => `pr-base:${pulls.get(repo)?.slug}`;
 /** The target branch the sidebar lists the pull requests into, "" for every one. */
 export const prBase = () => store(baseKey()) ?? "";
 export const setPrBase = (base: string) => store(baseKey(), base);
