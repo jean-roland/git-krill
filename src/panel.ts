@@ -1,6 +1,6 @@
 // The right panel: work in progress or a commit's details, the file lists, the commit box.
 import { Blob, Change, Commit, commits, fakeCommit, gitOp, headHash, isHead, lfsChip, opInfo, refresh, refs, repo, run, runFixed, selection, status } from "./repo";
-import { $, ICONS, MenuItem, ask, avatar, basename, copy, dateTimeText, h, ico, input, mod, onCtrlEnter, label, plural, popup, say, shaLink, short, store, svg, warnOnce } from "./ui";
+import { $, ICONS, MenuItem, ask, avatar, basename, copy, dateTimeText, h, ico, input, lineCounts, mod, onCtrlEnter, label, plural, popup, say, shaLink, short, store, svg, warnOnce } from "./ui";
 import { DiffSource, cancelOpen, closeDiff, confirmDiscard, diffFile, hist, merging, openDiff, openHistory, openInEditor } from "./diff";
 import { discardSubmodule, linkRemote, openSubmodule, webUrl } from "./graph";
 import { planOpen, rebaseRange } from "./rebase";
@@ -745,6 +745,15 @@ async function renderCommitDetails(n: number) {
     }
     $("commit-author").replaceChildren(...(view.author ? authorBlock(view.author, info.email, info.sign) : []));
     $("commit-stats").replaceChildren(...fileStats(info.files));
+    // counted apart: a big diff's count would hold the panel back
+    runFixed<[number, number]>("line_stats", { hash: view.c.hash, parent: view.c.parents[0] ?? "" }).then(
+      ([added, deleted]) => {
+        if (n !== panelSeq || !(added || deleted)) return;
+        $("commit-stats").append(lineCounts([added, deleted]));
+      },
+      // no count: the panel stands without it
+      () => {},
+    );
     // all files: the commit's tree, with the changed ones marked
     const changed = new Map(info.files.map((f) => [f.path, f]));
     const files = all.length ? [...new Set([...all, ...changed.keys()])].sort().map((p) => changed.get(p) ?? { path: p, old: null, code: "" }) : info.files;

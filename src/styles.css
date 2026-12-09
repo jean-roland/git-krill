@@ -721,6 +721,7 @@ textarea.msg-in { height: 104px; resize: vertical; }
 #sprites { position: absolute; }
 #commit-head { user-select: text; font-family: var(--mono); }
 #commit-stats { border-top: 1px solid var(--border); }
+#commit-stats .lines { margin-left: auto; font-variant-numeric: tabular-nums; }
 #op-btns { display: flex; gap: 8px; }
 #op-btns button { flex: 1; padding: 7px; }
 

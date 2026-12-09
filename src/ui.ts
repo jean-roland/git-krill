@@ -384,6 +384,10 @@ export function dialog(
 // WebKitGTK's confirm() returns true without showing anything
 export const ask = (question: string, action: string) => new Promise<boolean>((done) => dialog(question, [], action, () => done(true), [], () => done(false)));
 
+/** Lines `added` and `deleted`, as a pull request counts them: "+12 −3" in the diff colours. */
+export const lineCounts = ([added, deleted]: [number, number]) =>
+  h("span", { className: "lines", title: "Lines added and deleted" }, h("span", { className: "code-a", textContent: `+${added}` }), " ", h("span", { className: "code-d", textContent: `−${deleted}` }));
+
 export const ico = (d: string, title = "") => h("span", { className: "ico", title, innerHTML: svg(d) });
 
 export function popup(e: MouseEvent, items: MenuItem[]) {

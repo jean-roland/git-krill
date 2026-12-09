@@ -87,3 +87,13 @@ test("the Branch / Tag column widens by its grip up to its longest label, the me
   await k.js(() => document.getElementById("refs-grip").dispatchEvent(new MouseEvent("dblclick")));
   assert.equal(await refsWidth(), was);
 });
+
+test("a commit's panel counts the lines it added and deleted, as a pull request does", async () => {
+  const git = (...args) => execFileSync("git", args, { cwd: repository }).toString();
+  const lines = (n) => git("diff", "--numstat", "-M", `HEAD~${n + 1}`, `HEAD~${n}`).trim().split("\n").map((l) => l.split("\t")).reduce(([a, d], [x, y]) => [a + (Number(x) || 0), d + (Number(y) || 0)], [0, 0]);
+  // not as many lines added as deleted: the two counts told apart
+  const n = [1, 2, 3, 4, 5, 6].find((i) => lines(i)[0] !== lines(i)[1]);
+  const [added, deleted] = lines(n);
+  await k.click("#graph .row", git("log", "-1", "--format=%s", `HEAD~${n}`).trim());
+  assert.equal(await k.until(() => document.querySelector("#commit-stats .lines")?.textContent), `+${added} −${deleted}`);
+});
