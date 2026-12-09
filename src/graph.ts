@@ -673,6 +673,8 @@ export function resetGraph() {
   shown = [];
   chunks = [];
   $("rows").replaceChildren();
+  // the blank space the sidebar held for the last tab
+  setReach(0);
 }
 
 /** Draw the graph from `commits`, at `scroll` when given, before its rows draw: no frame at the old place. */

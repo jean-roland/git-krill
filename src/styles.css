@@ -430,6 +430,8 @@ main.rail #sidebar.peek > * { min-width: calc(var(--sidebar-w, 240px) - 1px); }
 main.rail #sidebar:not(.peek) > details > :not(summary), main.rail #sidebar:not(.peek) summary > :not(.ico) { display: none; }
 main.rail #sidebar:not(.peek) summary { padding: 9px 0; font-size: 0; text-align: center; list-style: none; }
 main.rail #sidebar:not(.peek) summary::-webkit-details-marker { display: none; }
+/* no blank space held under the rail's icons */
+main.rail #sidebar:not(.peek)::after { display: none; }
 main.rail #sidebar:not(.peek) summary .ico { margin: 0; }
 main.rail #sidebar:not(.peek) summary .ico svg { width: 18px; height: 18px; }
 
