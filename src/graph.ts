@@ -394,9 +394,10 @@ function addButton(d: HTMLElement, title: string, add: (b: HTMLElement) => unkno
   return d;
 }
 
-/** The Pull requests section `d` with its + and, left of it, its filters once the GitHub repository they are kept for is known. */
+/** The Pull requests section `d` with its + and, left of it, its filters once the GitHub repository they are kept for listed its pull requests. */
 function prSection(d: HTMLElement) {
-  if (pullsHere()?.slug) prFilters(d);
+  const p = pullsHere();
+  if (p?.slug && !p.why) prFilters(d);
   return addButton(d, "Create a pull request from the checked out branch", newPr);
 }
 
