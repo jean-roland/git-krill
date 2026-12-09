@@ -336,23 +336,28 @@ test("a branch not checked out pulls by fast-forward from its menu; its push, re
   await k.click("#banner button.primary", "Force push");
   await toast(`Force pushed ${b}`);
   assert.match(git(dir, "ls-remote", "origin.git", `refs/heads/${b}`), new RegExp(`^${rewritten}`));
-  // an upstream of another name, as a branch started from origin/main: git would not push it there, nor does its menu
+  // an upstream of another name, as a repo tool's branch started from origin/main: git refuses to push it, its menu sends it under its own name, main untouched
   const fix = "fix/tide-table", main = git(dir, "ls-remote", "origin.git", "refs/heads/main");
   git(top, "branch", "-q", "--track", fix, "origin/main");
   git(top, "update-ref", `refs/heads/${fix}`, git(top, "commit-tree", "--no-gpg-sign", "-p", fix, "-m", "fix: the tide table", `${fix}^{tree}`).trim());
   await refresh();
   await k.menu('#sidebar [data-key="local"] .item', fix);
   await k.click("#menu button", "Push");
-  await k.until((fix) => [...document.querySelectorAll("#toasts .toast.err pre")].some((p) => p.textContent.includes(`${fix} has nowhere to push to`)), fix);
+  await toast(`Pushed ${fix}`);
+  assert.equal(git(dir, "ls-remote", "origin.git", `refs/heads/${fix}`).split("\t")[0], git(top, "rev-parse", fix).trim());
   assert.equal(git(dir, "ls-remote", "origin.git", "refs/heads/main"), main);
+  git(top, "push", "-q", "origin", "--delete", fix);
   // pushed to a fork of its own: git sends it there under its own name
   git(dir, "init", "-q", "--bare", "fork.git");
   git(top, "remote", "add", "fork", join(dir, "fork.git"));
   git(top, "config", `branch.${fix}.pushRemote`, "fork");
   await refresh();
+  // one toast more than the push to origin's
+  const pushes = () => k.js((fix) => [...document.querySelectorAll(".toast b")].filter((b) => b.textContent === `Pushed ${fix}`).length, fix);
+  const before = await pushes();
   await k.menu('#sidebar [data-key="local"] .item', fix);
   await k.click("#menu button", "Push");
-  await toast(`Pushed ${fix}`);
+  await k.until(([fix, n]) => [...document.querySelectorAll(".toast b")].filter((b) => b.textContent === `Pushed ${fix}`).length > n, [fix, before]);
   assert.equal(git(dir, "ls-remote", "fork.git", `refs/heads/${fix}`).split("\t")[0], git(top, "rev-parse", fix).trim());
   git(top, "remote", "remove", "fork");
 });

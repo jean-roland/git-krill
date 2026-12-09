@@ -962,13 +962,15 @@ fn status(repo: String) -> Result<Status, String> {
         std::thread::spawn(move || git(&repo, &["update-index", "-q", "--refresh"]));
     }
     let (mut staged, mut unstaged) = (Vec::new(), Vec::new());
-    let (mut branch, mut ahead, mut behind) = (String::new(), None, None);
+    let (mut branch, mut upstream, mut ahead, mut behind) = (String::new(), String::new(), None, None);
     let mut entries = out.split('\0').filter(|e| !e.is_empty());
     while let Some(e) = entries.next() {
         // "# branch.head main" or "(detached)"; "# branch.ab +1 -2" when it has an upstream
         if let Some(head) = e.strip_prefix("# branch.head ") {
             // a branch named "(detached)" reads the same: HEAD tells them apart
             branch = if head != "(detached)" { head.to_string() } else { git(&repo, &["symbolic-ref", "-q", "--short", "HEAD"]).map(|b| b.trim().to_string()).unwrap_or_default() };
+        } else if let Some(up) = e.strip_prefix("# branch.upstream ") {
+            upstream = up.to_string();
         } else if let Some(ab) = e.strip_prefix("# branch.ab ") {
             let mut n = ab.split(' ').map(|c| c.get(1..).and_then(|c| c.parse().ok()));
             (ahead, behind) = (n.next().flatten(), n.next().flatten());
@@ -1002,7 +1004,18 @@ fn status(repo: String) -> Result<Status, String> {
         }
     }
     mark_lfs(&repo, None, staged.iter_mut().chain(unstaged.iter_mut()));
+    // an upstream of another name, as a repo tool's branch following main: Push counts what the branch's push destination lacks, once it has one
+    if ahead.is_some() && !upstream.ends_with(&format!("/{branch}")) {
+        ahead = pushed_ahead(&repo, &branch).or(ahead);
+    }
     Ok(Status { branch, state: op_state(&repo)?, behind, ahead, staged, unstaged })
+}
+
+/// \brief The commits HEAD has that branch `b`'s push destination lacks, as last fetched or pushed; None when it has none or it is not here yet.
+fn pushed_ahead(repo: &str, b: &str) -> Option<u32> {
+    let (remote, there) = push_target(repo, b)?;
+    let tracking = format!("refs/remotes/{remote}/{}", there.strip_prefix("refs/heads/")?);
+    git(repo, &["rev-list", "--count", &format!("{tracking}..HEAD")]).ok()?.trim().parse().ok()
 }
 
 /// \brief Who meets whom in the operation in progress, and the message Continue commits.
@@ -2511,7 +2524,7 @@ fn branch_name<'a>(repo: &str, b: &'a str) -> Result<&'a str, String> {
     }
 }
 
-/// Where `git push` would send branch `b` were it checked out, its @{push} (push.default, pushRemote, pushDefault): (remote, full ref there), or None, as for an upstream of another name.
+/// Where branch `b` pushes: `git push`'s @{push} were it checked out (push.default, pushRemote, pushDefault), its own name on its upstream's remote where git refuses an upstream of another name: (remote, full ref there), or None.
 fn push_target(repo: &str, b: &str) -> Option<(String, String)> {
     let out = git(repo, &["for-each-ref", "--format=%(push:remotename)%00%(push)%00%(upstream:remotename)", &format!("refs/heads/{b}")]).ok()?;
     let mut fields = out.trim_end().split('\0');
@@ -2530,10 +2543,13 @@ fn push_dest(remote: &str, tracking: &str, upstream: &str, b: &str, simple: bool
     if let Some(there) = tracking.strip_prefix(&format!("refs/remotes/{remote}/")) {
         return Some((remote.to_string(), format!("refs/heads/{there}")));
     }
-    // git leaves @{push} empty for push.default simple to another remote than the upstream's, where `git push` sends the branch under its own name;
-    // with no upstream, git weighs the push remote against origin
-    let pulls_from = if upstream.is_empty() { "origin" } else { upstream };
-    (simple && !remote.is_empty() && remote != pulls_from).then(|| (remote.to_string(), format!("refs/heads/{b}")))
+    // git leaves @{push} empty for push.default simple to another remote than the upstream's, where `git push` sends the branch under its own name,
+    // and to the upstream's own remote under another name, which git refuses: there krill sends it under its own name too, as a repo tool's branch following main;
+    // with no upstream, git weighs the push remote against origin; "." is this repository
+    if !simple || remote.is_empty() || remote == "." {
+        return None;
+    }
+    (!upstream.is_empty() || remote != "origin").then(|| (remote.to_string(), format!("refs/heads/{b}")))
 }
 
 /// Branch `b`'s upstream: (remote, full ref there), the remote "." for a local branch; or None.
@@ -2546,7 +2562,7 @@ fn upstream_target(repo: &str, b: &str) -> Option<(String, String)> {
 /// Push branch `b` where `git push` would, were it checked out; `flags` go first. None there, as for `git push` with an upstream of another name: refused.
 fn push_branch(repo: &str, b: &str, flags: &[&str]) -> Result<String, String> {
     let b = branch_name(repo, b)?;
-    let (remote, there) = push_target(repo, b).ok_or(format!("{b} has nowhere to push to: its upstream has another name, or it has none. Check it out and push from there"))?;
+    let (remote, there) = push_target(repo, b).ok_or(format!("{b} has nowhere to push to: it has no upstream, or push.default sends it nowhere. Check it out and push from there"))?;
     let spec = format!("refs/heads/{b}:{there}");
     let args: Vec<&str> = ["push"].into_iter().chain(flags.iter().copied()).chain([not_option(&remote)?, spec.as_str()]).collect();
     git_with_stderr(repo, &args)
@@ -2870,6 +2886,23 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn push_destinations() {
+        let dest = |remote: &str, tracking: &str, upstream: &str, simple: bool| push_dest(remote, tracking, upstream, "topic", simple);
+        let own = Some(("origin".to_string(), "refs/heads/topic".to_string()));
+        // @{push} as git names it
+        assert_eq!(dest("origin", "refs/remotes/origin/topic", "origin", true), own);
+        assert_eq!(dest("origin", "refs/remotes/origin/main", "origin", false), Some(("origin".to_string(), "refs/heads/main".to_string())));
+        // an upstream of another name on the same remote, which git refuses: under its own name
+        assert_eq!(dest("origin", "", "origin", true), own);
+        // to another remote than the upstream's: under its own name, as git does
+        assert_eq!(dest("fork", "", "origin", true), Some(("fork".to_string(), "refs/heads/topic".to_string())));
+        // no upstream, push.default nothing, a local upstream: nowhere
+        assert_eq!(dest("origin", "", "", true), None);
+        assert_eq!(dest("origin", "", "origin", false), None);
+        assert_eq!(dest(".", "", ".", true), None);
+    }
 
     #[test]
     fn panic_kept_once() {

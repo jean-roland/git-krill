@@ -3,7 +3,7 @@ import { openDiff } from "./diff";
 import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
-import { Change, busy, commits, fakeCommit, findRef, gitOp, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
+import { Change, busy, commits, fakeCommit, findRef, gitOp, pushBranch, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
 import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, lineCounts, openUrl, popup, sanitize, say, store, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string };
@@ -257,17 +257,21 @@ export function newPr() {
   toast("No pull request to create", Array.isArray(item) ? (item[2] ?? "") : "Check out a branch first.", "info");
 }
 
-/** Whether local `branch` is on its upstream, all of it. */
+/** Whether local `branch` is where it pushes, all of it: on its upstream, or on its push destination where that is another, as for a repo tool's branch following main. */
 const pushed = (branch: string) => {
   const r = findRef(`refs/heads/${branch}`);
+  if (r?.push && r.push !== r.upstream) return findRef(`refs/remotes/${r.push}`)?.hash === r.hash;
   return !!r?.upstream && !/ahead|gone/.test(r.track);
 };
+
+/** Where local branch `ref` is on the server, "<remote>/<name>": its push destination, as a repo tool's branch following main has, else its upstream; "" for none. */
+const serverOf = (ref: string) => findRef(ref)?.push || findRef(ref)?.upstream || "";
 
 /** `gh pr create` from branch `ref`, a local one pushed first when the server lacks it; title and description from its last commit. */
 function createPr(ref: string) {
   const p = pulls.get(repo)!, tip = commits.find((c) => c.hash === findRef(ref)?.hash);
   const local = ref.startsWith("refs/heads/"), name = ref.replace(/^refs\/(heads|remotes)\//, "");
-  const branch = local ? name : splitRemote(name)[1], onServer = local ? (findRef(ref)?.upstream ?? "") : name;
+  const branch = local ? name : splitRemote(name)[1], onServer = local ? serverOf(ref) : name;
   // the pull request's repository's branches, as last fetched, but the head itself
   const prefix = `refs/remotes/${p.remote}/`;
   const bases = refs.refs
@@ -279,10 +283,10 @@ function createPr(ref: string) {
     if (!title) return;
     if (local && !pushed(branch)) {
       const r = findRef(ref);
-      const ok = r?.upstream && r.track !== "[gone]" ? await gitOp("push") : await gitOp("push-upstream", [refs.remotes.includes("origin") ? "origin" : p.remote, branch]);
+      const ok = r?.upstream && r.track !== "[gone]" ? await pushBranch(branch) : await gitOp("push-upstream", [refs.remotes.includes("origin") ? "origin" : p.remote, branch]);
       if (!ok) return;
     }
-    const [remote, upBranch] = splitRemote(local ? (findRef(ref)?.upstream ?? "") : name);
+    const [remote, upBranch] = splitRemote(local ? serverOf(ref) : name);
     try {
       // from a fork: its owner names the branch
       const owner = remote === p.remote ? "" : `${(await webUrl(remote)).split("/").slice(-2)[0]}:`;

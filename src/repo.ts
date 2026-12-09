@@ -397,8 +397,10 @@ export function push() {
 
 /** Push `branch` where git would; with no upstream, a banner asks where to first. One not checked out goes by its name. */
 export function pushBranch(branch: string) {
-  const mine = branch === (status?.branch ?? ""), up = findRef(`refs/heads/${branch}`)?.upstream ?? "";
-  if (mine && (!branch || up)) return gitOp("push");
+  const mine = branch === (status?.branch ?? ""), r = findRef(`refs/heads/${branch}`), up = r?.upstream ?? "";
+  // git's own push, but for an upstream of another name on the remote it pushes to, as a repo tool's branch following main: git refuses it, push-branch sends it under its own name
+  const refused = !!up && !!r?.push && r.push !== up && splitRemote(r.push)[0] === splitRemote(up)[0];
+  if (mine && (!branch || (up && !refused))) return gitOp("push");
   if (up) return gitOp("push-branch", branch);
   // by name: the branch the banner asked about, whichever is checked out by then
   pushBanner(branch, `Where should "${branch}" push to and pull from?`, refs.remotes.includes("origin") ? "origin" : refs.remotes[0], (remote, to) => gitOp("push-branch-upstream", [remote, `${branch}:${to}`]));
