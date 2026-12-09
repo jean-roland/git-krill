@@ -414,6 +414,9 @@ body.home main { grid-template-columns: 1fr; }
 #sidebar summary .add { float: right; margin-right: 6px; padding: 0 2px; border: none; background: none; color: var(--dim); line-height: 0; visibility: hidden; }
 #sidebar summary .add:hover { color: var(--accent); }
 #sidebar summary:hover > .add, #sidebar summary .add.busy, #sidebar summary .add.on { visibility: visible; }
+/* the pull requests' filters, off, take no room until the header is hovered: its title stays whole at rest */
+#sidebar summary .add.user:not(.on), #sidebar summary .add.branch:not(.on) { display: none; }
+#sidebar summary:hover > .add.user, #sidebar summary:hover > .add.branch { display: inline-block; }
 #sidebar summary .add.on { color: var(--accent); }
 #sidebar summary .add.busy svg { animation: spin 0.8s linear infinite; }
 /* the same size drawn: + spans 14 of its 24 units, the sync arrows 18 */
