@@ -140,14 +140,17 @@ test("WIP files picked together keep a diff open, the last clicked one's; Shift+
   await k.click("#diff-file .view-lines");
   await k.keys("y");
   await k.until(() => !document.getElementById("diff-save").disabled);
+  // a file come meanwhile: listed by the refresh after the save
+  writeFileSync(join(repository, "z4.txt"), "4\n");
   await k.click('#unstaged .file[data-path="z1.txt"]');
   await k.click("#dialog .dlg-actions button", "Save");
   await shows("z1.txt");
   assert.notEqual(readFileSync(join(repository, "z2.txt"), "utf8"), z2);
+  await k.until(() => document.querySelector('#unstaged .file[data-path="z4.txt"]'));
   await k.keys("\uE00C");
   await k.until(() => document.getElementById("diff").hidden);
   execFileSync("git", ["reset", "-q", "--", "z3.txt"], { cwd: repository });
-  for (const n of [1, 2, 3]) rmSync(join(repository, `z${n}.txt`));
+  for (const n of [1, 2, 3, 4]) rmSync(join(repository, `z${n}.txt`));
   await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   await k.until(() => !document.querySelector('#unstaged .file[data-path="z1.txt"]'));
 });

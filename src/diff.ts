@@ -496,7 +496,7 @@ export const confirmDrop = async () => (!diffFile?.dirty || (await askEdits(diff
 /** The diff's unsaved edits to `path` saved, dropped, or kept: whether they may go, false when the save failed. */
 const askEdits = (path: string) =>
   savable()
-    ? new Promise<boolean>((done) => dialog(`Save your edits to ${path}?`, [], "Save", () => save().then(() => done(!diffFile?.dirty)), [["Drop edits", () => done(true)]], () => done(false)))
+    ? new Promise<boolean>((done) => dialog(`Save your edits to ${path}?`, [], "Save", () => save().then(() => (done(!diffFile?.dirty), refresh())), [["Drop edits", () => done(true)]], () => done(false)))
     : ask(`Drop unsaved edits to ${path}?`, "Drop edits");
 
 /** What submodule `f` went through between the diff's two sides. */
@@ -1749,7 +1749,7 @@ function dropParked() {
 }
 
 export async function closeDiff(force = false) {
-  if (!force && diffFile?.dirty && !(await ask(`Drop unsaved edits to ${diffFile.f.path}?`, "Drop edits"))) return;
+  if (!force && diffFile?.dirty && !(await askEdits(diffFile.f.path))) return;
   dropParked();
   if (!hist) forgetFind();
   diffFile = null;
