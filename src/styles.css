@@ -1140,6 +1140,7 @@ svg.blame-av { cursor: pointer; }
 .dlg select, #banner select { appearance: none; padding-right: 28px; background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%); background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%; background-size: 5px 5px; background-repeat: no-repeat; }
 /* the description's Preview: its Markdown as the pull request page shows it */
 .dlg-tab { float: right; padding: 0 8px; font-size: 11px; }
+.dlg-lines { float: right; font-size: 12px; font-variant-numeric: tabular-nums; }
 .dlg-preview { max-height: 50vh; overflow: auto; box-sizing: border-box; padding: 0 12px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 6px; }
 .dlg-output { max-height: 60vh; margin: 0; overflow: auto; padding: 8px 10px; font: 12px/1.45 var(--mono); white-space: pre; user-select: text; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
 .dlg textarea { min-height: 120px; resize: vertical; font: 13px var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; }

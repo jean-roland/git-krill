@@ -4,7 +4,7 @@ import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
 import { Change, busy, commits, fakeCommit, findRef, gitOp, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
-import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, openUrl, popup, sanitize, say, store, svg, toast } from "./ui";
+import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, lineCounts, openUrl, popup, sanitize, say, store, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string };
 export type Pr = {
@@ -302,6 +302,25 @@ function createPr(ref: string) {
     [["Create draft", (v) => make(v, true)]],
   );
   addPreview($("dialog").querySelector("textarea")!, p.remote);
+  showPrLines(ref, prefix);
+}
+
+/** The lines a pull request from `ref` adds and deletes, from where it left the base branch picked in the open dialog, beside that branch's label; none when git does not know the base, as a default branch no fetch named. */
+function showPrLines(ref: string, prefix: string) {
+  const base = $("dialog").querySelector("select")!, counts = h("span", { className: "dlg-lines" });
+  (base.previousElementSibling as HTMLElement).append(counts);
+  const count = async () => {
+    // by name: the default branch is the remote's HEAD, a ref the sidebar's list leaves out
+    const picked = base.value, from = `${prefix}${picked || "HEAD"}`;
+    counts.replaceChildren();
+    const lines = await run<string>("merge_base", { a: from, b: ref })
+      .then((since) => run<[number, number]>("line_stats", { hash: ref, parent: since }))
+      .catch(() => null);
+    // another base picked meanwhile
+    if (lines && base.value === picked) counts.replaceChildren(lineCounts(lines));
+  };
+  base.onchange = count;
+  count();
 }
 
 /** A Preview button on `text`'s label: the description as the server will show it, Write back to the text. */

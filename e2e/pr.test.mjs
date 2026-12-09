@@ -223,6 +223,23 @@ test("a draft pull request comes from a branch's menu, its title from the last c
   assert.ok(await k.js(() => document.querySelector("#dialog textarea").hidden));
   await k.click("#dialog .dlg-tab", "Write");
   assert.ok(await k.js(() => document.querySelector("#dialog .dlg-preview").hidden && document.activeElement === document.querySelector("#dialog textarea")));
+  // the lines it adds and deletes, from where it left the base picked: none for a default branch the fetch did not name
+  assert.equal(await k.js(() => document.querySelector("#dialog .dlg-lines").textContent), "");
+  await k.js(() => {
+    const base = document.querySelector("#dialog select");
+    base.value = "main";
+    base.dispatchEvent(new Event("change"));
+  });
+  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-lines").textContent), "+1 −1");
+  // the default branch as a clone or a fetch names it
+  git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+  await k.js(() => {
+    const base = document.querySelector("#dialog select");
+    base.value = "";
+    base.dispatchEvent(new Event("change"));
+  });
+  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-lines").textContent), "+1 −1");
+  git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
   await k.js(() => (document.querySelector("#dialog select").value = "docs/tides"));
   await k.click("#dialog button", "Create draft");
   await k.until(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Created pull request #9")));
