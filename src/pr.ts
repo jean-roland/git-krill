@@ -313,8 +313,8 @@ function showPrLines(ref: string, prefix: string) {
     // by name: the default branch is the remote's HEAD, a ref the sidebar's list leaves out
     const picked = base.value, from = `${prefix}${picked || "HEAD"}`;
     counts.replaceChildren();
-    const lines = await run<string>("merge_base", { a: from, b: ref })
-      .then((since) => run<[number, number]>("line_stats", { hash: ref, parent: since }))
+    const lines = await run<string>("merge_base", { a: from, b: ref }, true)
+      .then((since) => run<[number, number]>("line_stats", { hash: ref, parent: since }, true))
       .catch(() => null);
     // another base picked meanwhile
     if (lines && base.value === picked) counts.replaceChildren(lineCounts(lines));

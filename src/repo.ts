@@ -164,11 +164,11 @@ export function busy<T>(work: Promise<T>) {
 
 // a commit never changes: the last answer per command about one is kept
 const fixed = new Map<string, { key: string; data: Promise<unknown> }>();
-export function runFixed<T>(cmd: string, args: Record<string, unknown>) {
+export function runFixed<T>(cmd: string, args: Record<string, unknown>, quiet = false) {
   const key = JSON.stringify([repo, args]);
   const known = fixed.get(cmd);
   if (known?.key === key) return known.data as Promise<T>;
-  const data = run<T>(cmd, args);
+  const data = run<T>(cmd, args, quiet);
   fixed.set(cmd, { key, data });
   data.catch(() => fixed.get(cmd)?.data === data && fixed.delete(cmd));
   return data;

@@ -747,8 +747,8 @@ async function renderCommitDetails(n: number) {
     }
     $("commit-author").replaceChildren(...(view.author ? authorBlock(view.author, info.email, info.sign) : []));
     $("commit-stats").replaceChildren(...fileStats(info.files));
-    // counted apart: a big diff's count would hold the panel back
-    runFixed<[number, number]>("line_stats", { hash: view.c.hash, parent: view.c.parents[0] ?? "" }).then(
+    // counted apart, without the busy pointer: a big diff's count would hold the panel back
+    runFixed<[number, number]>("line_stats", { hash: view.c.hash, parent: view.c.parents[0] ?? "" }, true).then(
       ([added, deleted]) => {
         if (n !== panelSeq || !(added || deleted)) return;
         $("commit-stats").append(lineCounts([added, deleted]));
