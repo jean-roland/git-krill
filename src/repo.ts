@@ -289,8 +289,9 @@ function forcePush(branch: string, name: string, arg1: string, arg2: string) {
   const r = findRef(`refs/heads/${branch}`);
   // where git sends it, else the remote and the name picked in a banner: "branch:its name there", or the branch's own
   const asGit = name === "push" || name === "push-branch";
-  const there = asGit ? r?.upstream || "its upstream" : `${arg1}/${arg2.split(":").pop()}`;
-  const behind = asGit ? Number(r?.track.match(/behind (\d+)/)?.[1] ?? 0) : 0;
+  const there = asGit ? r?.push || r?.upstream || "its upstream" : `${arg1}/${arg2.split(":").pop()}`;
+  // the count git keeps is against the upstream: none for a push destination of another name
+  const behind = asGit && (!r?.push || r.push === r.upstream) ? Number(r?.track.match(/behind (\d+)/)?.[1] ?? 0) : 0;
   const lost = behind ? plural(behind, "commit") : "commits";
   // --force-if-includes: what a background fetch brought in is never overwritten unseen
   const force = () => (asGit ? gitOp("push-branch-force", branch) : gitOp(`${name}-force`, [arg1, arg2]));
