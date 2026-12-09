@@ -5,7 +5,7 @@ import { closeRebase, ontoRange, openRebase, rebaseRange } from "./rebase";
 import { Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, opInfo, openRepo, paintRepoName, pull, push, pushBranch, pushTo, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
 import { $, COLORS, ICONS, MenuItem, ask, askName, basename, copy, dateTimeText, dialog, h, hideBanner, ico, input, mod, plural, popup, say, short, showBanner, spriteId, store, svg, toast } from "./ui";
 import { dropTerm } from "./terminal";
-import { closePr, mergedHeads, newPr, prChip, prItems, prOf, prRows, pullsHere } from "./pr";
+import { closePr, isMineOnly, mergedHeads, newPr, prChip, prCount, prItems, prOf, prRows, pullsHere, toggleMineOnly } from "./pr";
 import { conflictCount, conflictLine, fileCounts, opLine, renderPanel, wipFiles } from "./panel";
 
 type Label = { name: string; tag: boolean; head: boolean; local: boolean; remotes: string[] };
@@ -359,7 +359,7 @@ export function renderSide() {
     // shown even empty, for their +: folded until opened
     addButton(section("worktrees", "Worktrees", live.length, () => live.map(worktreeRow), false, "worktree", "Folders checked out from this repository, each on its own branch"), "Create a worktree", () => createWorktree("", headHash(), status?.branch ?? "")),
     addButton(section("submodules", "Submodules", refs.submodules.length, () => refs.submodules.map(submoduleRow), false, "submodule", "Repositories nested in this one, each pinned to a commit"), "Add a submodule", addSubmodule),
-    addButton(section("pulls", "Pull requests", pullsHere()?.list.length ?? null, prRows, true, "pr", "Pull requests opened for this repository"), "Create a pull request from the checked out branch", newPr),
+    prSection(section("pulls", "Pull requests", prCount(), prRows, true, "pr", "Pull requests opened for this repository")),
     workspace,
   );
   trimReach();
@@ -392,6 +392,14 @@ function addButton(d: HTMLElement, title: string, add: () => unknown, icon = "a"
   // the fold stays as it is
   d.querySelector("summary .n")!.after(h("button", { className: `add ${icon}`, title, innerHTML: svg(ICONS[icon]), onclick: (e: Event) => (e.preventDefault(), e.stopPropagation(), add()) }));
   return d;
+}
+
+/** The Pull requests section `d` with its + and, left of it, its Mine button: shown while on, as its count is then a part. */
+function prSection(d: HTMLElement) {
+  const mine = isMineOnly();
+  const tip = mine ? `Show every pull request (${pullsHere()?.list.length ?? 0})` : "Show only mine: opened by me, assigned to me or waiting for my review";
+  addButton(d, tip, () => keepHeader("pulls", () => (toggleMineOnly(), renderSide())), "user").querySelector(".add.user")!.classList.toggle("on", mine);
+  return addButton(d, "Create a pull request from the checked out branch", newPr);
 }
 
 /** `git submodule add`, by default in a folder named after the repository it clones. */

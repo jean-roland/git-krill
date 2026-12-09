@@ -40,7 +40,8 @@ else if (cmd === "api" && sub === "graphql") {
   const q = new URLSearchParams(args.find((a) => a.startsWith("user/repos")).split("?")[1]), per = +(q.get("per_page") ?? 30), page = +(q.get("page") ?? 1);
   const lines = read("user-repos.jsonl", "").split("\n").filter(Boolean);
   process.stdout.write(lines.slice((page - 1) * per, page * per).map((l) => `${l}\n`).join(""));
-} else if (cmd === "api") {
+} else if (cmd === "api" && args.includes("user")) console.log("krill-e2e");
+else if (cmd === "api") {
   // repos/<owner>/<name>/pulls/7/reviews?per_page=100 -> pulls-7-reviews.json
   const path = args.find((a) => a.startsWith("repos/")).split("?")[0].split("/").slice(3).join("-");
   process.stdout.write(read(`${path}.json`, "[]"));

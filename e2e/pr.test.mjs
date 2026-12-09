@@ -43,9 +43,9 @@ before(async () => {
     const run = (name, conclusion) => ({ __typename: "CheckRun", name, workflowName: "CI", status: "COMPLETED", conclusion, detailsUrl: "https://github.invalid/krill/tides/actions/1" });
     writeFileSync(join(gh, "prs.json"), JSON.stringify([
       pr(7, "feature/moon", "Follow the moon", { body: "The tide **follows** the moon:\n\n- a lunar day\n- `12 * 2 + 1`", statusCheckRollup: [run("build", "SUCCESS"), run("test", "FAILURE")] }),
-      pr(8, "docs/tides", "Document the tides", { isDraft: true, statusCheckRollup: [{ __typename: "CheckRun", name: "build", workflowName: "CI", status: "IN_PROGRESS", conclusion: "" }] }),
+      pr(8, "docs/tides", "Document the tides", { isDraft: true, statusCheckRollup: [{ __typename: "CheckRun", name: "build", workflowName: "CI", status: "IN_PROGRESS", conclusion: "" }], reviewRequests: [{ login: "krill-e2e" }] }),
       // a fork's main: not this clone's main
-      pr(6, "main", "From a fork", { isCrossRepository: true, headRefOid: sha("fix/typo") }),
+      pr(6, "main", "From a fork", { isCrossRepository: true, headRefOid: sha("fix/typo"), assignees: [{ login: "krill-e2e" }] }),
     ]));
     const user = (login) => ({ login });
     writeFileSync(join(gh, "issues-7-comments.json"), JSON.stringify([{ id: 1, user: user("reef"), body: "Does it hold at neap tide?", created_at: at(3, 10) }]));
@@ -86,6 +86,14 @@ test("the open pull requests are listed, their numbers on their branches", async
   git("remote", "remove", "backup");
   await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   await k.until(() => !document.querySelector('#sidebar [data-key="remote/backup"]'));
+});
+
+test("Mine lists only the pull requests the signed-in account is asked to review or assigned to, its + by the count as in the other sections", async () => {
+  assert.ok(await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').nextElementSibling.matches(".add.a")));
+  await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.user').click());
+  assert.equal(await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "2" && document.querySelector('#sidebar [data-key="pulls"] summary .add.user.on') && [...document.querySelectorAll('#sidebar [data-key="pulls"] .item .label')].map((l) => l.textContent).join(", ")), "Document the tides, From a fork");
+  await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.user').click());
+  await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "3" && !document.querySelector('#sidebar [data-key="pulls"] .add.user.on'));
 });
 
 test("a pull request shows its checks, description, review thread and files, the page and the files in one frame", async () => {

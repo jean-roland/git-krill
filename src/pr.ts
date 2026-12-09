@@ -4,12 +4,14 @@ import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
 import { Change, busy, commits, fakeCommit, findRef, gitOp, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
-import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, openUrl, popup, sanitize, say, svg, toast } from "./ui";
+import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, openUrl, popup, sanitize, say, store, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string };
 export type Pr = {
   number: number; title: string; body: string; author: User; createdAt: string; url: string; isDraft: boolean; isCrossRepository: boolean;
   headRefName: string; headRefOid: string; baseRefName: string; statusCheckRollup: Check[];
+  // a team asked for review has no login
+  assignees?: User[]; reviewRequests?: { login?: string }[];
 };
 type User = { login: string } | null;
 // the REST answers: their ids tie review comments to their review
@@ -20,7 +22,7 @@ type Stacked = { number: number; title: string; url: string; headRefName: string
 type Stack = { number: number; baseRefName: string; entries: { nodes: { position: number; pullRequest: Stacked }[] } };
 type Inline = Note & { in_reply_to_id?: number; pull_request_review_id: number; path: string; line: number | null; original_line: number | null; diff_hunk: string };
 
-const FIELDS = "number,title,body,author,createdAt,url,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,statusCheckRollup";
+const FIELDS = "number,title,body,author,createdAt,url,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,statusCheckRollup,assignees,reviewRequests";
 const HELP: Record<string, string> = {
   "gh-missing": "Install the GitHub CLI (gh) for pull requests",
   "gh-auth": "Sign in to the GitHub CLI (gh auth login) for pull requests",
@@ -97,12 +99,44 @@ function checksSum(pr: Pr): [string, string, string] {
   return ["pass", ICONS.check, `${all.length} checks passed`];
 }
 
+// the signed-in gh account per host: asked when a Mine filter first needs it, "" meanwhile
+const logins = new Map<string, string>();
+function myLogin(host: string) {
+  if (!logins.has(host)) {
+    logins.set(host, "");
+    run<string>("gh", { args: ["api", "--hostname", host, "user", "--jq", ".login"] }, true).then((out) => (logins.set(host, out.trim()), redraw()), () => logins.delete(host));
+  }
+  return logins.get(host)!;
+}
+
+const mineKey = () => `pr-mine:${repo}`;
+/** Whether the sidebar lists only the signed-in account's pull requests in this repository. */
+export const isMineOnly = () => store(mineKey()) === "1";
+export const toggleMineOnly = () => store(mineKey(), isMineOnly() ? "0" : "1");
+
+/** Whether `me` opened `pr`, is assigned to it or is asked to review it. */
+const isMine = (pr: Pr, me: string) => pr.author?.login === me || !!pr.assignees?.some((u) => u?.login === me) || !!pr.reviewRequests?.some((u) => u.login === me);
+
+/** The pull requests the sidebar lists: all, or the signed-in account's with Mine on; null while its login is asked. */
+function shownPrs(p: Pulls) {
+  if (!isMineOnly()) return p.list;
+  const me = myLogin(p.slug.split("/")[0]);
+  return me ? p.list.filter((pr) => isMine(pr, me)) : null;
+}
+
+/** The count on the sidebar's Pull requests header, of the ones it lists; null while gh is asked. */
+export function prCount() {
+  const p = pulls.get(repo);
+  if (!p) return null;
+  return p.why ? 0 : (shownPrs(p)?.length ?? null);
+}
+
 /** The sidebar's pull requests, or why there are none. */
 export function prRows() {
   const p = pulls.get(repo);
   if (!p) return [];
   if (p.why) return [h("div", { className: "item off", title: HELP[p.why] ?? p.why }, ico(ICONS.info), h("span", { className: "label", textContent: HELP[p.why] ?? p.why }))];
-  return p.list.map((pr) => {
+  return (shownPrs(p) ?? []).map((pr) => {
     const [cls, icon, checks] = checksSum(pr);
     return h(
       "div",
