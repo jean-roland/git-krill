@@ -63,6 +63,8 @@ export async function loadPrs(fresh = false) {
   if (r !== repo || (typeof got === "string" && !HELP[got] && was?.list.length)) return;
   const why = typeof got !== "string" ? "" : HELP[got] ? got : /github|ghe\./i.test(slug) ? got.split("\n")[0] : "no-github";
   const now: Pulls = { remote, slug, list: typeof got === "string" ? [] : got, why };
+  // known before Mine is first clicked: its filter shows at once
+  if (!why) myLogin(slug.split("/")[0]);
   if (JSON.stringify(now) === JSON.stringify(was)) return;
   pulls.set(r, now);
   redraw();
@@ -99,12 +101,18 @@ function checksSum(pr: Pr): [string, string, string] {
   return ["pass", ICONS.check, `${all.length} checks passed`];
 }
 
-// the signed-in gh account per host: asked when a Mine filter first needs it, "" meanwhile
+// the signed-in gh account per host: asked once its pull requests are listed, "" meanwhile
 const logins = new Map<string, string>();
 function myLogin(host: string) {
   if (!logins.has(host)) {
     logins.set(host, "");
-    run<string>("gh", { args: ["api", "--hostname", host, "user", "--jq", ".login"] }, true).then((out) => (logins.set(host, out.trim()), redraw()), () => logins.delete(host));
+    run<string>("gh", { args: ["api", "--hostname", host, "user", "--jq", ".login"] }, true).then(
+      (out) => {
+        logins.set(host, out.trim());
+        if (isMineOnly()) redraw();
+      },
+      () => logins.delete(host),
+    );
   }
   return logins.get(host)!;
 }
@@ -117,18 +125,17 @@ export const toggleMineOnly = () => store(mineKey(), isMineOnly() ? "0" : "1");
 /** Whether `me` opened `pr`, is assigned to it or is asked to review it. */
 const isMine = (pr: Pr, me: string) => pr.author?.login === me || !!pr.assignees?.some((u) => u?.login === me) || !!pr.reviewRequests?.some((u) => u.login === me);
 
-/** The pull requests the sidebar lists: all, or the signed-in account's with Mine on; null while its login is asked. */
+/** The pull requests the sidebar lists: all, or the signed-in account's with Mine on, all until its login is known. */
 function shownPrs(p: Pulls) {
-  if (!isMineOnly()) return p.list;
-  const me = myLogin(p.slug.split("/")[0]);
-  return me ? p.list.filter((pr) => isMine(pr, me)) : null;
+  const me = isMineOnly() ? myLogin(p.slug.split("/")[0]) : "";
+  return me ? p.list.filter((pr) => isMine(pr, me)) : p.list;
 }
 
 /** The count on the sidebar's Pull requests header, of the ones it lists; null while gh is asked. */
 export function prCount() {
   const p = pulls.get(repo);
   if (!p) return null;
-  return p.why ? 0 : (shownPrs(p)?.length ?? null);
+  return p.why ? 0 : shownPrs(p).length;
 }
 
 /** The sidebar's pull requests, or why there are none. */
@@ -136,7 +143,7 @@ export function prRows() {
   const p = pulls.get(repo);
   if (!p) return [];
   if (p.why) return [h("div", { className: "item off", title: HELP[p.why] ?? p.why }, ico(ICONS.info), h("span", { className: "label", textContent: HELP[p.why] ?? p.why }))];
-  return (shownPrs(p) ?? []).map((pr) => {
+  return shownPrs(p).map((pr) => {
     const [cls, icon, checks] = checksSum(pr);
     return h(
       "div",

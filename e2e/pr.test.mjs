@@ -90,7 +90,8 @@ test("the open pull requests are listed, their numbers on their branches", async
 
 test("Mine lists only the pull requests the signed-in account is asked to review or assigned to, its + by the count as in the other sections", async () => {
   assert.ok(await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').nextElementSibling.matches(".add.a")));
-  await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.user').click());
+  // filtered at the click: the login came with the list
+  assert.equal(await k.js(() => (document.querySelector('#sidebar [data-key="pulls"] summary .add.user').click(), document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent)), "2");
   assert.equal(await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "2" && document.querySelector('#sidebar [data-key="pulls"] summary .add.user.on') && [...document.querySelectorAll('#sidebar [data-key="pulls"] .item .label')].map((l) => l.textContent).join(", ")), "Document the tides, From a fork");
   await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.user').click());
   await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "3" && !document.querySelector('#sidebar [data-key="pulls"] .add.user.on'));
