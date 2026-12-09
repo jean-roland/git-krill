@@ -243,8 +243,11 @@ test("Undo takes a commit back to staged changes, Redo makes it again", async ()
   await k.click("#stage-all");
   await k.until(() => !document.querySelector("#unstaged .file"));
   await k.type("#summary", "feat: search stations");
-  await k.click("#commit-btn");
+  // clicked twice: the second click, while the commit runs, commits nothing more
+  await k.js(() => [1, 2].forEach(() => document.querySelector("#commit-btn").click()));
   await k.until(() => document.querySelector("#graph .row.row-head")?.textContent.includes("feat: search stations"));
+  await k.settle();
+  assert.equal(await k.js(() => [...document.querySelectorAll(".toast.err b")].some((b) => b.textContent === "Commit failed")), false);
   await k.click("#undo");
   await k.until(() => !document.querySelector("#graph .row.row-head")?.textContent.includes("feat: search stations") && document.querySelector("#staged .file"));
   await k.click("#redo");
