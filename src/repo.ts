@@ -6,7 +6,7 @@ import { repoName } from "./core.js";
 import { $, COLORS, ICONS, MenuItem, ask, basename, colorIndex, copy, dialog, h, hideBanner, hideDialog, hint, ico, input, mod, noGit, pickDir, pickDirs, plural, popup, say, short, showBanner, showDialog, showMenu, store, svg, toast, warnOnce } from "./ui";
 import { cancelOpen, closeHistory, closeMerge, closeResolvedMerge, confirmDrop, diffFile, hist, openRow, reloadDiff, reloadHistory } from "./diff";
 import { conflictCount, getMsg, panelData, renderPanel, setMsg } from "./panel";
-import { loadProjects, offerGone, offerMove, stepBack, paintSelection, paintWipRow, renderGraph, renderSide, resetGraph, showRow } from "./graph";
+import { loadProjects, offerGone, offerMove, offerUncommit, stepBack, paintSelection, paintWipRow, renderGraph, renderSide, resetGraph, showRow } from "./graph";
 import { dropTerm, showTerm } from "./terminal";
 import { closePr, loadPrs, paintPrBar } from "./pr";
 import { renderSettings, rerereTip } from "./settings";
@@ -30,7 +30,8 @@ type Refs = { refs: Ref[]; strays: string[]; stashes: Stash[]; remotes: string[]
 export type Blob = { text: string; exists: boolean; binary: boolean; large: number | null; lfs: "" | "here" | "missing" };
 // what: the menu's name for it, the commit made or where HEAD went; files: a discard's, each path with its work tree text before and after (null: no file)
 // stash: a stash applied with conflicts, [its hash, the index tree before, the print of its files after]
-type UndoStep = { op: string; what: string; branch: [string, string]; head: [string, string]; files?: [string, string | null, string | null][]; stash?: [string, string, string] };
+// refs: the branches a history rewrite moved, [full name, hash before, hash after], "" for none: walked back all at once
+type UndoStep = { op: string; what: string; branch: [string, string]; head: [string, string]; files?: [string, string | null, string | null][]; stash?: [string, string, string]; refs?: [string, string, string][] };
 // limit: how many commits the graph loads, raised by "Load more"
 // parent: what this tab steps back to, the main checkout of a worktree or the repository a submodule was opened from in it; one level only
 // settings: the Settings tab, which has no repository either; back: the tab as it was before stepping into a worktree or submodule
@@ -43,12 +44,17 @@ export const LOG_LIMIT = 3000;
 const UNDOABLE = new Set([
   "commit", "amend", "reword", "checkout", "merge", "merge-ff", "rebase", "rebase-interactive", "cherry-pick", "pull",
   "branch-create", "checkout-reset", "pr-checkout", "reset-soft", "reset-mixed", "reset-hard", "revert",
+  "working-set-start", "working-set-add", "working-set-remove", "commit-to", "amend-into",
 ]);
+// ops that make commits again further down the history: their branches all move, HEAD's among them
+const REWRITES = new Set(["commit-to", "amend-into"]);
+// how a rewrite's output ends: the line listing what it moved, see working_set.rs MOVED
+const MOVED = "krill moved ";
 const KEEP_INDEX = new Set(["commit", "amend", "reword", "reset-soft", "reset-mixed"]);
 // ops named in the Undo menu by the commit they made
 const MAKE_COMMIT = new Set(["commit", "amend", "reword", "revert", "cherry-pick"]);
 // an op's name in its failure's title, where its own name is not words
-const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "push-branch-to": "Push", "push-branch-remote": "Push", "push-branch-upstream-force": "Force push", "push-branch-to-force": "Force push", "push-branch-remote-force": "Force push", "pull-branch": "Pull" };
+const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "push-branch-to": "Push", "push-branch-remote": "Push", "push-branch-upstream-force": "Force push", "push-branch-to-force": "Force push", "push-branch-remote-force": "Force push", "pull-branch": "Pull", "working-set-start": "Working set", "working-set-add": "Add to the working set", "working-set-remove": "Remove from the working set", "commit-to": "Commit", "amend-into": "Amend" };
 // ops whose result is on a remote or gone from view: a toast confirms them, from (arg, arg2, branch, where its push goes)
 const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo: string) => string> = {
   push: (_a, _b, branch, pushedTo) => `Pushed ${branch} to ${pushedTo}`,
@@ -139,6 +145,11 @@ export let opInfo: OpInfo | null = null;
 let opStep = "";
 let graphKey = "", sideKey = "", panelKey = "";
 export const headHash = () => commits.find(isHead)?.hash ?? "";
+// HEAD's subject when it is a working set commit, several branches merged to work on at once: see working_set.rs
+export const WORKING_SET = "krill working set";
+export const onWorkingSet = () => commits.find(isHead)?.subject === WORKING_SET;
+// on a working set, the branches a commit may go to, its own first: see working_set_branches
+export let setBranches: string[] = [];
 
 // KRILL_TRACE set: the window's calls, refreshes and operations are timed into its file too
 let tracing = false;
@@ -178,6 +189,8 @@ export function runFixed<T>(cmd: string, args: Record<string, unknown>, quiet = 
 export async function gitOp(name: string, arg: string | [string, string] = "", record = true, done?: string) {
   const [arg1, arg2] = Array.isArray(arg) ? arg : [arg, ""];
   const tab = tabs[active], branch = status?.branch ?? "", head = headHash(), started = performance.now();
+  // the branches a rewrite moved, as working_set.rs's MOVED line lists them
+  let moved: UndoStep["refs"];
   say(`${name}…`, false, true);
   document.body.classList.add("busy");
   // picked before the op: its refresh lands there in one go
@@ -189,7 +202,9 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
   const tree = stash ? await run<string>("index_tree").catch(() => "") : "";
   let ok = true;
   try {
-    const out = await run<string>("git_op", { op: name, arg: arg1, arg2 });
+    let out = await run<string>("git_op", { op: name, arg: arg1, arg2 });
+    const movedLine = out.split("\n").find((l) => l.startsWith(MOVED));
+    if (movedLine) [moved, out] = [JSON.parse(movedLine.slice(MOVED.length)), out.replace(movedLine, "").trim()];
     // git's own last word, not pre-commit's notes about stashing
     const last = out.trim().split("\n").filter((l) => !hookLine(l) && !/^\[(INFO|WARNING)\]/.test(l)).pop()?.trim() || `${name}: done`;
     say(last);
@@ -243,6 +258,7 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
   if (ok && record && UNDOABLE.has(name) && tab === tabs[active]) {
     const what = MAKE_COMMIT.has(name) ? `"${commits.find(isHead)?.subject ?? ""}"` : name === "pull" ? "" : short(arg1).replace(/^refs\/(heads|remotes|tags)\//, "");
     const step: UndoStep = { op: name, what, branch: [branch, status?.branch ?? ""], head: [head, headHash()] };
+    if (REWRITES.has(name)) step.refs = moved;
     if (step.head.every(Boolean) && (step.head[0] !== step.head[1] || step.branch[0] !== step.branch[1])) recordUndo(tab, step);
   }
   return ok;
@@ -314,6 +330,11 @@ const STEP_NAMES: Record<string, string> = {
   "reset-hard": "hard reset to {}",
   "stash-apply": 'apply stash "{}"',
   "stash-pop": 'pop stash "{}"',
+  "working-set-start": "working set with {}",
+  "working-set-add": "add {} to the working set",
+  "working-set-remove": "remove {} from the working set",
+  "commit-to": "commit on {}",
+  "amend-into": "amend of {}",
 };
 const stepText = (s: UndoStep) => (STEP_NAMES[s.op] ?? `${s.op} {}`).replace("{}", s.what).trim();
 
@@ -338,14 +359,18 @@ export function recordUndo(t: Tab, step: UndoStep) {
   renderToolbar();
 }
 
-export const pull = () => gitOp("pull", store("pull-mode") ?? "");
+// the working set's branch is krill's own, merged from the others: they push and pull by themselves
+const SET_BRANCH = "krill/working-set";
+const onSetBranch = (verb: string) => status?.branch === SET_BRANCH && (say(`${verb} the working set's branches from their own menus: ${SET_BRANCH} stays here`, true), true);
+
+export const pull = () => onSetBranch("Pull") || gitOp("pull", store("pull-mode") ?? "");
 
 /** A toolbar caret's modes, stored under `key`, the current one ticked: picking one makes it the default and, given `go`, runs it. */
 const modeItems = (modes: Record<string, string>, key: string, verb: string, paint: () => unknown, go?: () => unknown) =>
   Object.entries(modes).map(([k, label]): MenuItem => [`${verb}, ${label}${k === (store(key) ?? "") ? "  ✓" : ""}`, () => (store(key, k), paint(), go?.())]);
 
-/** `items` in a menu under the toolbar button `e` came from. */
-function menuUnder(e: MouseEvent, items: MenuItem[]) {
+/** `items` in a menu under the button `e` came from. */
+export function menuUnder(e: MouseEvent, items: MenuItem[]) {
   e.stopPropagation();
   const b = e.currentTarget as HTMLElement, r = b.getBoundingClientRect();
   showMenu(items, r.left, r.bottom, b);
@@ -393,7 +418,7 @@ export const paintStash = () => ($("stash").title = `Stash all changes, ${STASHE
 
 /** Push; a branch without upstream first asks where to, in a banner. */
 export function push() {
-  return pushBranch(status?.branch ?? "");
+  return onSetBranch("Push") || pushBranch(status?.branch ?? "");
 }
 
 /** Push `branch` where git would, or under its own name where git refuses its upstream's other name, asked first while that is new; with no upstream, a banner asks where to first. One not checked out goes by its name. */
@@ -470,6 +495,9 @@ export async function undoRedo(back: boolean): Promise<boolean> {
     ok = back ? await gitOp("stash-undo", [tree, print], false) : (await gitOp("stash-apply", hash, false)) || conflictCount() > 0;
     // refused, its files changed since: the step is spent, as a discard's
     if (!ok) return (renderToolbar(), false);
+  } else if (step.refs) {
+    // each from where the step left it: one moved since, nothing moves
+    ok = await gitOp("refs-move", JSON.stringify(step.refs.map(([n, ...at]) => [n, at[from], at[to]])), false);
   } else if (step.branch[0] !== step.branch[1]) ok = await gitOp("checkout", step.branch[to] || step.head[to], false);
   else ok = await gitOp(KEEP_INDEX.has(step.op) ? "reset-soft" : "reset-keep", step.head[to], false);
   (ok === back ? t.redo : t.undo).push(step);
@@ -532,6 +560,9 @@ async function reload() {
       selection.hashes = selection.hashes.filter((x) => x === "WIP" || commits.some((c) => c.hash === x));
       if (!selection.hashes.length && !selection.stash) [selection.hashes, selection.held] = [["WIP"], false];
     }
+    setBranches = onWorkingSet() ? await run<string[]>("working_set_branches").catch(() => []) : [];
+    if (r !== repo) return;
+    if (s.branch === SET_BRANCH && !onWorkingSet() && !s.state) offerUncommit();
     // nothing to commit: open on HEAD, not on an empty WIP panel; also after an op that changed nothing
     if (selection.hashes[0] === "WIP" && !selection.held && !s.staged.length && !s.unstaged.length && !opInfo && headHash()) selection.hashes = [(selection.anchor = headHash())];
     if (landed) {
@@ -608,7 +639,8 @@ const ODD: [(b: string) => boolean, string][] = [
   [(b) => WHALE.test(b), "Krill is very much NOT thrilled."],
   // and taken for shrimp: before krill too
   [(b) => SHRIMP.test(b), "Krill is not a shrimp, and it is mildly offended."],
-  [(b) => KRILL.test(b), "Krill is thrilled."],
+  // its own working set branch is no news to it
+  [(b) => KRILL.test(b) && b !== SET_BRANCH, "Krill is thrilled."],
 ];
 
 function renderToolbar() {

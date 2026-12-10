@@ -2,11 +2,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { layoutGraph } from "./core.js";
 import { closeRebase, ontoRange, openRebase, rebaseRange } from "./rebase";
-import { Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, opInfo, openRepo, paintRepoName, pull, push, pushBranch, pushTo, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
+import { Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, onWorkingSet, opInfo, WORKING_SET, openRepo, paintRepoName, pull, push, pushBranch, pushTo, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
 import { $, COLORS, ICONS, MenuItem, ask, askName, basename, copy, dateTimeText, dialog, h, hideBanner, ico, input, mod, plural, popup, say, short, showBanner, showMenu, spriteId, store, svg, toast } from "./ui";
 import { dropTerm } from "./terminal";
 import { baseItems, closePr, everyonesCount, isMineOnly, mergedHeads, newPr, prBase, prChip, prCount, prItems, prOf, prRows, pullsHere, setPrBase, toggleMineOnly } from "./pr";
-import { conflictCount, conflictLine, fileCounts, opLine, renderPanel, wipFiles } from "./panel";
+import { conflictCount, conflictLine, fileCounts, opLine, renderPanel, setMsg, wipFiles } from "./panel";
 
 type Label = { name: string; tag: boolean; head: boolean; local: boolean; remotes: string[] };
 // lib.rs Project: a repo tool checkout's project, path under its top, branch empty when detached
@@ -1063,7 +1063,9 @@ function refMenu(name: string, remote: boolean): MenuItem[] {
   // HEAD in its history, a rebase onto it replays nothing: a fast-forward says what happens; neither it nor a merge during an operation, git would move its HEAD
   const busy = !!status?.state, interactive: MenuItem = [`Interactive rebase ${branch} onto this branch`, () => openRebase(sha, ontoRange(sha), name)];
   let move: MenuItem[] = [interactive];
-  if (!merged && !busy && inHistory(headHash(), sha)) move = [[`Fast-forward ${branch} to ${name}`, () => gitOp("merge-ff", ref)]];
+  // a working set takes branches in through its own menu items, and is no branch to move
+  if (onWorkingSet()) move = [];
+  else if (!merged && !busy && inHistory(headHash(), sha)) move = [[`Fast-forward ${branch} to ${name}`, () => gitOp("merge-ff", ref)]];
   else if (!merged)
     move = [
       ...(busy ? [] : ([[`Merge into ${branch}`, () => gitOp("merge", ref)]] as MenuItem[])),
@@ -1094,10 +1096,12 @@ function commitMenu(e: MouseEvent, c: Commit) {
   // a reset undoes the branch's own commits or catches up with its remote one, nothing else
   const up = findRef(`refs/heads/${status?.branch}`)?.upstream, upHash = up ? (findRef(`refs/remotes/${up}`)?.hash ?? "") : "";
   const resettable = mine || (!!upHash && inHistory(c.hash, upHash)), range = mine && !isHead(c) ? rebaseRange(c) : null;
+  // a rebase of the working set would line its branches' commits up in one
+  const set = onWorkingSet();
   // HEAD in its history, a rebase onto it replays nothing: a fast-forward says what happens; none during an operation, git would move its HEAD
   let move: MenuItem[] = [];
-  if (!mine && !status?.state && inHistory(commits.find(isHead)?.hash ?? "", c.hash)) move = [[`Fast-forward ${branch} to this commit`, () => gitOp("merge-ff", c.hash)]];
-  else if (!mine)
+  if (!set && !mine && !status?.state && inHistory(commits.find(isHead)?.hash ?? "", c.hash)) move = [[`Fast-forward ${branch} to this commit`, () => gitOp("merge-ff", c.hash)]];
+  else if (!set && !mine)
     move = [
       [`Rebase ${branch} onto this commit`, () => gitOp("rebase", c.hash)],
       [`Interactive rebase ${branch} onto this commit`, () => openRebase(c.hash, ontoRange(c.hash), short(c.hash))],
@@ -1108,8 +1112,9 @@ function commitMenu(e: MouseEvent, c: Commit) {
     ["Checkout (detached)", () => gitOp("checkout", c.hash)],
     ...move,
     ...(mine ? [] : ([["Cherry-pick", () => gitOp("cherry-pick", c.hash)]] as MenuItem[])),
+    ...(mine && c.subject !== WORKING_SET && status?.staged.length && !status.state ? ([["Amend with the staged changes", () => gitOp("amend-into", c.hash), "The commits after it are made again with them too; the files stay as they are"]] as MenuItem[]) : []),
     ...(resettable ? ([[`Reset ${branch} to this commit`, resetItems(c.hash)]] as MenuItem[]) : []),
-    ...(mine && !isHead(c) ? ([[range ? `Interactive rebase of the ${range.length} commits above` : "Interactive rebase from here", () => openRebase(c.hash, range)]] as MenuItem[]) : []),
+    ...(mine && !isHead(c) && !set ? ([[range ? `Interactive rebase of the ${range.length} commits above` : "Interactive rebase from here", () => openRebase(c.hash, range)]] as MenuItem[]) : []),
     null,
     newBranch,
     ["Create worktree from this commit", () => createWorktree("", c.hash)],
@@ -1199,6 +1204,7 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
   return [
     { title: name, icon: ICONS.branch },
     ...refMenu(name, remote),
+    ...(remote ? [] : workingSetItems(name, sha)),
     null,
     ...sync,
     // the commit's own actions (reset, revert) are on its row
@@ -1225,6 +1231,18 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
   ];
 }
 
+/** Local branch `name`, at `sha`, in or out of the working set: started with the checked out branch when there is none. */
+function workingSetItems(name: string, sha: string): MenuItem[] {
+  const head = commits.find(isHead), branch = status?.branch || "HEAD";
+  if (name === status?.branch || status?.state || !head) return [];
+  if (!onWorkingSet()) {
+    if (inHistory(sha, head.hash)) return [];
+    return [["Work on both at once", () => gitOp("working-set-start", name), `Merges ${name} and ${branch} in a working set commit on krill/working-set; each commit then goes to the branch you pick`]];
+  }
+  if (head.parents.includes(sha)) return [["Remove from the working set", () => gitOp("working-set-remove", name), "Its changes leave the files; the branch stays as it is"]];
+  return inHistory(sha, head.hash) ? [] : [["Add to the working set", () => gitOp("working-set-add", name)]];
+}
+
 /** `git branch -d`, or `-D` after saying what is lost when the branch is merged nowhere. */
 async function deleteBranch(name: string, upstream: string) {
   // the main folder's stays: it cannot be removed
@@ -1239,6 +1257,26 @@ async function deleteBranch(name: string, upstream: string) {
   // a squash-merged pull request leaves its branch unmerged here
   const into = upstream || status?.branch || "HEAD";
   if (await ask(`${name} is not merged into ${into}. Delete it with its unmerged commits?${prune}`, "Force delete")) go("branch-force-delete");
+}
+
+// the commits on a working set commit already offered back, by the newest one's hash: once each
+const onTopSeen = new Set<string>();
+
+/** Commits on the working set commit, as a terminal's git commit makes there: on no branch of the working set. A toast, once, offers them back as staged changes, their subjects in the commit box. */
+export function offerUncommit() {
+  const byHash = new Map(commits.map((c) => [c.hash, c]));
+  const top: Commit[] = [];
+  let c = commits.find(isHead);
+  for (; c && c.subject !== WORKING_SET; c = byHash.get(c.parents[0] ?? "")) top.push(c);
+  if (!c || !top.length || onTopSeen.has(top[0].hash)) return;
+  onTopSeen.add(top[0].hash);
+  const set = c.hash, n = plural(top.length, "commit");
+  const t = toast(`${n} on the working set commit`, "On krill/working-set only: no branch of the working set has them.", "info", true);
+  const back = async () => {
+    t.dismiss();
+    if (await gitOp("reset-soft", set)) setMsg(top.map((x) => x.subject).reverse().join("\n"));
+  };
+  t.el.querySelector(".t-body")!.append(h("div", { className: "t-actions" }, h("button", { textContent: "Back to staged changes", onclick: back })));
 }
 
 // per repository and branch: gone branches weighed this run, so a refresh does not offer them again

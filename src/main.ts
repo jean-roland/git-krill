@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import "@xterm/xterm/css/xterm.css";
 import { Mode, backToPage, closeDiff, confirmDiscard, closeMerge, diffEditor, diffFile, editor, findInText, fitImages, goConflict, hist, histEd, histView, leaveHistory, leavingHistory, loadMerge, loadMonaco, merging, nextChange, openDiff, openDiffFile, openHistory, paintBlame, paintBlameBtn, pickAll, relayout, save, saveMerge, setFileView, setFontSize, setMode, setWordWrap, setSvgView, showRev, warmDiff } from "./diff";
 import { rebaseKey } from "./rebase";
-import { SORTS, allFiles, amending, commit, commitOp, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setAllFiles, setMsg, showInList, stepPick } from "./panel";
+import { SORTS, allFiles, amending, commit, commitOp, commitToMenu, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setAllFiles, setMsg, showInList, stepPick } from "./panel";
 import { $, ICONS, ask, closeDialog, copy, dismissToast, h, hideBanner, input, mod, onCtrlEnter, openUrl, pickDir, popup, say, store, svg, toast, warnNoGit } from "./ui";
 import { closeFind, drawRows, findStep, findTyped, keepHeader, stepBack, laneBarScrolled, openFind, paintSelection, refsFit, scrollLanes, showRow, shown, trimReach, wheelLanes } from "./graph";
 import { Change, Tab, active, addTab, autoFetch, cloneDialog, closeTab, fetchMinutes, gitOp, opInfo, newTabMenu, nextTab, openPicked, openRepo, openSettings, paintPull, paintStash, pull, pullMenu, push, refresh, renderTabHits, reopenTab, repo, restoreTabs, run, selection, stash, stashMenu, status, switchTab, tabs, undoMenu, undoRedo } from "./repo";
@@ -155,6 +155,7 @@ $("unstage-all").onclick = () => {
   gitOp(files ? "unstage" : "unstage-all", files ? pathArg(files) : "");
 };
 $("commit-btn").onclick = commit;
+$("commit-to").onclick = commitToMenu;
 onCtrlEnter([$("summary"), $("desc")], commit);
 $("summary").oninput = renderCommitBtn;
 $("amend").onclick = async () => {

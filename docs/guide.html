@@ -118,6 +118,10 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   <video class="shot" data-src="guide/rebase.mp4" poster="guide/rebase.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="Two commits squashed into the one under them, then undone"></video>
   <p class="cli">On the command line: <code>git rebase -i</code></p>
 
+  <h2 id="working-set">Several branches at once</h2>
+  <p>Right-click another branch and pick Work on both at once. krill merges both into a working set commit, on the branch krill/working-set, and you edit the files of both. The branch beside Commit, above the message, says where the next commit goes: the branches stacked on it take it too. To add staged lines to an older commit, right-click it and pick Amend with the staged changes. A branch's menu adds it to the working set or removes it. Checking out a branch leaves the working set.</p>
+  <p class="cli">On the command line: <code>git merge</code> · <code>git commit --fixup</code> · <code>git rebase -i --autosquash --rebase-merges --update-refs main</code></p>
+
   <h2 id="conflicts">Settle conflicts</h2>
   <p>When a merge, a rebase or a pop changes the same lines as yours, it stops on a conflict. Conflicted files list first. Click one to open the merge tool: the two versions side by side, the result below. Tick a side's blocks, or single lines, then Save. Once no conflict is left, the button under the files finishes the merge.</p>
   <video class="shot" data-src="guide/conflict.mp4" poster="guide/conflict.jpg" width="1280" height="800" muted loop playsinline preload="none" aria-label="A conflicted file in the merge tool, both sides picked, saved, then the merge committed"></video>

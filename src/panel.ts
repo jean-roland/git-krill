@@ -1,6 +1,6 @@
 // The right panel: work in progress or a commit's details, the file lists, the commit box.
-import { Blob, Change, Commit, commits, fakeCommit, gitOp, headHash, isHead, lfsChip, opInfo, refresh, refs, repo, run, runFixed, selection, status } from "./repo";
-import { $, ICONS, MenuItem, ask, avatar, basename, copy, dateTimeText, h, ico, input, lineCounts, mod, onCtrlEnter, label, plural, popup, say, shaLink, short, store, svg, warnOnce } from "./ui";
+import { Blob, Change, Commit, commits, fakeCommit, gitOp, headHash, isHead, lfsChip, menuUnder, onWorkingSet, opInfo, refresh, refs, repo, run, runFixed, selection, status, setBranches } from "./repo";
+import { $, ICONS, MenuItem, ask, askName, avatar, basename, copy, dateTimeText, h, ico, input, lineCounts, mod, onCtrlEnter, label, plural, popup, say, shaLink, short, store, svg, warnOnce } from "./ui";
 import { DiffSource, cancelOpen, closeDiff, confirmDiscard, diffFile, hist, merging, openDiff, openHistory, openInEditor } from "./diff";
 import { discardSubmodule, linkRemote, openSubmodule, webUrl } from "./graph";
 import { planOpen, rebaseRange } from "./rebase";
@@ -819,12 +819,35 @@ export const amending = () => $("amend").classList.contains("on");
 // set while a commit, Continue or Skip runs, its refresh included: a second click or Ctrl+Enter meanwhile would find nothing left to do
 let committing = false;
 
+/** On a working set, the branch the next commit goes to: the one picked last while the working set has it, or before it is made; else the working set's first. */
+export function commitTarget() {
+  const picked = store(`commit-to:${repo}`) ?? "";
+  const made = refs.refs.some((r) => r.name === `refs/heads/${picked}`);
+  return setBranches.includes(picked) || (picked && !made) ? picked : (setBranches[0] ?? "");
+}
+
+/** The branches a working set commit may go to, and a new one. */
+export function commitToMenu(e: MouseEvent) {
+  const pick = (b: string) => (store(`commit-to:${repo}`, b), renderCommitBtn());
+  const to = commitTarget();
+  menuUnder(e, [
+    ...setBranches.map((x): MenuItem => [`${x}${x === to ? "  ✓" : ""}`, () => pick(x)]),
+    null,
+    ["New branch…", () => askName("New branch name", "", pick), "A new branch from where the working set's branches start: its first commit joins the working set"],
+  ]);
+}
+
 export function renderCommitBtn() {
-  const amend = amending(), staged = status?.staged.length ?? 0;
+  // a working set commits to one of its branches, never on top of itself
+  const onSet = onWorkingSet() && !opInfo, to = onSet ? commitTarget() : "";
+  const amend = amending() && !onSet, staged = status?.staged.length ?? 0;
   const b = $("commit-btn") as HTMLButtonElement;
   countLeft(input("summary"), $("summary-n"));
   // an operation in progress commits through its Continue
-  b.hidden = $("amend").hidden = !!opInfo;
+  b.hidden = !!opInfo;
+  $("amend").hidden = !!opInfo || onSet;
+  $("commit-to").hidden = !onSet;
+  if (onSet) label($("commit-to"), ICONS.branch, to), $("commit-to").insertAdjacentHTML("beforeend", svg(ICONS.caret));
   $("op-btns").hidden = !opInfo;
   if (opInfo) {
     const left = conflictCount(), c = $("op-continue");
@@ -833,18 +856,21 @@ export function renderCommitBtn() {
     c.title = left ? `Resolve the ${plural(left, "conflicted file")} first` : emptyStep() ? "Nothing left to commit in this step: Continue skips it" : "";
     $("op-skip").hidden = opInfo.state === "merge";
   }
-  b.disabled = committing || !input("summary").value.trim() || (!staged && !amend);
-  label(
-    b,
-    amend ? ICONS.m : ICONS.commit,
-    amend ? "Amend previous commit" : !staged ? "Stage files to commit" : b.disabled ? "Type a summary to commit" : `Commit changes to ${plural(staged, "file")}`,
-  );
+  b.disabled = committing || !input("summary").value.trim() || (!staged && !amend) || (onSet && !to);
+  let text = `Commit changes to ${plural(staged, "file")}${onSet ? ` on ${to}` : ""}`;
+  if (amend) text = "Amend previous commit";
+  else if (!staged) text = "Stage files to commit";
+  else if (onSet && !to) text = "Pick a branch to commit to";
+  else if (b.disabled) text = "Type a summary to commit";
+  label(b, amend ? ICONS.m : ICONS.commit, text);
 }
 
 export async function commit() {
-  const amend = amending();
+  // Ctrl+Enter during an operation goes on with it, as its own button does
+  if (opInfo) return $("op-continue").classList.contains("off") || $("op-continue").click();
+  const to = onWorkingSet() ? commitTarget() : "", amend = amending() && !to;
   if (($("commit-btn") as HTMLButtonElement).disabled) return;
-  if (await commitOp(amend ? "amend" : "commit", getMsg())) {
+  if (await (to ? commitOp("commit-to", [to, getMsg()]) : commitOp(amend ? "amend" : "commit", getMsg()))) {
     $("amend").classList.remove("on");
     setMsg("");
     // back to the graph, where the commit landed; unsaved edits keep their diff open
@@ -853,7 +879,7 @@ export async function commit() {
 }
 
 /** git `op` run unless a commit, Continue or Skip still runs, its buttons off until it and its refresh are done: whether it ran and went through. */
-export async function commitOp(op: string, arg = "") {
+export async function commitOp(op: string, arg: string | [string, string] = "") {
   if (committing) return false;
   committing = true;
   renderCommitBtn();

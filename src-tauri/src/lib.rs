@@ -1,5 +1,6 @@
 mod askpass;
 mod pty;
+mod working_set;
 
 use serde::Serialize;
 use std::collections::HashSet;
@@ -2470,7 +2471,7 @@ fn resolve_all(repo: &str) -> Result<String, String> {
 }
 
 // ops that need a clean tree: the local changes are kept aside around them; reset-keep is Undo's and Redo's, refused over a changed file it moves
-const AUTOSTASH_OPS: [&str; 6] = ["pull", "merge", "merge-ff", "rebase", "rebase-interactive", "reset-keep"];
+const AUTOSTASH_OPS: [&str; 9] = ["pull", "merge", "merge-ff", "rebase", "rebase-interactive", "reset-keep", "working-set-start", "working-set-add", "working-set-remove"];
 const AUTOSTASH: &str = "krill autostash";
 // told to the window: the changes would have come back with conflicts, they wait in the stash
 const KEPT: &str = "krill: changes kept in the stash";
@@ -2525,12 +2526,18 @@ fn git_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
     // a fetch runs beside the others: it would bring the changes back under a pull
     let fetching = op.contains("fetch") || op == "pull-branch" || op == "remote-add";
     let switching = op == "checkout" || op == "branch-create" || op == "pr-checkout";
+    let concluding = op == "continue";
     let out = match run_op(repo.clone(), op.clone(), arg.clone(), arg2.clone()) {
         // a switch the changes in progress block, which made nothing: they are kept aside around it
         Err(e) if switching && e.contains("Your local changes to the following files would be overwritten") && op_state(&repo)?.is_empty() => {
             autostash(&repo)?;
             run_op(repo.clone(), op, arg, arg2)
         }
+        out => out,
+    };
+    // a branch's merge into the working set concluded: one working set commit for all its branches
+    let out = match out {
+        Ok(o) if concluding => working_set::flatten(&repo).map(|_| o),
         out => out,
     };
     // after this op or a later one (continue, abort): the changes come back when the tree is free again
@@ -2673,6 +2680,15 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "take-incoming" => return take_side(&repo, "3", &arg),
         "resolve-all" => return resolve_all(&repo),
         "rebase-interactive" => return rebase_interactive(&repo, &arg, &arg2),
+        "working-set-start" => return working_set::start(&repo, &arg),
+        "working-set-add" => return working_set::add(&repo, &arg),
+        "working-set-remove" => return working_set::remove(&repo, &arg),
+        // arg the branch, arg2 the message
+        "commit-to" => return working_set::commit_to(&repo, &arg, &arg2),
+        // arg the commit, arg2 the paths, NUL separated, none for all
+        "amend-into" => return working_set::amend_into(&repo, &arg, &arg2),
+        // arg the moves as JSON, see move_refs
+        "refs-move" => return working_set::move_refs(&repo, &arg),
         "tag-rename" => return tag_rename(&repo, &arg, &arg2),
         "submodule-discard" => return submodule_discard(&repo, &arg),
         "lfs-untrack" => return lfs_untrack(&repo, &arg),
@@ -2820,6 +2836,8 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "submodule-add" => vec!["submodule", "add", "--", &arg, not_option(&arg2)?],
         "submodule-set-url" => vec!["submodule", "set-url", "--", not_option(&arg)?, not_option(&arg2)?],
         "stash-drop" => vec!["stash", "drop", not_option(&arg)?],
+        // a branch's merge into the working set: krill's own commit, its message kept, which no hook judges
+        "continue" if state == "merge" && working_set::merging_in(&repo) => vec!["commit", "--no-edit", "--no-verify"],
         "continue" if state == "merge" && !arg.is_empty() => vec!["commit", "-m", &arg],
         "continue" if state == "merge" => vec!["commit", "--no-edit"],
         "skip" if state != "merge" && !state.is_empty() => vec![state.as_str(), "--skip"],
@@ -2924,6 +2942,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             already_in,
+            working_set::working_set_branches,
             initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, line_stats, merge_base, commits_under, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
             is_merged, has_identity, gh_auth_status, find_repos, revert_lines, index_tree, stash_print, clone_cancel, tracing, last_crash, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
             pty::pty_spawn, pty::pty_write, pty::pty_resize, pty::pty_kill, askpass::askpass_reply
