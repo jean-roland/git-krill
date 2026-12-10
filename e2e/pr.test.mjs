@@ -472,7 +472,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     // its branch made from main, not on #7's: nothing to stack it on
     assert.equal(await k.js(() => document.querySelector("#pr-page .stack-on")), null);
     // a commit built on #7's, a pull request of it into main: offered to stack on #7, its base then #7's branch
-    const phase = git("commit-tree", "feature/moon^{tree}", "-p", "feature/moon", "-m", "Mark the phases").trim();
+    const phase = git("-c", "user.name=e2e", "-c", "user.email=e2e@krill.invalid", "commit-tree", "feature/moon^{tree}", "-p", "feature/moon", "-m", "Mark the phases").trim();
     writeFileSync(prs, JSON.stringify([...JSON.parse(readFileSync(prs, "utf8")), { ...JSON.parse(was)[0], number: 10, title: "Mark the phases", headRefName: "feature/phase", headRefOid: phase, baseRefName: "main", statusCheckRollup: [] }]));
     await k.click("#pr-refresh");
     await k.click('#sidebar [data-key="pulls"] .item', "Mark the phases");
