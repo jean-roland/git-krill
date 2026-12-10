@@ -930,8 +930,6 @@ function composer(slug: string, key: string, text: string, action: string, send:
     if (area.scrollHeight > area.clientHeight) area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`;
   };
   area.addEventListener("input", fit);
-  // shown, or moved by a redraw: a hidden box has no height to read
-  area.addEventListener("focus", fit);
   const done = () => {
     drafts.delete(key);
     if (shownPage) showPage(shownPage.pr, shownPage.html);
@@ -955,6 +953,8 @@ function composer(slug: string, key: string, text: string, action: string, send:
     if (e.key === "Enter" && mod(e)) go.click();
   };
   const box = h("div", { className: "composer" }, area);
+  // laid out: shown, moved by a redraw, or of a new width; a hidden box has no height to read
+  new ResizeObserver(fit).observe(box);
   box.prepend(h("div", { className: "composer-head" }, previewButton(area, pulls.get(repo)!.remote)));
   box.append(h("div", { className: "composer-btns" }, h("button", { textContent: "Cancel", onclick: done }), go));
   return box;
