@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // gh for the e2e tests: answers from the JSON files in the gh folder beside the repository, notes its calls in gh/calls, the pull requests it creates in gh/created.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const args = process.argv.slice(2), dir = join(process.cwd(), "..", "gh");
@@ -31,6 +31,32 @@ if (cmd === "--version") console.log("gh version 2.0.0 (e2e)");
 else if (cmd === "auth" && read("old-status", null) !== null) console.error(`github.com\n  ✓ Logged in to github.com as krill-e2e (oauth_token)\n  ✓ Git operations for github.com configured to use ${read("protocol", "https").trim()} protocol.`);
 else if (cmd === "auth") console.log(`github.com\n  ✓ Logged in to github.com account krill-e2e (keyring)\n  - Git operations protocol: ${read("protocol", "https").trim()}`);
 else if (cmd === "pr" && sub === "list") process.stdout.write(args.includes("merged") ? read("prs-merged.json", "[]") : read("prs.json"));
+// a thread resolved or no longer, by id: gh/resolved.json lists the resolved ones
+else if (cmd === "api" && sub === "graphql" && args.some((a) => a.includes("esolveReviewThread"))) {
+  const id = args.find((a, i) => args[i - 1] === "-f" && a.startsWith("id=")).slice("id=".length);
+  const resolved = JSON.parse(read("resolved.json", "[]")).filter((x) => x !== id);
+  if (!args.some((a) => a.includes("unresolveReviewThread"))) resolved.push(id);
+  writeFileSync(join(dir, "resolved.json"), JSON.stringify(resolved));
+}
+// a pull request's review threads, one per first comment of pulls-<n>-comments.json, id T<its id>
+else if (cmd === "api" && sub === "graphql" && args.some((a) => a.includes("reviewThreads"))) {
+  const number = args.find((a) => a.startsWith("number=")).slice("number=".length), resolved = JSON.parse(read("resolved.json", "[]"));
+  const roots = JSON.parse(read(`pulls-${number}-comments.json`, "[]")).filter((c) => !c.in_reply_to_id);
+  const nodes = roots.map((c) => ({ id: `T${c.id}`, isResolved: resolved.includes(`T${c.id}`), comments: { nodes: [{ databaseId: c.id }] } }));
+  console.log(JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes } } } } }));
+}
+// GitHub's suggested reviewers of pull request <n>: gh/suggested-<n>.json, a list of logins, printed one a line as krill's --jq asks
+else if (cmd === "api" && sub === "graphql" && args.some((a) => a.includes("suggestedReviewers"))) {
+  const number = args.find((a) => a.startsWith("number=")).slice("number=".length);
+  const logins = JSON.parse(read(`suggested-${number}.json`, "[]"));
+  if (logins.length) console.log(logins.join("\n"));
+}
+// the users a repository lets be asked for a review: gh/assignable.json, a list of logins
+else if (cmd === "api" && sub === "graphql" && args.some((a) => a.includes("assignableUsers"))) {
+  const logins = JSON.parse(read("assignable.json", '["octo", "reef", "tester"]'));
+  // --jq: krill asks for the logins alone, one a line
+  console.log(args.includes("--jq") ? logins.join("\n") : JSON.stringify({ data: { repository: { assignableUsers: { nodes: logins.map((login) => ({ login })) } } } }));
+}
 // a pull request's stack, number=7 -> stack-7.json; none by default
 else if (cmd === "api" && sub === "graphql") {
   const number = args.find((a) => a.startsWith("number=")).slice("number=".length);
@@ -41,13 +67,95 @@ else if (cmd === "api" && sub === "graphql") {
   const lines = read("user-repos.jsonl", "").split("\n").filter(Boolean);
   process.stdout.write(lines.slice((page - 1) * per, page * per).map((l) => `${l}\n`).join(""));
 } else if (cmd === "api" && args.includes("user")) console.log("krill-e2e");
-else if (cmd === "api") {
+else if (cmd === "api" && args.some((a) => a.endsWith("/requested_reviewers"))) {
+  // a reviewer asked (POST) or no longer (DELETE): the pull request's reviewRequests in prs.json
+  const n = args.find((a) => a.startsWith("repos/")).split("/")[4];
+  const login = args.find((a, i) => args[i - 1] === "-f" && a.startsWith("reviewers[]=")).slice("reviewers[]=".length);
+  const prs = JSON.parse(read("prs.json")), pr = prs.find((p) => String(p.number) === n);
+  pr.reviewRequests = (pr.reviewRequests ?? []).filter((r) => r.login !== login);
+  if (args.includes("POST")) pr.reviewRequests.push({ login });
+  writeFileSync(join(dir, "prs.json"), JSON.stringify(prs));
+} else if (cmd === "api" && args.includes("POST") && args.some((a) => /^repos\/[^/]+\/[^/]+\/stacks/.test(a))) {
+  // stacks: made of -F pull_requests[]=N bottom first (stacks), topped (stacks/<n>/add), emptied (stacks/<n>/unstack); kept in stacks.json and as each one's GraphQL stack-<N>.json
+  const [, , , , number = "1", op = "create"] = args.find((a) => a.startsWith("repos/")).split("/");
+  const was = JSON.parse(read("stacks.json", "[]"))[0]?.pull_requests.map((p) => p.number) ?? [];
+  const given = args.filter((a, i) => args[i - 1] === "-F" && a.startsWith("pull_requests[]=")).map((a) => +a.split("=")[1]);
+  const prs = JSON.parse(read("prs.json")), nums = op === "unstack" ? [] : [...(op === "add" ? was : []), ...given];
+  for (const n of was) rmSync(join(dir, `stack-${n}.json`), { force: true });
+  const nodes = nums.map((n, i) => {
+    const p = prs.find((x) => x.number === n);
+    return { position: i + 1, pullRequest: { number: n, title: p.title, url: p.url, headRefName: p.headRefName, state: "OPEN", mergeStateStatus: "CLEAN", reviewDecision: null } };
+  });
+  const base = prs.find((x) => x.number === nums[0])?.baseRefName;
+  for (const n of nums) writeFileSync(join(dir, `stack-${n}.json`), JSON.stringify({ data: { repository: { pullRequest: { stack: { number: +number, baseRefName: base, entries: { nodes } } } } } }));
+  writeFileSync(join(dir, "stacks.json"), JSON.stringify(nums.length ? [{ number: +number, pull_requests: nums.map((n) => ({ number: n })) }] : []));
+} else if (cmd === "api" && args.includes("PUT") && args.some((a) => /\/pulls\/\d+\/merge$/.test(a))) {
+  // merged: out of the open ones
+  const n = args.find((a) => a.startsWith("repos/")).split("/")[4];
+  writeFileSync(join(dir, "prs.json"), JSON.stringify(JSON.parse(read("prs.json")).filter((p) => String(p.number) !== n)));
+  console.log(JSON.stringify({ merged: true }));
+} else if (cmd === "api" && args.includes("PUT") && args.some((a) => /\/pulls\/\d+\/merge-async$/.test(a))) {
+  // a stack's merge up to pull request <n>, answered pending; merged when asked again
+  writeFileSync(join(dir, "merge-async.json"), JSON.stringify({ number: +args.find((a) => a.startsWith("repos/")).split("/")[4] }));
+  console.log(JSON.stringify({ status: "pending", details: { uuid: "u1" } }));
+} else if (cmd === "api" && args.some((a) => /\/merge-async\/[^/]+$/.test(a))) {
+  // the merge done: the stack's pull requests up to it out of the open ones, the stack gone
+  const { number } = JSON.parse(read("merge-async.json")), stack = JSON.parse(read("stacks.json", "[]"))[0]?.pull_requests.map((p) => p.number) ?? [number];
+  const merged = stack.slice(0, stack.indexOf(number) + 1);
+  writeFileSync(join(dir, "prs.json"), JSON.stringify(JSON.parse(read("prs.json")).filter((p) => !merged.includes(p.number))));
+  for (const n of stack) rmSync(join(dir, `stack-${n}.json`), { force: true });
+  writeFileSync(join(dir, "stacks.json"), "[]");
+  console.log(JSON.stringify({ status: "merged" }));
+} else if (cmd === "api" && args.includes("DELETE") && args.some((a) => a.includes("/git/refs/heads/"))) {
+  // a branch deleted on the server: noted in calls, nothing to answer
+} else if (cmd === "api" && args.some((a) => /^repos\/[^/]+\/[^/?]+$/.test(a))) {
+  // the repository's settings: gh/repo.json, else merge commits and squashes allowed
+  process.stdout.write(read("repo.json", JSON.stringify({ allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: false })));
+} else if (cmd === "api" && args.includes("PATCH")) {
+  // a comment edited, repos/<owner>/<name>/<pulls|issues>/comments/<id>, or a pull request's description, repos/<owner>/<name>/pulls/<n>: its body changed in the answers that hold it
+  const [, , , kind, sub, id] = args.find((a) => a.startsWith("repos/")).split("/");
+  const body = args.find((a, i) => args[i - 1] === "-f" && a.startsWith("body="))?.slice("body=".length);
+  if (sub !== "comments") {
+    // its description (body) or its base branch (base)
+    const prs = JSON.parse(read("prs.json")), pr = prs.find((p) => String(p.number) === sub);
+    const base = args.find((a, i) => args[i - 1] === "-f" && a.startsWith("base="));
+    if (base) pr.baseRefName = base.slice("base=".length);
+    else if (body !== undefined) pr.body = body;
+    // closed: out of the open ones
+    const closed = args.includes("state=closed");
+    writeFileSync(join(dir, "prs.json"), JSON.stringify(closed ? prs.filter((p) => p !== pr) : prs));
+    console.log(JSON.stringify(pr));
+  } else for (const name of readdirSync(dir).filter((f) => new RegExp(`^${kind}-\\d+-comments\\.json$`).test(f))) {
+    const list = JSON.parse(read(name)), c = list.find((x) => String(x.id) === id);
+    if (!c) continue;
+    c.body = body;
+    writeFileSync(join(dir, name), JSON.stringify(list));
+    console.log(JSON.stringify(c));
+  }
+} else if (cmd === "api" && args.includes("POST")) {
+  // a comment sent: added to what its path answers, -f fields as strings, -F ones as numbers
+  const path = args.find((a) => a.startsWith("repos/")).split("/").slice(3).join("-");
+  const item = { id: Date.now(), user: { login: "krill-e2e" }, created_at: new Date().toISOString(), diff_hunk: "" };
+  args.forEach((a, i) => {
+    const [key, ...value] = a.split("=");
+    if (args[i - 1] === "-f") item[key] = value.join("=");
+    if (args[i - 1] === "-F") item[key] = Number(value.join("="));
+  });
+  item.original_line = item.line;
+  writeFileSync(join(dir, `${path}.json`), JSON.stringify([...JSON.parse(read(`${path}.json`, "[]")), item]));
+  console.log(JSON.stringify(item));
+} else if (cmd === "api") {
   // repos/<owner>/<name>/pulls/7/reviews?per_page=100 -> pulls-7-reviews.json
   const path = args.find((a) => a.startsWith("repos/")).split("?")[0].split("/").slice(3).join("-");
   process.stdout.write(read(`${path}.json`, "[]"));
 } else if (cmd === "pr" && sub === "checkout") {
   const pr = JSON.parse(read("prs.json")).find((p) => String(p.number) === args[2]) ?? fail(`no pull request ${args[2]}`);
   execFileSync("git", ["checkout", "-q", "-B", pr.headRefName, pr.headRefOid], { stdio: "inherit" });
+} else if (cmd === "pr" && sub === "ready") {
+  // ready for review, or back to draft with --undo
+  const prs = JSON.parse(read("prs.json")), pr = prs.find((p) => String(p.number) === args[2]);
+  pr.isDraft = args.includes("--undo");
+  writeFileSync(join(dir, "prs.json"), JSON.stringify(prs));
 } else if (cmd === "pr" && sub === "create") {
   appendFileSync(join(dir, "created"), `${JSON.stringify(args.slice(2))}\n`);
   console.log("https://github.invalid/krill/tides/pull/9");

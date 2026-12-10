@@ -1124,6 +1124,31 @@ fn merge_base(repo: String, a: String, b: String) -> Result<String, String> {
     Ok(git(&repo, &["merge-base", not_option(&a)?, not_option(&b)?])?.trim().to_string())
 }
 
+/// \brief The commits of `under` that `head` is built on, bottom first, but those `trunk` (the default branch) has already: the pull requests a stack of `head` would sit on.
+/// One walk of `head`'s commits that `trunk` lacks, nearest first; a stack sits within its first STACK_WALK. A `head` git does not know has none; an unknown `trunk` excludes nothing.
+#[tauri::command(async)]
+fn commits_under(repo: String, head: String, under: Vec<String>, trunk: String) -> Result<Vec<String>, String> {
+    not_option(&head)?;
+    not_option(&trunk)?;
+    let wanted: std::collections::HashSet<&str> = under.iter().map(String::as_str).filter(|c| *c != head).collect();
+    // no prompt: in a partial clone a missing commit would fetch, and ask for credentials
+    let quiet = |args: &[&str]| git_cmd(&repo, args, None, false).ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let max = format!("--max-count={STACK_WALK}");
+    let not_trunk = format!("^{trunk}");
+    let mut args = vec!["rev-list", "--topo-order", max.as_str(), head.as_str()];
+    if quiet(&["rev-parse", "--verify", "--quiet", &format!("{trunk}^{{commit}}")]).is_some() {
+        args.push(&not_trunk);
+    }
+    let Some(walk) = quiet(&args) else { return Ok(Vec::new()) };
+    let mut found: Vec<String> = walk.lines().filter(|c| wanted.contains(c)).map(String::from).collect();
+    // nearest first from the walk: the stack's bottom comes first
+    found.reverse();
+    Ok(found)
+}
+
+// commits walked down from a pull request's head for the ones under it
+const STACK_WALK: usize = 2000;
+
 /// \brief Lines added and deleted from `parent` to `hash`, renames followed, as a pull request counts them; an empty parent: the root commit's own.
 #[tauri::command(async)]
 fn line_stats(repo: String, hash: String, parent: String) -> Result<(u64, u64), String> {
@@ -2899,7 +2924,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             already_in,
-            initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, line_stats, merge_base, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
+            initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, line_stats, merge_base, commits_under, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
             is_merged, has_identity, gh_auth_status, find_repos, revert_lines, index_tree, stash_print, clone_cancel, tracing, last_crash, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
             pty::pty_spawn, pty::pty_write, pty::pty_resize, pty::pty_kill, askpass::askpass_reply
         ])

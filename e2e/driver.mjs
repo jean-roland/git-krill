@@ -179,6 +179,9 @@ class Krill {
       (css, text) => {
         const e = [...document.querySelectorAll(css)].find((e) => e.textContent.includes(text) && e.getClientRects().length);
         e?.scrollIntoView({ block: "nearest" });
+        // under a toast, at the foot of a page: brought to the middle (Monaco's text layer covers its own zones' buttons, which take the click anyway)
+        const r = e?.getBoundingClientRect(), top = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (top?.closest("#toasts")) e.scrollIntoView({ block: "center" });
         return e;
       },
       css,

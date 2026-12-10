@@ -1,17 +1,17 @@
 // Pull requests through gh: the sidebar's list, their numbers on branch labels, a pull request's page with its files, and new ones.
-import { openDiff } from "./diff";
+import { ThreadAt, diffFile, openDiff, paintThreads, showThread } from "./diff";
 import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
-import { Change, busy, commits, fakeCommit, findRef, gitOp, pushBranch, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
-import { $, ICONS, MenuItem, copy, dateTimeText, dialog, esc, h, ico, label, lineCounts, openUrl, popup, sanitize, say, store, svg, toast } from "./ui";
+import { Change, Commit, busy, commits, fakeCommit, findRef, gitOp, pushBranch, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
+import { $, ICONS, MenuItem, ask as askYes, copy, dateTimeText, dialog, esc, h, ico, keepingFocus, label, lineCounts, mod, openUrl, pickName, popup, sanitize, say, store, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string };
 export type Pr = {
   number: number; title: string; body: string; author: User; createdAt: string; url: string; isDraft: boolean; isCrossRepository: boolean;
   headRefName: string; headRefOid: string; baseRefName: string; statusCheckRollup: Check[];
-  // a team asked for review has no login
-  assignees?: User[]; reviewRequests?: { login?: string }[];
+  // a team asked for review has no login, its name instead
+  assignees?: User[]; reviewRequests?: { login?: string; name?: string }[];
 };
 type User = { login: string } | null;
 // the REST answers: their ids tie review comments to their review
@@ -20,7 +20,8 @@ type Note = { id: number; user: User; body: string; created_at: string };
 // GitHub's stacked pull requests: a stack's entries, position 1 on its base branch
 type Stacked = { number: number; title: string; url: string; headRefName: string; state: string; mergeStateStatus: string; reviewDecision: string | null };
 type Stack = { number: number; baseRefName: string; entries: { nodes: { position: number; pullRequest: Stacked }[] } };
-type Inline = Note & { in_reply_to_id?: number; pull_request_review_id: number; path: string; line: number | null; original_line: number | null; diff_hunk: string };
+// line: null once outdated, or on a file's thread; side: LEFT for the old side's line
+type Inline = Note & { in_reply_to_id?: number; pull_request_review_id: number; path: string; line: number | null; original_line: number | null; side?: "LEFT" | "RIGHT"; subject_type?: "line" | "file"; diff_hunk: string };
 
 const FIELDS = "number,title,body,author,createdAt,url,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,statusCheckRollup,assignees,reviewRequests";
 const HELP: Record<string, string> = {
@@ -68,9 +69,10 @@ export async function loadPrs(fresh = false) {
   if (JSON.stringify(now) === JSON.stringify(was)) return;
   pulls.set(r, now);
   redraw();
-  // the page on show follows its pull request: a push moved its head
+  // the page on show follows its pull request: a push moved its head, an action changed it (the last answer wins over one an action's refresh raced), or only its checks ran
   const open = onShow && now.list.find((x) => x.number === onShow!.number);
-  if (open && open.headRefOid !== onShow!.headRefOid) openPr(open, true);
+  const but = (x: Pr) => JSON.stringify({ ...x, statusCheckRollup: [] });
+  if (open && but(open) !== but(onShow!)) openPr(open, true);
   else if (open && JSON.stringify(open.statusCheckRollup) !== JSON.stringify(onShow!.statusCheckRollup)) paintChecks(open.statusCheckRollup);
 }
 
@@ -101,20 +103,30 @@ function checksSum(pr: Pr): [string, string, string] {
   return ["pass", ICONS.check, `${all.length} checks passed`];
 }
 
-// the signed-in gh account per host: asked once its pull requests are listed, "" meanwhile
+// the signed-in gh account per host, asked once its pull requests are listed: gh's answer, and the ask for a page to wait on
 const logins = new Map<string, string>();
+const loginAsks = new Map<string, Promise<string>>();
+
+/** The signed-in gh account on `host`, once gh answers; asked again after a failure. */
+function loginOf(host: string) {
+  const asked = loginAsks.get(host);
+  if (asked) return asked;
+  const ask = run<string>("gh", { args: ["api", "--hostname", host, "user", "--jq", ".login"] }, true).then(
+    (out) => {
+      logins.set(host, out.trim());
+      if (isMineOnly()) redraw();
+      return out.trim();
+    },
+    () => (loginAsks.delete(host), ""),
+  );
+  loginAsks.set(host, ask);
+  return ask;
+}
+
+/** The signed-in gh account on `host`, "" until gh answers. */
 function myLogin(host: string) {
-  if (!logins.has(host)) {
-    logins.set(host, "");
-    run<string>("gh", { args: ["api", "--hostname", host, "user", "--jq", ".login"] }, true).then(
-      (out) => {
-        logins.set(host, out.trim());
-        if (isMineOnly()) redraw();
-      },
-      () => logins.delete(host),
-    );
-  }
-  return logins.get(host)!;
+  loginOf(host);
+  return logins.get(host) ?? "";
 }
 
 // per GitHub repository: its worktrees and clones share the filters
@@ -268,17 +280,20 @@ const pushed = (branch: string) => {
 const serverOf = (ref: string) => findRef(ref)?.push || findRef(ref)?.upstream || "";
 
 /** `gh pr create` from branch `ref`, a local one pushed first when the server lacks it; title and description from its last commit. */
+/** The branches of `p`'s remote, the pull requests' repository, as last fetched, but HEAD and `except` (remote/branch). */
+function serverBranches(p: Pulls, except: string) {
+  const prefix = `refs/remotes/${p.remote}/`;
+  return refs.refs
+    .filter((r) => r.name.startsWith(prefix))
+    .map((r) => r.name.slice(prefix.length))
+    .filter((b) => b !== "HEAD" && `${p.remote}/${b}` !== except);
+}
+
 function createPr(ref: string) {
   const p = pulls.get(repo)!, tip = commits.find((c) => c.hash === findRef(ref)?.hash);
   const local = ref.startsWith("refs/heads/"), name = ref.replace(/^refs\/(heads|remotes)\//, "");
   const branch = local ? name : splitRemote(name)[1], onServer = local ? serverOf(ref) : name;
-  // the pull request's repository's branches, as last fetched, but the head itself
-  const prefix = `refs/remotes/${p.remote}/`;
-  const bases = refs.refs
-    .filter((r) => r.name.startsWith(prefix))
-    .map((r) => r.name.slice(prefix.length))
-    .filter((b) => b !== "HEAD" && `${p.remote}/${b}` !== onServer)
-    .map((b): [string, string] => [b, b]);
+  const bases = serverBranches(p, onServer).map((b): [string, string] => [b, b]);
   const make = async ([title, body, base]: string[], draft: boolean) => {
     if (!title) return;
     if (local && !pushed(branch)) {
@@ -306,7 +321,7 @@ function createPr(ref: string) {
     [["Create draft", (v) => make(v, true)]],
   );
   addPreview($("dialog").querySelector("textarea")!, p.remote);
-  showPrLines(ref, prefix);
+  showPrLines(ref, `refs/remotes/${p.remote}/`);
 }
 
 /** The lines a pull request from `ref` adds and deletes, from where it left the base branch picked in the open dialog, beside that branch's label; none when git does not know the base, as a default branch no fetch named. */
@@ -329,6 +344,15 @@ function showPrLines(ref: string, prefix: string) {
 
 /** A Preview button on `text`'s label: the description as the server will show it, Write back to the text. */
 function addPreview(text: HTMLTextAreaElement, remote: string) {
+  // the label names the text: a click on it would otherwise press the button inside it
+  const label = text.previousElementSibling as HTMLLabelElement;
+  text.id = "dlg-text";
+  label.htmlFor = text.id;
+  label.append(previewButton(text, remote));
+}
+
+/** The Preview button of `text`, which has its place on the page: the text as the server will show it, in a view put after it; Write goes back to the text. */
+function previewButton(text: HTMLTextAreaElement, remote: string) {
   const view = h("div", { className: "dlg-preview", hidden: true, onclick: followPrLink, onauxclick: followPrLink });
   const toggle = h("button", { className: "dlg-tab", textContent: "Preview" });
   toggle.onclick = async () => {
@@ -348,12 +372,8 @@ function addPreview(text: HTMLTextAreaElement, remote: string) {
     toggle.textContent = toPreview ? "Write" : "Preview";
     if (!toPreview) text.focus();
   };
-  // the label names the text: a click on it would otherwise press the button inside it
-  const label = text.previousElementSibling as HTMLLabelElement;
-  text.id = "dlg-text";
-  label.htmlFor = text.id;
-  label.append(toggle);
   text.after(view);
+  return toggle;
 }
 
 // the pull request on show
@@ -383,6 +403,7 @@ export async function openPr(pr: Pr, again = false) {
   $("pr-title").replaceChildren(ico(ICONS.pr), `Pull request #${pr.number}`);
   $("pr-checkout").onclick = () => checkoutPr(pr);
   $("pr-web").onclick = () => openUrl(pr.url);
+  $("pr-comment").onclick = goToNewComment;
   $("pr-graph").onclick = () => jumpTo(pr.headRefOid);
   $("pr-refresh").onclick = () => refreshPr(pr.number);
   paintPrBar();
@@ -390,10 +411,12 @@ export async function openPr(pr: Pr, again = false) {
   if (early) showPage(pr, early.html);
   else if (!again) showPage(pr, `<p class="dim">Loading…</p>`);
   const slash = p.slug.indexOf("/");
+  // read ahead: the reviewers' picker opens at once
+  void assignableOf(p.slug);
   const api = <T>(path: string) => run<string>("gh", { args: ["api", "--hostname", p.slug.slice(0, slash), `repos/${p.slug.slice(slash + 1)}/${path}?per_page=100`] }, true).then((o) => JSON.parse(o) as T);
-  // from where the server last saw its base branch: the local one may be behind
-  const files = api<{ base?: { sha?: string } }>(`pulls/${pr.number}`)
-    .catch(() => null)
+  // the server's view of it: where it last saw the base branch (the local one may be behind), whether it merges
+  const info = api<{ base?: { sha?: string }; mergeable_state?: string }>(`pulls/${pr.number}`).catch(() => null);
+  const files = info
     .then((info) => run<string>("pr_base", { remote: p.remote, number: pr.number, head: pr.headRefOid, base: pr.baseRefName, baseSha: info?.base?.sha ?? null }))
     .catch((e) => {
       if (onShow === pr) toast(`Files of #${pr.number} not found`, String(e), "err");
@@ -402,8 +425,8 @@ export async function openPr(pr: Pr, again = false) {
   // a page that failed is not kept for the next open
   let failed = false;
   // ponytail: the first 100 of each, --paginate's pages would need --slurp, newer than some distributions' gh
-  const page = Promise.all([api<Review[]>(`pulls/${pr.number}/reviews`), api<Note[]>(`issues/${pr.number}/comments`), api<Inline[]>(`pulls/${pr.number}/comments`), stackOf(p.slug, pr.number)])
-    .then(([reviews, notes, inline, stack]) => pageOf(pr, reviews, notes, inline, stack))
+  const page = Promise.all([api<Review[]>(`pulls/${pr.number}/reviews`), api<Note[]>(`issues/${pr.number}/comments`), api<Inline[]>(`pulls/${pr.number}/comments`), stackOf(p.slug, pr.number), loginOf(p.slug.slice(0, slash)), underOf(pr, p), threadStatesOf(p.slug, pr.number), info])
+    .then(([reviews, notes, inline, stack, me, under, threads, got]) => pageOf(pr, { slug: p.slug, reviews, notes, inline, stack, me, under, threads, mergeState: got?.mergeable_state ?? "" }))
     .catch((e) => {
       failed = true;
       return `<p>${esc(HELP[String(e)] ?? String(e))}</p>`;
@@ -463,6 +486,24 @@ const STACK_QUERY = `query($owner: String!, $name: String!, $number: Int!) { rep
 const REVIEW_WAITS: Record<string, string> = { REVIEW_REQUIRED: "review required", CHANGES_REQUESTED: "changes requested" };
 
 /** The stack pull request `number` of `slug` (host/owner/name) is in; null for none, or a server without stacks. */
+const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { databaseId } } } } } } }`;
+// a review thread as GraphQL names it, for Resolve: its id, whether it is resolved
+type ThreadState = { id: string; resolved: boolean };
+const THREAD_MUTATIONS: Record<string, string> = {
+  resolve: `mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { isResolved } } }`,
+  unresolve: `mutation($id: ID!) { unresolveReviewThread(input: { threadId: $id }) { thread { isResolved } } }`,
+};
+
+/** The review threads of pull request `number` of `slug` (host/owner/name), by the REST id of their first comment; none when gh cannot say. */
+function threadStatesOf(slug: string, number: number) {
+  const [host, owner, name] = slug.split("/");
+  type Nodes = { id: string; isResolved: boolean; comments: { nodes: { databaseId: number }[] } }[];
+  return run<string>("gh", { args: ["api", "graphql", "--hostname", host, "-f", `query=${THREADS_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`] }, true)
+    .then((out) => (JSON.parse(out) as { data: { repository: { pullRequest: { reviewThreads: { nodes: Nodes } } } } }).data.repository.pullRequest.reviewThreads.nodes)
+    .then((nodes) => new Map(nodes.filter((t) => t.comments.nodes[0]).map((t): [number, ThreadState] => [t.comments.nodes[0].databaseId, { id: t.id, resolved: t.isResolved }])))
+    .catch(() => new Map<number, ThreadState>());
+}
+
 function stackOf(slug: string, number: number) {
   const [host, owner, name] = slug.split("/");
   return run<string>("gh", { args: ["api", "graphql", "--hostname", host, "-f", `query=${STACK_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`] }, true)
@@ -512,7 +553,174 @@ function stackCard(pr: Pr, stack: Stack | null) {
   const sum = waiting.length
     ? `<div class="st-sum fail"><span class="mark"></span><div><b>Unable to merge as a stack</b><div class="dim">${waiting.join(", ")} not ready</div></div></div>`
     : `<div class="st-sum pass"><span class="mark"></span><div><b>Ready to merge as a stack</b><div class="dim">Every pull request in it can be merged</div></div></div>`;
-  return `<div class="card stack">${sum}<div class="st-head">Stack #${stack.number}</div><ul>${rows.join("")}<li class="base"><span class="mark">○</span><code>${esc(stack.baseRefName)}</code></li></ul></div>`;
+  const unstack = `<a class="act" data-act="unstack" data-arg="${stack.number}" title="Takes every pull request not merged yet out of the stack">Unstack all</a>`;
+  const merge = `<a class="act" data-act="merge" data-arg="${stackUpTo(stack, 0).join(",")}" title="Merges every pull request of the stack, bottom first">Merge stack…</a>`;
+  return `<div class="card stack">${sum}<div class="st-head">Stack #${stack.number} ${merge} ${unstack}</div><ul>${rows.join("")}<li class="base"><span class="mark">○</span><code>${esc(stack.baseRefName)}</code></li></ul></div>`;
+}
+
+// the server's mergeable_state, said, and its outcome class; another one (unknown: still computed) says nothing
+const MERGE_STATES: Record<string, [string, string]> = {
+  clean: ["Ready to merge", "pass"],
+  has_hooks: ["Ready to merge", "pass"],
+  unstable: ["Checks failing or still running", "wait"],
+  behind: ["Behind its base branch", "wait"],
+  blocked: ["Blocked: the branch's rules ask for a review or a check it lacks", "fail"],
+  dirty: ["Conflicts with its base branch", "fail"],
+};
+
+/** The open pull requests of `stack`, bottom first, up to `number` (all of them for 0): the ones merging `number` merges too. */
+function stackUpTo(stack: Stack, number: number) {
+  const open = [...stack.entries.nodes].sort((a, b) => a.position - b.position).filter((e) => e.pullRequest.state === "OPEN").map((e) => e.pullRequest.number);
+  return number ? open.slice(0, open.indexOf(number) + 1) : open;
+}
+
+/** The card that merges or closes `pr`, under what the server says of its `mergeState`; a draft merges once ready, a stacked one with the ones under it. */
+function mergeCard(pr: Pr, mergeState: string, stack: Stack | null) {
+  const [words, cls] = pr.isDraft ? ["A draft: Ready for review first, to merge it", "wait"] : (MERGE_STATES[mergeState] ?? ["", ""]);
+  const merge = pr.isDraft ? "" : `<a class="act button primary" data-act="merge" data-arg="${stack ? stackUpTo(stack, pr.number).join(",") : ""}">Merge…</a>`;
+  return `<div class="card merge-box">${words ? `<div class="who ${cls}">${words}</div>` : ""}<div class="merge-btns">${merge}<a class="act button" data-act="close">Close pull request</a></div></div>`;
+}
+
+// the ways GitHub merges, in its own words, in its order
+const MERGE_METHODS: [string, string][] = [["merge", "Create a merge commit"], ["squash", "Squash and merge"], ["rebase", "Rebase and merge"]];
+// each GitHub repository's merge methods, read once a session
+const mergeMethods = new Map<string, Promise<string[]>>();
+
+/** The merge methods GitHub repository `slug` (host/owner/name) allows; asked again after a failure. */
+function mergeMethodsOf(slug: string) {
+  const asked = mergeMethods.get(slug);
+  if (asked) return asked;
+  const [host, owner, name] = slug.split("/");
+  type Settings = { allow_merge_commit?: boolean; allow_squash_merge?: boolean; allow_rebase_merge?: boolean };
+  const ask = run<string>("gh", { args: ["api", "--hostname", host, `repos/${owner}/${name}`] }, true).then((out) => {
+    const s = JSON.parse(out) as Settings;
+    return MERGE_METHODS.map(([m]) => m).filter((m) => s[`allow_${m === "merge" ? "merge_commit" : `${m}_merge`}` as keyof Settings]);
+  });
+  ask.catch(() => mergeMethods.delete(slug));
+  mergeMethods.set(slug, ask);
+  return ask;
+}
+
+// how long a stack's merge is waited for before krill says it is still running; TODO: bench on a real stack
+const MERGE_WAIT_MS = 120_000;
+
+/** `pr` of GitHub repository `slug` merged once said how, the way picked last in this repository first, with `stacked`, the open pull requests of its stack up to it (bottom first; none for a pull request in no stack); their branches on the server deleted too if asked, not a fork's. */
+async function mergePr(slug: string, pr: Pr, stacked: number[]) {
+  const allowed = await busy(mergeMethodsOf(slug));
+  if (!allowed.length) return say("This repository allows no merge method", true);
+  const last = store(`merge-method:${slug}`) ?? "", pick = allowed.includes(last) ? last : allowed[0];
+  const list = pulls.get(repo)?.list ?? [];
+  const merging = stacked.length ? stacked.map((n) => list.find((p) => p.number === n)).filter((p): p is Pr => !!p) : [pr];
+  const names = merging.map((p) => `#${p.number}`).join(", "), into = merging[0].baseRefName;
+  const merge = async ([method]: string[], dropBranches: boolean) => {
+    store(`merge-method:${slug}`, method);
+    let status = "merged";
+    try {
+      if (stacked.length) status = await busy(mergeStack(slug, pr.number, method));
+      else await ghApi(slug, "PUT", `pulls/${pr.number}/merge`, ["-f", `merge_method=${method}`]);
+    } catch (e) {
+      return toast(`${names} not merged`, HELP[String(e)] ?? String(e), "err");
+    }
+    // a merge queue merges them later: their branches stay until then
+    if (status === "enqueued") return toast(`${names} queued to merge`, "", "info"), leaveMerged(slug, merging);
+    const kept = dropBranches ? await dropMergedBranches(slug, merging.filter((p) => !p.isCrossRepository).reverse(), list.filter((p) => !merging.includes(p)), into) : [];
+    toast(`Merged ${names}`, kept.length ? `Still on the server: ${kept.join("\n")}` : "", kept.length ? "err" : "info");
+    leaveMerged(slug, merging);
+  };
+  const ways = MERGE_METHODS.filter(([m]) => allowed.includes(m)), several = merging.length > 1;
+  const title = `Merge ${names} into ${into}${several ? `\nThe stack up to #${pr.number} merges as one` : ""}`;
+  dialog(title, [["Method", pick, "select", ways]], "Merge", (v) => merge(v, false), pr.isCrossRepository ? [] : [[several ? "Merge, delete branches" : "Merge, delete branch", (v) => merge(v, true)]]);
+}
+
+/** The branches of the `merged` pull requests (top first) deleted on the server, each once the `open` pull requests on it go into `into`:
+ * GitHub moves them itself only when its own button deletes the branch, and closes them otherwise. Gives the branches kept, and why. */
+async function dropMergedBranches(slug: string, merged: Pr[], open: Pr[], into: string) {
+  const kept: string[] = [];
+  for (const p of merged) {
+    const on = open.filter((x) => x.baseRefName === p.headRefName);
+    const moved = await Promise.all(on.map((x) => ghApi(slug, "PATCH", `pulls/${x.number}`, ["-f", `base=${into}`]).then(() => true, () => false)));
+    if (moved.includes(false)) {
+      kept.push(`${p.headRefName}: a pull request on it did not move to ${into}`);
+      continue;
+    }
+    // each part on its own in the path: a # or a ? in a branch name would cut it
+    const gone = await ghApi(slug, "DELETE", `git/refs/heads/${p.headRefName.split("/").map(encodeURIComponent).join("/")}`).then(() => "", (e) => String(e));
+    // the repository deletes merged branches itself: gone already
+    if (gone && !/Reference does not exist/i.test(gone)) kept.push(`${p.headRefName}: ${gone}`);
+  }
+  return kept;
+}
+
+/** Pull request `top` of GitHub repository `slug` merged with the ones under it in its stack through GitHub's asynchronous merge, the only one stacks take, waited for: "merged", or "enqueued" in a merge queue; throws why it failed or still runs. */
+async function mergeStack(slug: string, top: number, method: string) {
+  type Merge = { status: string; details?: { uuid?: string; message?: string } };
+  let got = JSON.parse(await ghApi(slug, "PUT", `pulls/${top}/merge-async`, ["-f", `merge_method=${method}`, ...STACKS_API])) as Merge;
+  const uuid = got.details?.uuid;
+  for (const end = Date.now() + MERGE_WAIT_MS; got.status === "pending" && uuid && Date.now() < end; ) {
+    await new Promise((r) => setTimeout(r, 2000));
+    got = JSON.parse(await ghApi(slug, "GET", `pulls/${top}/merge-async/${uuid}`, STACKS_API)) as Merge;
+  }
+  if (got.status === "failed") throw new Error(got.details?.message ?? "GitHub could not merge it");
+  if (got.status === "pending") throw new Error("GitHub is still merging it: refresh the page in a moment");
+  return got.status;
+}
+
+/** `pr` of GitHub repository `slug` closed without merging, once said. */
+async function closePrOnServer(slug: string, pr: Pr) {
+  if (!(await askYes(`Close #${pr.number} without merging?`, "Close"))) return;
+  try {
+    await ghApi(slug, "PATCH", `pulls/${pr.number}`, ["-f", "state=closed"]);
+  } catch (e) {
+    return toast(`#${pr.number} not closed`, HELP[String(e)] ?? String(e), "err");
+  }
+  toast(`Closed #${pr.number}`, "", "info");
+  leaveMerged(slug, [pr]);
+}
+
+/** The list of GitHub repository `slug` asked again without `gone`, now merged or closed, the page of any of them left, if this tab still shows that repository. */
+function leaveMerged(slug: string, gone: Pr[]) {
+  if (pulls.get(repo)?.slug !== slug) return;
+  if (gone.some((p) => p.number === onShow?.number)) closePr();
+  loadPrs(true);
+}
+
+/** The card offering to stack the pull request, in no `stack` yet, on the open pull requests `under` it in the graph, bottom first. */
+function stackOnCard(stack: Stack | null, under: Pr[]) {
+  if (stack || !under.length) return "";
+  const top = under[under.length - 1], names = under.map((p) => `#${p.number}`).join(", ");
+  return `<div class="card stack-on"><div class="who">Its branch is on ${names} <a class="act" data-act="stack" data-arg="${under.map((p) => p.number).join(",")}">Stack it on #${top.number}</a></div></div>`;
+}
+
+/** The open pull requests of this repository whose branch `pr`'s is built on, bottom first, but those the default branch has: a stack of it would sit on them. */
+async function underOf(pr: Pr, p: Pulls) {
+  if (pr.isCrossRepository) return [];
+  const others = p.list.filter((o) => o.number !== pr.number && !o.isCrossRepository);
+  const args = { head: pr.headRefOid, under: others.map((o) => o.headRefOid), trunk: `refs/remotes/${p.remote}/HEAD` };
+  const shas = await run<string[]>("commits_under", args, true).catch((): string[] => []);
+  return shas.map((sha) => others.find((o) => o.headRefOid === sha)!);
+}
+
+// a review's word on the reviewers card, and its class
+const SAID: Record<string, [string, string]> = { APPROVED: ["approved", "good"], CHANGES_REQUESTED: ["requested changes", "bad"], COMMENTED: ["commented", "dim"], DISMISSED: ["dismissed", "dim"] };
+
+/** The reviewers card of `pr`: the ones still asked, a user's request removable, then the others' last review; Add asks one more. */
+function reviewersCard(pr: Pr, reviews: Review[]) {
+  const asked = pr.reviewRequests ?? [], last = new Map<string, string>();
+  // a reply is a COMMENTED review: it keeps the approval or change request before it, as on the server
+  for (const rv of reviews) {
+    const login = rv.user?.login;
+    if (!login || login === pr.author?.login || rv.state === "PENDING" || (rv.state === "COMMENTED" && last.has(login))) continue;
+    last.set(login, rv.state);
+  }
+  const rows = [
+    ...asked.map((r) =>
+      r.login
+        ? `<li><b>${esc(r.login)}</b> <span class="dim">review requested</span> <a class="act" data-act="unrequest" data-arg="${esc(r.login)}" title="No longer ask ${esc(r.login)}">×</a></li>`
+        : `<li><b>${esc(r.name ?? "")}</b> <span class="dim">team, review requested</span></li>`,
+    ),
+    ...[...last].filter(([login]) => !asked.some((r) => r.login === login)).map(([login, state]) => `<li><b>${esc(login)}</b> <span class="${SAID[state]?.[1] ?? ""}">${SAID[state]?.[0] ?? ""}</span></li>`),
+  ];
+  return `<div class="card reviewers"><div class="who">Reviewers <a class="act" data-act="add-reviewer">Add</a></div>${rows.length ? `<ul>${rows.join("")}</ul>` : ""}</div>`;
 }
 
 /** A Markdown renderer as the server's, its links made absolute from `base`. */
@@ -523,20 +731,41 @@ async function markdown(base: string) {
   return (text: string) => `<div class="md">${clean(parser(lexer(text ?? "", { gfm: true, breaks: true }), { gfm: true, breaks: true }), base, false).innerHTML}</div>`;
 }
 
-/** The page of `pr`: its checks, its stack, description, then its comments and reviews by time, each review with its threads on the code. */
-async function pageOf(pr: Pr, reviews: Review[], notes: Note[], inline: Inline[], stack: Stack | null) {
+// the text of each comment drawn, by repository and API path ("<slug> issues/comments/<id>", pulls/comments/<id>, pulls/<n> for a description): what Edit starts from
+const commentTexts = new Map<string, string>();
+
+// what a pull request's page is made of, but the pull request itself: its reviews, comments, threads on the code and their states, stack, the pull requests under it, the signed-in account, the server's mergeable_state ("" unknown)
+type PageParts = { slug: string; reviews: Review[]; notes: Note[]; inline: Inline[]; threads: Map<number, ThreadState>; stack: Stack | null; under: Pr[]; me: string; mergeState: string };
+
+/** The page of `pr`: its checks, its stack, description, then its comments and reviews by time, each review with its threads on the code; account `me`'s comments with an Edit link. */
+async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, under, me, mergeState }: PageParts) {
   const md = await markdown(pr.url);
   const when = (iso: string) => dateTimeText(Date.parse(iso) / 1000);
   const who = (u: User) => `<b>${esc(u?.login ?? "ghost")}</b>`;
+  // the Edit of a text `user` wrote, at its API `path`
+  const edit = (user: User, text: string, path: string) => {
+    if (!me || user?.login !== me) return "";
+    commentTexts.set(`${slug} ${path}`, text);
+    return ` <a class="edit" data-edit="${path}">Edit</a>`;
+  };
   const roots = inline.filter((c) => !c.in_reply_to_id);
   const thread = (c: Inline) => {
-    // the lines above the comment, as the server shows them
-    const hunk = c.diff_hunk.split("\n").slice(-4).map((l) => `<span class="${l[0] === "+" ? "add" : l[0] === "-" ? "del" : ""}">${esc(l)}</span>`).join("\n");
-    const line = c.line ?? c.original_line, replies = [c, ...inline.filter((x) => x.in_reply_to_id === c.id)];
-    return `<div class="thread"><div class="where"><a data-file="${esc(c.path)}">${esc(c.path)}${line ? `:${line}` : ""}</a>${c.line === null ? ' <span class="dim">outdated</span>' : ""}</div><pre class="hunk">${hunk}</pre>${replies.map((x) => `<div class="reply"><div class="who">${who(x.user)} · ${when(x.created_at)}</div>${md(x.body)}</div>`).join("")}</div>`;
+    const file = c.subject_type === "file", replies = [c, ...inline.filter((x) => x.in_reply_to_id === c.id)];
+    // the lines above the comment, as the server shows them; a file's thread has none
+    // a CR left on a line breaks it again in the <pre>: a CRLF file's lines
+    const hunk = file ? "" : c.diff_hunk.split("\n").slice(-4).map((l) => `<span class="${l[0] === "+" ? "add" : l[0] === "-" ? "del" : ""}">${esc(l.replace(/\r$/, ""))}</span>`).join("\n");
+    const line = file ? null : (c.line ?? c.original_line), outdated = !file && c.line === null;
+    // a file's thread shows at the top of its text
+    let at = "";
+    if (file) at = ' data-line="0" data-side="RIGHT"';
+    else if (!outdated) at = ` data-line="${c.line}" data-side="${c.side ?? "RIGHT"}"`;
+    // resolved: folded, as on the server
+    const state = threads.get(c.id), resolve = state ? ` <a class="act" data-act="${state.resolved ? "unresolve" : "resolve"}" data-arg="${esc(state.id)}">${state.resolved ? "Unresolve" : "Resolve"}</a>` : "";
+    const body = `${hunk ? `<pre class="hunk">${hunk}</pre>` : ""}${replies.map((x) => `<div class="reply"><div class="who">${who(x.user)} · ${when(x.created_at)}${edit(x.user, x.body, `pulls/comments/${x.id}`)}</div>${md(x.body)}</div>`).join("")}`;
+    return `<div class="thread${state?.resolved ? " resolved" : ""}"><div class="where"><a data-file="${esc(c.path)}"${at}>${esc(c.path)}${line ? `:${line}` : ""}</a>${outdated ? ' <span class="dim">outdated</span>' : ""}${resolve}</div>${state?.resolved ? `<details><summary>Resolved</summary>${body}</details>` : body}</div>`;
   };
   const items: [string, string][] = [
-    ...notes.map((n): [string, string] => [n.created_at, `<div class="card"><div class="who">${who(n.user)} commented · ${when(n.created_at)}</div>${md(n.body)}</div>`]),
+    ...notes.map((n): [string, string] => [n.created_at, `<div class="card"><div class="who">${who(n.user)} commented · ${when(n.created_at)}${edit(n.user, n.body, `issues/comments/${n.id}`)}</div>${md(n.body)}</div>`]),
     ...reviews.flatMap((rv): [string, string][] => {
       const threads = roots.filter((c) => c.pull_request_review_id === rv.id);
       // a reply's own review: the reply shows in its thread
@@ -552,11 +781,16 @@ async function pageOf(pr: Pr, reviews: Review[], notes: Note[], inline: Inline[]
   items.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return [
     `<h1>${esc(pr.title)} <span class="dim">#${pr.number}</span></h1>`,
-    `<p><span class="state${pr.isDraft ? " draft" : ""}">${pr.isDraft ? "Draft" : "Open"}</span> ${who(pr.author)} wants to merge into <code>${esc(pr.baseRefName)}</code> from <code>${esc(pr.headRefName)}</code></p>`,
+    `<p><span class="state${pr.isDraft ? " draft" : ""}">${pr.isDraft ? "Draft" : "Open"}</span> ${who(pr.author)} wants to merge into <code>${esc(pr.baseRefName)}</code> <a class="act" data-act="base" title="Another branch to merge into">Edit</a> from <code>${esc(pr.headRefName)}</code> · ${pr.isDraft ? '<a class="act" data-act="ready">Ready for review</a>' : '<a class="act" data-act="draft">Convert to draft</a>'}</p>`,
     checksCard(pr),
     stackCard(pr, stack),
-    `<div class="card"><div class="who">${who(pr.author)} opened · ${when(pr.createdAt)}</div>${md(pr.body || "*No description provided.*")}</div>`,
+    stackOnCard(stack, under),
+    reviewersCard(pr, reviews),
+    `<div class="card"><div class="who">${who(pr.author)} opened · ${when(pr.createdAt)}${edit(pr.author, pr.body, `pulls/${pr.number}`)}</div>${md(pr.body || "*No description provided.*")}</div>`,
     ...items.map(([, x]) => x),
+    mergeCard(pr, mergeState, stack),
+    // the comment box's place: a page loading or failed has none
+    `<div class="card new-comment"></div>`,
   ].join("");
 }
 
@@ -599,8 +833,20 @@ function paintChecks(checks: Check[]) {
   if (card) at.after(card);
 }
 
+// the page on show and its markup: the diff's threads are read from it, a draft's end draws it again
+let shownPage: { pr: Pr; html: string } | null = null;
+// that markup cleaned once for the diff's threads, which every diff redraw reads
+let parsedPage: { html: string; body: HTMLElement } | null = null;
+
 function showPage(pr: Pr, html: string) {
-  $("pr-page").replaceChildren(h("div", { className: "pr-in" }, ...clean(html, pr.url, true).childNodes));
+  shownPage = { pr, html };
+  keepingFocus(() => {
+    $("pr-page").replaceChildren(h("div", { className: "pr-in" }, ...clean(html, pr.url, true).childNodes));
+    $("pr-page").querySelector(".new-comment")?.append(newCommentBox(pr));
+    placeDrafts($("pr-page"), "page");
+    // an open file of it gets its threads
+    paintThreads();
+  });
   // the stack summary's icon: an svg, which the cleaning drops
   const sum = $("pr-page").querySelector(".st-sum .mark");
   if (sum) sum.innerHTML = svg(sum.parentElement!.classList.contains("pass") ? ICONS.ok : ICONS.error);
@@ -612,18 +858,285 @@ export function followPrLink(e: MouseEvent) {
   if (!a) return;
   e.preventDefault();
   const listed = a.dataset.pr ? pulls.get(repo)?.list.find((p) => String(p.number) === a.dataset.pr) : undefined;
-  if (a.dataset.file) openPrFile(a.dataset.file);
+  if (a.dataset.act && e.type === "click") prAction(a.dataset.act, a.dataset.arg ?? "", e);
+  else if (a.dataset.edit && e.type === "click") editComment(a.dataset.edit, a.closest("#pr-page") ? "page" : "diff");
+  else if (a.dataset.file) openPrFile(a.dataset.file, a.dataset.line ? { line: +a.dataset.line, old: a.dataset.side === "LEFT" } : undefined);
   // a pull request of the stack still open opens here; merged or closed, in the browser
   else if (listed && e.type === "click") openPr(listed);
   else if (a.href && e.type === "click") openUrl(a.href);
 }
 
-/** The diff of `path` as the pull request changes it. */
-async function openPrFile(path: string) {
+/** The diff of `path` as the pull request changes it, a thread's line `at` in sight. */
+async function openPrFile(path: string, at?: ThreadAt) {
   const s = selection.pr;
   if (!s) return say("The pull request's files are still loading", true);
   const info = await runFixed<{ files: Change[] }>("commit_info", { hash: s.hash, parent: s.base });
   const f = info.files.find((x) => x.path === path);
-  if (f) openDiff("commit", f, fakeCommit(s.hash, [s.base], s.title));
-  else say(`${path} is no longer changed by the pull request`, true);
+  if (!f) return say(`${path} is no longer changed by the pull request`, true);
+  // the open file again would close it
+  if (diffFile?.f.path !== path || diffFile.c?.hash !== s.hash) await openDiff("commit", f, fakeCommit(s.hash, [s.base], s.title));
+  if (at) showThread(path, at);
+}
+
+/** The shown pull request when commit `c` is its diff, as its files open it; else null. */
+export function diffPr(c?: Commit) {
+  const s = selection.pr;
+  return s && c?.hash === s.hash && c.parents[0] === s.base ? s : null;
+}
+
+// where a comment is written in place: on the page, or in a thread under its line in the diff
+type Place = "page" | "diff";
+// a comment being written: its text box; an edit's API path, or a new thread's file, line and side
+type Draft = { pr: string; place: Place; box: HTMLElement; edit?: string; at?: ThreadAt & { path: string } };
+// drafts by pull request and what they write, kept across redraws of the page and the diff until sent or cancelled
+const drafts = new Map<string, Draft>();
+// the shown pull request, as drafts name theirs: numbers repeat across repositories
+const prKey = () => `${pulls.get(repo)?.slug}#${onShow?.number}`;
+
+/** A new thread on line `at` of `path` in the shown pull request's diff, written under that line and sent as a single comment; `quote`, that line's text, for a line away from the changes: GitHub's API takes no line comment there, so it goes on the file, quoting the line. */
+export function startThread(path: string, at: ThreadAt, quote?: string) {
+  const s = selection.pr, slug = pulls.get(repo)?.slug;
+  if (!s || !onShow || !slug) return;
+  const side = at.old ? "LEFT" : "RIGHT", key = `${prKey()} ${path} ${side} ${at.line}`;
+  const where = quote === undefined ? ["-F", `line=${at.line}`, "-f", `side=${side}`] : ["-f", "subject_type=file"];
+  const lead = quote === undefined ? "" : `Line ${at.line}${at.old ? " (old side)" : ""}:\n\`\`\`\n${quote}\n\`\`\`\n\n`;
+  const comments = `pulls/${onShow.number}/comments`, fields = ["-f", `commit_id=${s.hash}`, "-f", `path=${path}`, ...where];
+  if (!drafts.has(key)) drafts.set(key, { pr: prKey(), place: "diff", at: { path, ...at }, box: composer(slug, key, "", "Comment", (body) => sendComment(slug, "POST", comments, lead + body, fields)) });
+  focusDraft(key);
+}
+
+/** The signed-in account's comment at API `path` (issues/comments/<id>, pulls/comments/<id>), its text edited in place where its Edit was clicked. */
+function editComment(path: string, place: Place) {
+  const slug = pulls.get(repo)!.slug, key = `${prKey()} ${path}`, open = drafts.get(key);
+  // already open elsewhere, the page or the diff: it comes where Edit was clicked
+  if (open) open.place = place;
+  else drafts.set(key, { pr: prKey(), place, edit: path, box: composer(slug, key, commentTexts.get(`${slug} ${path}`) ?? "", "Save", (body) => sendComment(slug, "PATCH", path, body, [])) });
+  focusDraft(key);
+}
+
+/** The page and the diff drawn again with draft `key` in place, its text box focused once Monaco has shown it. */
+function focusDraft(key: string) {
+  if (shownPage) showPage(shownPage.pr, shownPage.html);
+  requestAnimationFrame(() => drafts.get(key)?.box.querySelector("textarea")?.focus());
+}
+
+/** Draft `key`'s text box for a pull request of GitHub repository `slug`, with Cancel and `action`: `send` its text, the box gone once it is in, kept with the text when not. */
+function composer(slug: string, key: string, text: string, action: string, send: (body: string) => Promise<unknown>) {
+  const area = h("textarea", { className: "msg-in", value: text, placeholder: "Leave a comment" });
+  const go = h("button", { className: "primary", textContent: action });
+  // as tall as its text, from its least height up: a long description is edited without growing the box by hand
+  const fit = () => {
+    area.style.height = "";
+    if (area.scrollHeight > area.clientHeight) area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`;
+  };
+  area.addEventListener("input", fit);
+  // shown, or moved by a redraw: a hidden box has no height to read
+  area.addEventListener("focus", fit);
+  const done = () => {
+    drafts.delete(key);
+    if (shownPage) showPage(shownPage.pr, shownPage.html);
+  };
+  go.onclick = async () => {
+    const body = area.value.trim(), pr = onShow;
+    if (!body || !pr) return say("The comment is empty", true);
+    go.disabled = true;
+    try {
+      await send(body);
+    } catch (e) {
+      go.disabled = false;
+      return toast("Comment not sent", HELP[String(e)] ?? String(e), "err");
+    }
+    done();
+    refreshIfShown(slug, pr.number);
+  };
+  // its keys stay in the box: Monaco's and the window's shortcuts would act on the diff behind it; Ctrl+Enter sends
+  area.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter" && mod(e)) go.click();
+  };
+  const box = h("div", { className: "composer" }, area);
+  box.prepend(h("div", { className: "composer-head" }, previewButton(area, pulls.get(repo)!.remote)));
+  box.append(h("div", { className: "composer-btns" }, h("button", { textContent: "Cancel", onclick: done }), go));
+  return box;
+}
+
+/** The shown pull request's edits opened in `place`, each in `root` in place of the comment text it edits. */
+function placeDrafts(root: Element, place: Place) {
+  for (const d of drafts.values()) {
+    if (d.pr !== prKey() || d.place !== place || !d.edit) continue;
+    const link = [...root.querySelectorAll<HTMLElement>("[data-edit]")].find((x) => x.dataset.edit === d.edit);
+    link?.closest(".who")?.nextElementSibling?.replaceWith(d.box);
+    // a resolved thread's fold: open on the box
+    if (link) d.box.closest("details")?.setAttribute("open", "");
+  }
+}
+
+/** `method` on `path` under GitHub repository `slug`'s API (host/owner/name) through gh, its -f/-F `fields` (and -H headers) with it: gh's answer.
+ * An action takes `slug` once, as it starts: a tab switch while it runs must not send its next calls to another repository. */
+function ghApi(slug: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, fields: string[] = []) {
+  const slash = slug.indexOf("/");
+  return run<string>("gh", { args: ["api", "--hostname", slug.slice(0, slash), "-X", method, `repos/${slug.slice(slash + 1)}/${path}`, ...fields] });
+}
+
+/** Comment `body` sent with gh: `method` to `path` under GitHub repository `slug`, gh's -f/-F `fields` with it. */
+function sendComment(slug: string, method: "POST" | "PATCH", path: string, body: string, fields: string[]) {
+  // -f: the body as typed, never read as a number or an @file
+  return ghApi(slug, method, path, ["-f", `body=${body}`, ...fields]);
+}
+
+/** Pull request `n` of GitHub repository `slug` asked again at an action's end, if this tab still shows that repository. */
+function refreshIfShown(slug: string, n: number) {
+  if (pulls.get(repo)?.slug === slug) refreshPr(n);
+}
+
+// GitHub's stack endpoints are in this API version, not the default one
+const STACKS_API = ["-H", "X-GitHub-Api-Version: 2026-03-10"];
+const ASSIGNABLE_QUERY = `query($owner: String!, $name: String!, $endCursor: String) { repository(owner: $owner, name: $name) { assignableUsers(first: 100, after: $endCursor) { nodes { login } pageInfo { hasNextPage endCursor } } } }`;
+// each GitHub repository's users a review can be asked of, gh's pages read once a session: an organization's are hundreds
+const assignable = new Map<string, Promise<string[]>>();
+
+/** The users a review can be asked of in GitHub repository `slug` (host/owner/name): read once, again after a failure. */
+function assignableOf(slug: string) {
+  const asked = assignable.get(slug);
+  if (asked) return asked;
+  const [host, owner, name] = slug.split("/");
+  const args = ["api", "graphql", "--paginate", "--hostname", host, "-f", `query=${ASSIGNABLE_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "--jq", ".data.repository.assignableUsers.nodes[].login"];
+  const ask = run<string>("gh", { args }, true).then((out) => out.split("\n").filter(Boolean));
+  ask.catch(() => assignable.delete(slug));
+  assignable.set(slug, ask);
+  return ask;
+}
+
+/** Page action `act` on the shown pull request, with its `arg`, from the click `e`: through gh, the page asked again once done. */
+async function prAction(act: string, arg: string, e: MouseEvent) {
+  const p = pulls.get(repo), pr = onShow;
+  if (!p || !pr) return;
+  const n = String(pr.number), slug = p.slug;
+  try {
+    switch (act) {
+      case "ready":
+        await run("gh", { args: ["pr", "ready", n, "-R", slug] });
+        break;
+      case "draft":
+        await run("gh", { args: ["pr", "ready", n, "--undo", "-R", slug] });
+        break;
+      case "unrequest":
+        await ghApi(slug, "DELETE", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]);
+        break;
+      case "add-reviewer":
+        // the window's click closes menus: this one may open before the click gets there
+        e.stopPropagation();
+        return await pickReviewer(slug, pr, e);
+      case "stack":
+        await stackOn(slug, arg.split(",").map(Number), pr);
+        break;
+      case "unstack":
+        if (!(await askYes(`Take every pull request not merged yet out of stack #${arg}?`, "Unstack"))) return;
+        await ghApi(slug, "POST", `stacks/${arg}/unstack`, STACKS_API);
+        break;
+      case "base":
+        e.stopPropagation();
+        return pickBase(slug, pr, e);
+      case "merge": {
+        // a stack's numbers, bottom first: merged up to the last one, which may be another than the one shown
+        const stacked = arg ? arg.split(",").map(Number) : [];
+        const target = stacked.length ? p.list.find((x) => x.number === stacked[stacked.length - 1]) : pr;
+        return target ? await mergePr(slug, target, stacked) : say("The stack's top pull request is no longer open", true);
+      }
+      case "close":
+        return await closePrOnServer(slug, pr);
+      case "resolve":
+      case "unresolve":
+        await run("gh", { args: ["api", "graphql", "--hostname", slug.slice(0, slug.indexOf("/")), "-f", `query=${THREAD_MUTATIONS[act]}`, "-f", `id=${arg}`] });
+        break;
+      default:
+        return;
+    }
+  } catch (err) {
+    toast("Not done", HELP[String(err)] ?? String(err), "err");
+  }
+  // done or not: a part may be (a stack's bases changed before the stack failed)
+  refreshIfShown(slug, pr.number);
+}
+
+const SUGGESTED_QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { suggestedReviewers { reviewer { login } } } } }`;
+
+/** The reviewers GitHub suggests for pull request `number` of `slug` (host/owner/name), from who wrote the lines it changes; none when gh cannot say. */
+function suggestedOf(slug: string, number: number) {
+  const [host, owner, name] = slug.split("/");
+  const args = ["api", "graphql", "--hostname", host, "-f", `query=${SUGGESTED_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`, "--jq", ".data.repository.pullRequest.suggestedReviewers[].reviewer.login"];
+  return run<string>("gh", { args }, true).then((out) => out.split("\n").filter(Boolean), (): string[] => []);
+}
+
+/** The picker of who `pr`'s repository lets be asked for a review, but its author and those asked already, at click `e`: GitHub's suggestions first, filtered as typed; the one picked asked. */
+async function pickReviewer(slug: string, pr: Pr, e: MouseEvent) {
+  const [logins, suggested] = await busy(Promise.all([assignableOf(slug), suggestedOf(slug, pr.number)]));
+  const askable = (l: string) => l !== pr.author?.login && !pr.reviewRequests?.some((r) => r.login === l);
+  const first = suggested.filter((l) => askable(l) && logins.includes(l));
+  const left = [...first, ...logins.filter((l) => askable(l) && !first.includes(l)).sort((a, b) => a.localeCompare(b))];
+  if (!left.length) return say("No one else to ask for a review", true);
+  const ask = (login: string) =>
+    ghApi(slug, "POST", `pulls/${pr.number}/requested_reviewers`, ["-f", `reviewers[]=${login}`]).then(
+      () => refreshIfShown(slug, pr.number),
+      (err) => toast("Not asked", HELP[String(err)] ?? String(err), "err"),
+    );
+  pickName({ title: "Ask for a review", icon: ICONS.user }, left, e.clientX, e.clientY, ask);
+}
+
+/** The picker of the branches `pr` could merge into instead, at click `e`, filtered as typed: the one picked made its base. */
+function pickBase(slug: string, pr: Pr, e: MouseEvent) {
+  const p = pulls.get(repo)!, branches = serverBranches(p, `${p.remote}/${pr.headRefName}`).filter((b) => b !== pr.baseRefName);
+  if (!branches.length) return say("No other branch to merge into: fetch first", true);
+  const move = (base: string) =>
+    ghApi(slug, "PATCH", `pulls/${pr.number}`, ["-f", `base=${base}`]).then(
+      () => refreshIfShown(slug, pr.number),
+      (err) => toast("Base branch not changed", HELP[String(err)] ?? String(err), "err"),
+    );
+  pickName({ title: "Merge into", icon: ICONS.branch }, branches, e.clientX, e.clientY, move);
+}
+
+/** `pr` stacked on pull requests `under` (numbers, bottom first), each one's base made the branch under it as GitHub stacks them, once said: on top of the highest one's stack, else in a new stack of them all. */
+async function stackOn(slug: string, under: number[], pr: Pr) {
+  const list = pulls.get(repo)?.list ?? [];
+  const chain = [...under.map((n) => list.find((p) => p.number === n)).filter((p): p is Pr => !!p), pr];
+  const moves = chain.slice(1).flatMap((p, i) => (p.baseRefName === chain[i].headRefName ? [] : [[p, chain[i].headRefName] as const]));
+  if (moves.length && !(await askYes(`Stack #${pr.number}?\n${moves.map(([p, base]) => `#${p.number} then merges into ${base}`).join("\n")}`, "Stack"))) return;
+  for (const [p, base] of moves) await ghApi(slug, "PATCH", `pulls/${p.number}`, ["-f", `base=${base}`]);
+  const numbers = (from: number) => chain.slice(from).flatMap((p) => ["-F", `pull_requests[]=${p.number}`]);
+  for (let i = chain.length - 2; i >= 0; i--) {
+    const [s] = JSON.parse(await ghApi(slug, "GET", `stacks?pull_request=${chain[i].number}`, STACKS_API)) as { number: number }[];
+    if (s) return ghApi(slug, "POST", `stacks/${s.number}/add`, [...numbers(i + 1), ...STACKS_API]);
+  }
+  return ghApi(slug, "POST", "stacks", [...numbers(0), ...STACKS_API]);
+}
+
+/** The text box for a comment on the whole of `pr`, at its page's end as on the server: a draft like the others, a new one once it is sent or cancelled. */
+function newCommentBox(pr: Pr) {
+  const slug = pulls.get(repo)!.slug, key = `${prKey()} comment`;
+  if (!drafts.has(key)) drafts.set(key, { pr: prKey(), place: "page", box: composer(slug, key, "", "Comment", (body) => sendComment(slug, "POST", `issues/${pr.number}/comments`, body, [])) });
+  return drafts.get(key)!.box;
+}
+
+/** The page scrolled to its comment box, focused. */
+function goToNewComment() {
+  const box = $("pr-page").querySelector<HTMLElement>(".new-comment textarea");
+  box?.focus({ preventScroll: true });
+  box?.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+/** The shown pull request's threads still on a line of `path`, as its page draws them, when commit `c` is its diff, then the new ones being written there: each one's line, side and content, its edits in place. */
+export function threadsOn(path: string, c?: Commit) {
+  if (!diffPr(c) || !shownPage) return [];
+  if (parsedPage?.html !== shownPage.html) parsedPage = { html: shownPage.html, body: clean(shownPage.html, shownPage.pr.url, true) };
+  const threads = [...parsedPage.body.querySelectorAll<HTMLAnchorElement>(".thread .where a[data-line]")]
+    .filter((a) => a.dataset.file === path)
+    .map((a) => {
+      // a copy: its file, line and excerpt left out, the zone being where they say
+      const box = a.closest(".thread")!.cloneNode(true) as HTMLElement;
+      box.querySelectorAll("pre.hunk, .where a[data-file]").forEach((x) => x.remove());
+      placeDrafts(box, "diff");
+      return { line: +a.dataset.line!, old: a.dataset.side === "LEFT", content: [box] };
+    });
+  const fresh = [...drafts.values()].filter((d) => d.pr === prKey() && d.at?.path === path).map((d) => ({ line: d.at!.line, old: d.at!.old, content: [d.box] }));
+  return [...threads, ...fresh];
 }

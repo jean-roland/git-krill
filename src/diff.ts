@@ -3,9 +3,10 @@ import type * as Monaco from "monaco-editor/esm/vs/editor/edcore.main";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { applyChanges, allLines, pickLines, parseConflicts, mergeSides, pickedLines, parseBlame, toggleSide, toggleLine, hasSide, pickedOf } from "./core.js";
 import { Blob, Change, Commit, active, busy, fakeCommit, gitOp, headHash, lfsChip, opInfo, recordUndo, refresh, repo, run, selection, status, tabs } from "./repo";
-import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, dialog, esc, h, hideBanner, input, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
+import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, dialog, esc, h, hideBanner, input, keepingFocus, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
 import { allFiles, fileLists, isConflict, isSubmodule, listId, markOpenFile, paintRail, setAllFiles, showInList, wipFiles } from "./panel";
 import { openSubmodule, selectWip } from "./graph";
+import { diffPr, followPrLink, startThread, threadsOn } from "./pr";
 
 export type DiffSource = "unstaged" | "staged" | "commit";
 export type Mode = "hunk" | "inline" | "split";
@@ -93,6 +94,12 @@ export let diffEditor: Monaco.editor.IStandaloneDiffEditor | null = null;
 // hunk header bars, as view zone ids per side
 let hunkZones: { mod: string[]; orig: string[]; nodes: HTMLElement[] } = { mod: [], orig: [], nodes: [] };
 let hunks: LineChange[] = [];
+// a review thread's line: the new side's, else the old one's
+export type ThreadAt = { line: number; old: boolean };
+// the shown pull request's review threads on the open file, as view zones per editor: each one's id and the watch on its box's height
+const threadZones = new Map<Monaco.editor.ICodeEditor, { id: string; fit: ResizeObserver }[]>();
+// a thread's line to bring into sight once its file's changes are drawn
+let threadAt: (ThreadAt & { path: string }) | null = null;
 // the hunks' marks in the modified side's scrollbar
 let lastSide: "orig" | "mod" = "mod";
 let modelSeq = 0;
@@ -123,7 +130,11 @@ export function editor() {
   revealMoreBar(me);
   me.onDidFocusEditorText(() => (lastSide = "mod"));
   diffEditor.getOriginalEditor().onDidFocusEditorText(() => (lastSide = "orig"));
-  diffEditor.onDidUpdateDiff(updateHunkBars);
+  diffEditor.onDidUpdateDiff(() => {
+    updateHunkBars();
+    // a thread asked for before its file's changes were drawn
+    if (threadAt && diffEditor!.getLineChanges()) requestAnimationFrame(revealThread);
+  });
   me.onDidLayoutChange(fitHunkBars);
   // the text layer covers view zones and Monaco hit-tests itself: match the mouse to a bar button by position
   const barButton = (e: Monaco.editor.IEditorMouseEvent) => {
@@ -150,11 +161,19 @@ export function editor() {
   return diffEditor;
 }
 
-/** The line-level actions of one side: a +/− on the hovered changed line and the right-click menu. */
+/** The line-level actions of one side: a +/− on the hovered changed line, a pull request's + to comment on it, and the right-click menu. */
 function lineActions(ed: Monaco.editor.ICodeEditor, orig: boolean) {
   const hover = ed.createDecorationsCollection();
   const staging = () => !!diffFile && diffFile.kind !== "commit" && !diffFile.shown;
   const changed = (l: number) => hunks.some((c) => (orig ? c.oe && l >= c.os && l <= c.oe : c.me && l >= c.ms && l <= c.me));
+  // a pull request's line takes a comment, on a side the file has
+  const commentable = (l: number) => l > 0 && !!diffPr(diffFile?.c) && !diffFile?.shown && !!(orig ? diffFile?.orig.exists : diffFile?.mod.exists);
+  // GitHub's API takes line comments in its diff only: a change's lines and the 3 around them; a side with none of the change's lines has it between its anchor line and the next
+  const inGithubDiff = (l: number) =>
+    hunks.some((c) => {
+      const [start, end] = orig ? [c.os, c.oe] : [c.ms, c.me];
+      return l >= (end ? start : start + 1) - 3 && l <= (end || start) + 3;
+    });
   const act = () => (diffFile?.kind === "staged" ? "unstage" : "stage");
   let at = -1;
   ed.onMouseMove((e) => {
@@ -163,19 +182,23 @@ function lineActions(ed: Monaco.editor.ICodeEditor, orig: boolean) {
     const l = zone ? 0 : (e.target.position?.lineNumber ?? 0);
     if (l === at) return;
     at = l;
-    const on = staging() && changed(l);
-    const cls = `line-act ${act()}`;
-    hover.set(on ? [{ range: new monaco.Range(l, 1, l, 1), options: { glyphMarginClassName: cls, glyphMarginHoverMessage: { value: `${act() === "stage" ? "Stage" : "Unstage"} this line` } } }] : []);
+    let glyph: [string, string] | null = null;
+    if (staging() && changed(l)) glyph = [`line-act ${act()}`, `${act() === "stage" ? "Stage" : "Unstage"} this line`];
+    else if (commentable(l)) glyph = ["line-act comment", inGithubDiff(l) ? "Comment on this line" : "Comment on this line, sent on its file: GitHub takes line comments near the changes only"];
+    hover.set(glyph ? [{ range: new monaco.Range(l, 1, l, 1), options: { glyphMarginClassName: glyph[0], glyphMarginHoverMessage: { value: glyph[1] } } }] : []);
   });
   ed.onMouseLeave(() => ((at = -1), hover.clear()));
   ed.onMouseDown((e) => {
     at = -1;
+    // a right-click opens the menu, a middle click pastes: neither stages nor comments
+    if (!e.event.leftButton) return;
     const l = e.target.position?.lineNumber ?? 0;
     // the + spills from the glyph margin into the line decorations column
     const gutter = [monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN, monaco.editor.MouseTargetType.GUTTER_LINE_DECORATIONS];
-    if (!gutter.includes(e.target.type) || !staging() || !changed(l)) return;
+    if (!gutter.includes(e.target.type)) return;
     const one = new Set([l]), none = new Set<number>();
-    applyLines(orig ? { removed: one, added: none } : { removed: none, added: one }, act());
+    if (staging() && changed(l)) applyLines(orig ? { removed: one, added: none } : { removed: none, added: one }, act());
+    else if (commentable(l)) startThread(diffFile!.f.path, { line: l, old: orig }, inGithubDiff(l) ? undefined : (ed.getModel()?.getLineContent(l) ?? ""));
   });
   if (!orig) removedLineActions(ed, staging, act);
   ed.onContextMenu((e) => {
@@ -462,13 +485,103 @@ function updateHunkBars() {
     // its label across from it
     if (split && more) hunkZones.orig.push(z.addZone({ afterLineNumber: last(ed.getOriginalEditor()), afterColumn: 1, heightInPx: 40, domNode: h("div", {}, h("div", { className: "hunk-bar more-bar" }, h("span", { textContent: d!.more!.label }))) }));
   });
+  paintThreads();
   fitHunkBars();
+}
+
+/** The new side's line where the old side's line `l` shows in one text: a removed line after its change's new lines. */
+function newLineOf(l: number) {
+  let at = l;
+  for (const c of hunks) {
+    const oldEnd = c.oe || c.os, newEnd = c.me || c.ms;
+    if (c.oe && l >= c.os && l <= c.oe) return newEnd;
+    if (oldEnd < l) at = l + newEnd - oldEnd;
+  }
+  return at;
+}
+
+/** The shown pull request's review threads on the open file, each in a box under its line: the old side's in the old text side by side, else after the new line it maps to. */
+export function paintThreads() {
+  const ed = diffEditor, d = diffFile;
+  if (!ed) return;
+  const split = viewMode() === "split", file = fileView();
+  const all = d && d.kind === "commit" && !d.pane ? threadsOn(d.f.path, d.c) : [];
+  const place = (e: Monaco.editor.ICodeEditor | null, list: typeof all, oldText: boolean) =>
+    e?.changeViewZones((z) => {
+      (threadZones.get(e) ?? []).forEach(({ id, fit }) => (fit.disconnect(), z.removeZone(id)));
+      const model = e.getModel(), lines = model?.getLineCount() ?? 0;
+      // a file shown in parts: a thread past them waits for its part
+      const placed = list.map((t) => ({ t, line: t.old && !oldText ? newLineOf(t.line) : t.line })).filter(({ line }) => line <= lines);
+      const zones = placed.map(({ t, line }) => {
+        const node = h("div", { className: "pr-zone", onclick: followPrLink, onauxclick: followPrLink }, h("div", { className: "pr-thread" }, ...t.content));
+        // after its line's last character but one: Monaco hides a zone after a line's end when the next line is folded (Hunk view), and one after column 1 splits a wrapped line
+        const max = line ? (model?.getLineMaxColumn(line) ?? 1) : 1;
+        // no suppressMouseDown: Monaco then captures the pointer, and the click lands on its text layer
+        const zone = { afterLineNumber: line, afterColumn: max > 1 ? max - 1 : undefined, heightInPx: zoneHeight(e, node), domNode: node };
+        const id = z.addZone(zone);
+        // a box that grows (an edit, a draft's lines) or wraps to a new width takes its zone's height along
+        const fit = new ResizeObserver(() => {
+          // out of view, Monaco hides the zone: its box measures nothing then, and keeps its height
+          if (!(node.firstElementChild as HTMLElement).offsetHeight) return;
+          const px = boxHeight(node);
+          if (px === zone.heightInPx) return;
+          zone.heightInPx = px;
+          e.changeViewZones((a) => a.layoutZone(id));
+        });
+        fit.observe(node.firstElementChild!);
+        return { id, fit };
+      });
+      threadZones.set(e, zones);
+    });
+  keepingFocus(() => {
+    place(ed.getModifiedEditor(), file ? [] : all.filter((t) => !(t.old && split)), false);
+    place(ed.getOriginalEditor(), split && !file ? all.filter((t) => t.old) : [], true);
+    // the File view shows the new side alone: the old side's threads wait for the Diff view
+    place(fileEd, file ? all.filter((t) => !t.old) : [], false);
+  });
+}
+
+/** Zone `node`'s height as its box lays out now, its padding included. */
+function boxHeight(node: HTMLElement) {
+  const pad = getComputedStyle(node);
+  return (node.firstElementChild as HTMLElement).offsetHeight + parseFloat(pad.paddingTop) + parseFloat(pad.paddingBottom);
+}
+
+/** Zone `node`'s height at `ed`'s text width, measured off the editor: Monaco takes it before it shows the zone. */
+function zoneHeight(ed: Monaco.editor.ICodeEditor, node: HTMLElement) {
+  const lay = ed.getLayoutInfo();
+  (node.firstElementChild as HTMLElement).style.width = `${lay.contentWidth - lay.verticalScrollbarWidth}px`;
+  node.style.position = "absolute";
+  document.body.append(node);
+  const px = node.offsetHeight;
+  node.remove();
+  return px;
+}
+
+/** Line `at` of `path`, a review thread's, in sight: now when its file's changes are drawn, else once they are. */
+export function showThread(path: string, at: ThreadAt) {
+  threadAt = { path, ...at };
+  if (editor().getLineChanges()) revealThread();
+}
+
+/** The thread's line asked for, in the middle of the text that shows it. */
+function revealThread() {
+  const t = threadAt;
+  threadAt = null;
+  if (!t || diffFile?.f.path !== t.path) return;
+  const orig = t.old && viewMode() === "split" && !fileView();
+  const ed = fileView() ? fileEd : orig ? editor().getOriginalEditor() : editor().getModifiedEditor();
+  // a file's thread sits above its first line
+  ed?.revealLineInCenter(Math.max(1, t.old && !orig ? newLineOf(t.line) : t.line));
 }
 
 /** Hunk bars as wide as the visible text area, not the longest line, so the buttons stay in view. */
 function fitHunkBars() {
-  const fit = (box: HTMLElement, lay: Monaco.editor.EditorLayoutInfo) => box.querySelectorAll<HTMLElement>(".hunk-bar").forEach((b) => (b.style.width = `${lay.contentWidth - lay.verticalScrollbarWidth}px`));
+  const fit = (box: HTMLElement, lay: Monaco.editor.EditorLayoutInfo) => box.querySelectorAll<HTMLElement>(".hunk-bar, .pr-thread").forEach((b) => (b.style.width = `${lay.contentWidth - lay.verticalScrollbarWidth}px`));
   fit(editor().getContainerDomNode(), editor().getModifiedEditor().getLayoutInfo());
+  // the old side's threads at its own width, side by side
+  const old = editor().getOriginalEditor();
+  old.getDomNode()?.querySelectorAll<HTMLElement>(".pr-thread").forEach((b) => (b.style.width = `${old.getLayoutInfo().contentWidth - old.getLayoutInfo().verticalScrollbarWidth}px`));
   if (fileEd) fit(fileEd.getContainerDomNode(), fileEd.getLayoutInfo());
 }
 
@@ -1605,7 +1718,8 @@ function setModels(keepView: boolean) {
   // greyed until an edit: always there, the bar does not shift
   $("diff-editable").hidden = $("diff-save").hidden = !editable;
   ($("diff-save") as HTMLButtonElement).disabled = !diffFile.dirty;
-  setOptions({ readOnly: !editable, glyphMargin: diffFile.kind !== "commit" && !diffFile.shown, lineNumbers: hex ? offset : "on" });
+  // a pull request's lines take comments there
+  setOptions({ readOnly: !editable, glyphMargin: (diffFile.kind !== "commit" || !!diffPr(diffFile.c)) && !diffFile.shown, lineNumbers: hex ? offset : "on" });
   fitLineNumbers();
   paintFile();
   if (fileAt) fileEd?.restoreViewState(fileAt);

@@ -61,6 +61,7 @@ export const ICONS: Record<string, string> = {
   submodule: "M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5",
   sync: "M21 12a9 9 0 0 1-15.4 6.4L3 16M3 12a9 9 0 0 1 15.4-6.4L21 8M3 21v-5h5M21 3v5h-5",
   warn: "M12 3 2 21h20zM12 10v5M12 18h.01",
+  comment: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
   pr: "M18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM13 6h3a2 2 0 0 1 2 2v7M6 9v12",
   dot: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   locate: "M12 2v4M12 18v4M2 12h4M18 12h4M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z",
@@ -95,6 +96,13 @@ export const input = (id: string) => $(id) as HTMLInputElement;
 export const basename = (p: string) => p.split(/[\\/]/).pop() || p;
 // Ctrl, or Cmd on macOS
 export const mod = (e: KeyboardEvent | MouseEvent) => e.ctrlKey || e.metaKey;
+
+/** `redraw` run, the field typed in before it focused again a frame later: a redraw that moves it drops its focus, and a view zone shows only once Monaco renders. */
+export function keepingFocus(redraw: () => void) {
+  const typing = document.activeElement;
+  redraw();
+  if (typing instanceof HTMLTextAreaElement || typing instanceof HTMLInputElement) requestAnimationFrame(() => typing.isConnected && typing !== document.activeElement && typing.focus());
+}
 // names like WORKTREE stay whole
 export const short = (hash: string) => (/^[0-9a-f]{8,}$/.test(hash) ? hash.slice(0, 7) : hash);
 
@@ -130,8 +138,8 @@ export function sanitize(html: string, classes: boolean) {
     else if (!TAGS.has(tag)) el.replaceWith(...el.childNodes);
     else
       for (const a of [...el.attributes]) {
-        // a class, a thread's link to its file and a stack's to its pull requests: the page's own markup only
-        const own = a.name === "class" || ((a.name === "data-file" || a.name === "data-pr") && tag === "a");
+        // a class or a tooltip, a thread's link to its file and line, a stack's to its pull requests, a comment's Edit, a page action: the page's own markup only
+        const own = a.name === "class" || a.name === "title" || (/^data-(file|line|side|pr|edit|act|arg)$/.test(a.name) && tag === "a");
         if (own ? !classes : !ATTRS[tag]?.includes(a.name)) el.removeAttribute(a.name);
       }
   }
@@ -405,10 +413,42 @@ export function showMenu(items: MenuItem[], x: number, y: number, from?: Element
   if (!m.hidden && from && from === menuFrom) return void (m.hidden = true);
   menuFrom = from;
   fillMenu(m, items);
+  placeMenu(x, y);
+}
+
+/** The menu shown at (`x`, `y`), kept inside the window. */
+function placeMenu(x: number, y: number) {
+  const m = $("menu");
   $("submenu").hidden = true;
   m.hidden = false;
   m.style.left = `${Math.min(x, innerWidth - m.offsetWidth - 4)}px`;
   m.style.top = `${Math.max(4, Math.min(y, innerHeight - m.offsetHeight - 4))}px`;
+}
+
+// the most names a picker lists at once: typing narrows the rest down
+const PICK_MAX = 10;
+
+/** A menu under `title` of `names` at (`x`, `y`), a field on top filtering them as typed: `pick` gets the one clicked, or the first left on Enter. */
+export function pickName(title: MenuItem, names: string[], x: number, y: number, pick: (name: string) => unknown) {
+  const field = h("input", { className: "ask menu-filter", placeholder: `Filter ${names.length} names`, spellcheck: false, onclick: (e: Event) => e.stopPropagation() });
+  const list = h("div", { className: "menu-list" });
+  const shown = () => names.filter((n) => n.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, PICK_MAX);
+  const choose = (name: string) => {
+    $("menu").hidden = true;
+    pick(name);
+  };
+  const paint = () => list.replaceChildren(...shown().map((n) => h("button", { textContent: n, onclick: () => choose(n) })));
+  field.oninput = paint;
+  field.onkeydown = (e) => {
+    const first = shown()[0];
+    if (e.key === "Enter" && first) choose(first);
+  };
+  menuFrom = undefined;
+  fillMenu($("menu"), [title]);
+  $("menu").append(field, list);
+  paint();
+  placeMenu(x, y);
+  field.focus();
 }
 
 /** The rows of a menu; an entry with items shows them beside it on hover. */

@@ -10,11 +10,14 @@ const git = (...args) => execFileSync("git", args, { cwd: top }).toString();
 before(async () => {
   const dir = repo(({ dir, git, commit, write }) => {
     write("tide.rs", "fn tide() -> u32 {\n    12\n}\n");
+    // a change at its top, the lines under it away from the change
+    const days = Array.from({ length: 11 }, (_, i) => `// day ${i + 1}\n`).join("");
+    write("moon.rs", `// the moon\n${days}`);
     git("add", ".");
     commit("Start the tide table");
     git("checkout", "-qb", "feature/moon");
     write("tide.rs", "fn tide() -> u32 {\n    // a lunar day\n    12 * 2 + 1\n}\n");
-    write("moon.md", "# Moon\n\nPulls the tide.\n");
+    write("moon.rs", `// the moon's pull\n${days}`);
     git("add", ".");
     commit("Follow the moon");
     git("checkout", "-qb", "docs/tides", "main");
@@ -54,10 +57,13 @@ before(async () => {
       { id: 20, user: user("reef"), body: "", state: "COMMENTED", submitted_at: at(3, 11) },
       { id: 21, user: user("octo"), body: "", state: "COMMENTED", submitted_at: at(3, 12) },
       { id: 22, user: user("reef"), body: "Ship it.", state: "APPROVED", submitted_at: at(4, 9) },
+      // a reply after the approval: a review of its own, which keeps the approval
+      { id: 24, user: user("reef"), body: "", state: "COMMENTED", submitted_at: at(4, 10) },
       // one's own draft: no date yet
       { id: 23, user: user("tester"), body: "", state: "PENDING" },
     ]));
-    const hunk = "@@ -1,3 +1,4 @@\n fn tide() -> u32 {\n-    12\n+    // a lunar day\n+    12 * 2 + 1";
+    // a CRLF file's, as the server sends it: each line ends in a CR
+    const hunk = `@@ -1,3 +1,4 @@\r\n fn tide() -> u32 {\r\n-    12\r\n+    // a lunar day${", the moon rising later each day".repeat(6)}\r\n+    12 * 2 + 1`;
     writeFileSync(join(gh, "pulls-7-comments.json"), JSON.stringify([
       { id: 30, pull_request_review_id: 20, user: user("reef"), path: "tide.rs", line: 3, original_line: 3, diff_hunk: hunk, body: "Why plus one?", created_at: at(3, 11) },
       { id: 31, in_reply_to_id: 30, pull_request_review_id: 21, user: user("octo"), path: "tide.rs", line: 3, original_line: 3, diff_hunk: hunk, body: "The moon rises later each day.", created_at: at(3, 12) },
@@ -124,7 +130,8 @@ test("a pull request shows its checks, description, review thread and files, the
     requestAnimationFrame(tick);
     new MutationObserver(() => {
       seen.page ??= document.querySelector("#pr-page .thread") ? frame : undefined;
-      seen.files ??= document.querySelector('#commit-files .file[data-path="moon.md"]') ? frame : undefined;
+      // modified by the pull request: the checked out commit adds it
+      seen.files ??= document.querySelector('#commit-files .file[data-path="moon.rs"] .code-m') ? frame : undefined;
     }).observe(document.body, { childList: true, subtree: true });
   });
   await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
@@ -135,8 +142,17 @@ test("a pull request shows its checks, description, review thread and files, the
   const text = await k.js(() => document.getElementById("pr-page").textContent);
   for (const t of ["1 of 2 checks failed", "The tide follows the moon", "Does it hold at neap tide?", "Why plus one?", "The moon rises later each day.", "approved", "started a review, not submitted yet"]) assert.ok(text.includes(t), t);
   assert.ok(!text.includes("NaN"));
+  // reef's approval stays over the reply after it; octo opened it: not a reviewer
+  assert.equal(await k.js(() => [...document.querySelectorAll("#pr-page .reviewers li")].map((l) => l.textContent).join("\n")), "reef approved");
+  // the thread's excerpt, a line each: no CR breaking them again
+  assert.equal(await k.js(() => document.querySelector("#pr-page pre.hunk").textContent.split("\n").length), 4);
+  // its long line wraps: no sideways scrollbar over the reply under it
+  assert.ok(await k.js(() => {
+    const p = document.querySelector("#pr-page pre.hunk");
+    return p.scrollWidth <= p.clientWidth && p.nextElementSibling.getBoundingClientRect().top >= p.getBoundingClientRect().bottom - 0.5;
+  }));
   // undated, it comes last in any locale
-  assert.match(await k.js(() => [...document.querySelectorAll("#pr-page .card")].pop().textContent), /started a review/);
+  assert.match(await k.js(() => [...document.querySelectorAll("#pr-page .card:not(.new-comment, .merge-box)")].pop().textContent), /started a review/);
   await k.shot("pull-request");
 });
 
@@ -153,6 +169,8 @@ test("a pull request whose commits come by a slow fetch shows its page first, it
   await k.until(() => document.querySelector("#pr-page h1")?.textContent.includes("#9"));
   assert.equal(await k.js(failed), false);
   await k.until(failed);
+  // dismissed: it would lie over the next pages' links
+  await k.js(() => [...document.querySelectorAll("#toasts .toast")].find((t) => t.textContent.includes("Files of #9 not found")).querySelector(".x").click());
   git("config", "--unset", "protocol.ext.allow");
   git("config", "--remove-section", "url.ext::sh -c sleep% 6% #");
   writeFileSync(join(gh, "prs.json"), prs);
@@ -196,6 +214,390 @@ test("a thread's file opens in the diff, without reverting; Esc steps back out",
   await k.until(() => document.getElementById("diff").hidden && !document.getElementById("pr").hidden);
   await k.keys("\uE00C");
   await k.until(() => document.getElementById("pr").hidden && !document.getElementById("commit-head").textContent.includes("pull request"));
+});
+
+test("a pull request's file shows its threads under their lines, the old side's in the old text side by side; a link there opens in the browser", async () => {
+  const file = join(gh, "pulls-7-comments.json"), was = readFileSync(file, "utf8"), [root] = JSON.parse(was);
+  // a thread on the line the pull request removes, a link in it
+  writeFileSync(file, JSON.stringify([...JSON.parse(was), { ...root, id: 32, line: 2, original_line: 2, side: "LEFT", body: "Was it ever [twelve](https://github.invalid/twelve)?" }]));
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    await k.until(() => document.querySelectorAll("#pr-page .thread").length === 2);
+    await k.click("#pr-page .thread a", "tide.rs:2");
+    // each zone's text and the line it follows, in one editor's order
+    const read = (side) =>
+      k.js((side) => {
+        const ed = document.querySelector(`#diff-editor .${side}-in-monaco-diff-editor`), lines = [...(ed?.querySelectorAll(".view-line") ?? [])];
+        return [...(ed?.querySelectorAll(".pr-zone") ?? [])].map((z) => {
+          const top = z.getBoundingClientRect().top, above = lines.filter((l) => l.getBoundingClientRect().bottom <= top + 1).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).pop();
+          return [above?.textContent.replace(/\s+/g, " ").trim(), z.textContent.includes("Why plus one?") ? "new" : "old"];
+        });
+      }, side);
+    // once Monaco's diff lands: zones placed before it move then
+    const zones = async (side, want) => {
+      for (const end = Date.now() + 5000; ; await new Promise((r) => setTimeout(r, 100))) {
+        const got = await read(side);
+        if (JSON.stringify(got) === JSON.stringify(want) || Date.now() > end) return assert.deepEqual(got, want);
+      }
+    };
+    // one text: the removed line's thread after the change's new lines
+    await zones("modified", [["12 * 2 + 1", "new"], ["12 * 2 + 1", "old"]]);
+    await k.click('[data-mode="split"]');
+    await zones("original", [["12", "old"]]);
+    await zones("modified", [["12 * 2 + 1", "new"]]);
+    // its text selects as a page's does
+    const [x, y, w] = await k.js(() => {
+      const r = [...document.querySelectorAll("#diff-editor .pr-zone .md p")].find((p) => p.textContent.startsWith("Was it")).getBoundingClientRect();
+      return [Math.round(r.left + 1), Math.round(r.top + r.height / 2), Math.round(r.width)];
+    });
+    const drag = [{ type: "pointerMove", x, y }, { type: "pointerDown", button: 0 }, { type: "pointerMove", x: x + w - 2, y, duration: 100 }, { type: "pointerUp", button: 0 }];
+    await k.cmd("POST", "actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: drag }] });
+    await k.cmd("DELETE", "actions");
+    assert.match(await k.js(() => getSelection().toString()), /Was it ever twelve/);
+    await k.click("#diff-editor .pr-zone a", "twelve");
+    const opened = join(k.home, "run", "opened");
+    for (let i = 0; i < 50 && !existsSync(opened); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(readFileSync(opened, "utf8").trim(), "https://github.invalid/twelve");
+    await k.click('[data-mode="hunk"]');
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("diff").hidden);
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("pr").hidden);
+  } finally {
+    writeFileSync(file, was);
+  }
+});
+
+test("a code thread is resolved from its line in the diff and unresolved on the page, folded while resolved", async () => {
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    await k.click("#pr-page .thread a", "tide.rs:3");
+    await k.click("#diff-editor .pr-zone .act", "Resolve");
+    await k.until(() => document.querySelector("#diff-editor .pr-zone .act")?.textContent === "Unresolve");
+    assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("-f id=T30\n"));
+    assert.equal(await k.js(() => document.querySelector("#diff-editor .pr-zone details")?.open), false);
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("diff").hidden);
+    assert.equal(await k.js(() => document.querySelector("#pr-page .thread.resolved details")?.open), false);
+    await k.click("#pr-page .thread .act", "Unresolve");
+    await k.until(() => document.querySelector("#pr-page .thread .act")?.textContent === "Resolve" && !document.querySelector("#pr-page .thread.resolved"));
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("pr").hidden);
+  } finally {
+    rmSync(join(gh, "resolved.json"), { force: true });
+  }
+});
+
+test("a comment goes to the pull request from the box at its page's end, to a line from the + in its file's gutter, written under it; one's own are edited in place", async () => {
+  const files = ["issues-7-comments.json", "pulls-7-comments.json", "prs.json"].map((f) => join(gh, f)), was = files.map((f) => readFileSync(f, "utf8")), prsWas = was[2];
+  const sent = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => / -X (POST|PATCH) /.test(l));
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    await k.until(() => !!document.querySelector("#pr-page .thread"));
+    // the bar's Comment goes to the box at the page's end; gh failing, the text stays there to send again
+    const newBox = "#pr-page .new-comment textarea";
+    await k.click("#pr-comment");
+    await k.until((box) => document.activeElement === document.querySelector(box), newBox);
+    // the scroll there ends in sight
+    await k.until((box) => {
+      const r = document.querySelector(box).getBoundingClientRect(), still = window.boxTop === r.top;
+      window.boxTop = r.top;
+      return still && r.bottom <= innerHeight;
+    }, newBox);
+    await k.type(newBox, "Neap tides too?");
+    writeFileSync(join(gh, "signed-out"), "");
+    await k.click("#pr-page .new-comment button", "Comment");
+    await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Comment not sent")));
+    rmSync(join(gh, "signed-out"));
+    // out of the way of the page's links under it
+    await k.js(() => [...document.querySelectorAll("#toasts .toast")].find((t) => t.textContent.includes("Comment not sent")).querySelector(".x").click());
+    assert.equal(await k.js((box) => document.querySelector(box).value, newBox), "Neap tides too?");
+    await k.click("#pr-page .new-comment button", "Comment");
+    await k.until((box) => document.getElementById("pr-page").textContent.includes("Neap tides too?") && document.querySelector(box)?.value === "", newBox);
+    assert.equal(sent().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/issues/7/comments -f body=Neap tides too?");
+    // edited on the page, in place of its text
+    await k.settle();
+    const editBox = "#pr-page .card:not(.new-comment) .composer textarea";
+    await k.click("#pr-page .edit");
+    await k.until((box) => document.querySelector(box)?.value === "Neap tides too?", editBox);
+    await k.type(editBox, "Spring tides too?");
+    await k.click("#pr-page .composer button", "Save");
+    await k.until((box) => document.getElementById("pr-page").textContent.includes("Spring tides too?") && !document.querySelector(box), editBox);
+    assert.match(sent().at(-1), /^api --hostname github\.invalid -X PATCH repos\/krill\/tides\/issues\/comments\/\d+ -f body=Spring tides too\?$/);
+    // one's own pull request: its description edited in place too
+    const long = `Follow **it**.\n${"\nA line of the description.".repeat(30)}`;
+    writeFileSync(join(gh, "prs.json"), JSON.stringify(JSON.parse(prsWas).map((p) => (p.number === 7 ? { ...p, author: { login: "krill-e2e" }, body: long } : p))));
+    await k.click("#pr-refresh");
+    await k.click('#pr-page [data-edit="pulls/7"]');
+    await k.until((box, long) => document.querySelector(box)?.value === long, editBox, long);
+    // as tall as its text; its Preview as the server shows it
+    assert.ok(await k.js((box) => { const t = document.querySelector(box); return t.scrollHeight <= t.clientHeight + 1 && t.clientHeight > 300; }, editBox));
+    await k.click("#pr-page .card:not(.new-comment) .composer button", "Preview");
+    assert.equal(await k.until(() => document.querySelector("#pr-page .composer .dlg-preview:not([hidden]) strong")?.textContent), "it");
+    await k.click("#pr-page .card:not(.new-comment) .composer button", "Write");
+    await k.type(editBox, "Follow the moon's pull.");
+    await k.click("#pr-page .composer button", "Save");
+    await k.until(() => document.getElementById("pr-page").textContent.includes("Follow the moon's pull."));
+    assert.equal(sent().at(-1), "api --hostname github.invalid -X PATCH repos/krill/tides/pulls/7 -f body=Follow the moon's pull.");
+
+    // the page asked again: its links are the new page's once it is idle
+    await k.settle();
+    await k.click("#pr-page .thread a", "tide.rs:3");
+    await k.until(() => !document.getElementById("diff").hidden && document.getElementById("diff-path").textContent.includes("tide.rs"));
+    // the glyph margin's middle, at a line of one side
+    const gutterAt = (side, text) =>
+      k.until(
+        (side, text) => {
+          const ed = document.querySelector(`#diff-editor .${side}-in-monaco-diff-editor`), glyph = ed?.querySelector(".glyph-margin");
+          const line = [...(ed?.querySelectorAll(".view-line") ?? [])].find((l) => l.textContent.replace(/\s+/g, " ").trim() === text);
+          if (!glyph || !line) return null;
+          const g = glyph.getBoundingClientRect(), r = line.getBoundingClientRect();
+          return [Math.round(g.left + g.width / 2), Math.round(r.top + r.height / 2)];
+        },
+        side,
+        text,
+      );
+    // the + shows on the hovered line, a press on it opens the comment
+    const press = async ([x, y]) => {
+      const act = (steps) => k.cmd("POST", "actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: steps }] });
+      await act([{ type: "pointerMove", x, y }]);
+      await k.until(() => document.querySelector("#diff-editor .line-act.comment")?.getBoundingClientRect().width > 0);
+      await act([{ type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]);
+      await k.cmd("DELETE", "actions");
+    };
+    // the sidebar folds as the diff shows: its lines move until then
+    await k.settle();
+    await press(await gutterAt("modified", "12 * 2 + 1"));
+    // written under the line, focused; the text kept through a switch of view and a send that failed
+    const box = "#diff-editor .modified-in-monaco-diff-editor .pr-zone .composer textarea";
+    await k.until((box) => document.activeElement === document.querySelector(box), box);
+    await k.type(box, "Twenty-five hours?");
+    await k.click('[data-mode="inline"]');
+    await k.until((box) => document.querySelector(box)?.value === "Twenty-five hours?", box);
+    writeFileSync(join(gh, "signed-out"), "");
+    await k.click("#diff-editor .pr-zone .composer button", "Comment");
+    await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Comment not sent")));
+    rmSync(join(gh, "signed-out"));
+    assert.equal(await k.js((box) => document.querySelector(box)?.value, box), "Twenty-five hours?");
+    await k.click("#diff-editor .pr-zone .composer button", "Comment");
+    // a box just opened takes the focus once Monaco shows its zone: typed into then
+    const typeIn = async (box, text) => {
+      await k.until((box) => document.activeElement === document.querySelector(box), box);
+      await k.type(box, text);
+    };
+    const zoneWith = (text) => k.until((text) => [...document.querySelectorAll("#diff-editor .pr-zone")].some((z) => z.textContent.includes(text)) && !document.querySelector("#diff-editor .composer"), text);
+    await zoneWith("Twenty-five hours?");
+    const head = git("rev-parse", "feature/moon").trim();
+    assert.equal(sent().at(-1), `api --hostname github.invalid -X POST repos/krill/tides/pulls/7/comments -f body=Twenty-five hours? -f commit_id=${head} -f path=tide.rs -F line=3 -f side=RIGHT`);
+    // the signed-in account's comments have Edit, others' none; edited in the diff's thread, in place
+    assert.equal(await k.js(() => [...document.querySelectorAll("#pr-page .who")].filter((w) => w.querySelector("[data-edit]")).map((w) => w.querySelector("b").textContent).join()), "krill-e2e,krill-e2e,krill-e2e");
+    await k.click("#diff-editor .pr-zone .edit");
+    await k.until(() => document.querySelector("#diff-editor .pr-zone .composer textarea")?.value === "Twenty-five hours?");
+    await typeIn("#diff-editor .pr-zone .composer textarea", "Twenty-four hours fifty?");
+    await k.click("#diff-editor .pr-zone .composer button", "Save");
+    await zoneWith("Twenty-four hours fifty?");
+    assert.match(sent().at(-1), /^api --hostname github\.invalid -X PATCH repos\/krill\/tides\/pulls\/comments\/\d+ -f body=Twenty-four hours fifty\?$/);
+    // the old text's lines side by side
+    await k.click('[data-mode="split"]');
+    await k.settle();
+    await press(await gutterAt("original", "12"));
+    const oldBox = "#diff-editor .original-in-monaco-diff-editor .pr-zone .composer textarea";
+    await typeIn(oldBox, "Twelve before?");
+    await k.click("#diff-editor .pr-zone .composer button", "Comment");
+    await k.until(() => [...document.querySelectorAll("#diff-editor .original-in-monaco-diff-editor .pr-zone")].some((z) => z.textContent.includes("Twelve before?")));
+    assert.match(sent().at(-1), / -f path=tide\.rs -F line=2 -f side=LEFT$/);
+    // a line away from the changes, in the whole text: the comment goes on its file, quoting the line, and shows above its first line
+    await k.click('[data-mode="inline"]');
+    await k.click('#commit-files .file[data-path="moon.rs"]');
+    await k.until(() => document.getElementById("diff-path").textContent.includes("moon.rs"));
+    await k.settle();
+    await press(await gutterAt("modified", "// day 9"));
+    await typeIn(box, "Day nine?");
+    await k.click("#diff-editor .pr-zone .composer button", "Comment");
+    await zoneWith("Day nine?");
+    const posted = JSON.parse(readFileSync(join(gh, "pulls-7-comments.json"), "utf8")).at(-1);
+    assert.deepEqual([posted.path, posted.subject_type, posted.line, posted.body], ["moon.rs", "file", undefined, "Line 10:\n```\n// day 9\n```\n\nDay nine?"]);
+    assert.equal(await k.js(() => {
+      const z = [...document.querySelectorAll("#diff-editor .pr-zone")].find((x) => x.textContent.includes("Day nine?")).getBoundingClientRect();
+      const first = [...document.querySelectorAll("#diff-editor .modified-in-monaco-diff-editor .view-line")].find((l) => l.textContent.replace(/\s+/g, " ").includes("the moon's pull")).getBoundingClientRect();
+      return z.bottom <= first.top + 1;
+    }), true);
+    await k.click('[data-mode="hunk"]');
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("diff").hidden);
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("pr").hidden);
+  } finally {
+    files.forEach((f, i) => writeFileSync(f, was[i]));
+  }
+});
+
+test("a pull request goes ready and back to draft, gets and loses reviewers from a picker, and stacks on the ones its branch is built on, from its page", async () => {
+  const prs = join(gh, "prs.json"), was = readFileSync(prs, "utf8");
+  const acts = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => / -X (POST|DELETE) |^pr ready /.test(l));
+  const git = (...args) => execFileSync("git", args, { cwd: top }).toString();
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
+    await k.until(() => document.querySelector("#pr-page .state")?.textContent === "Draft");
+    await k.click("#pr-page .act", "Ready for review");
+    await k.until(() => document.querySelector("#pr-page .state")?.textContent === "Open");
+    await k.click("#pr-page .act", "Convert to draft");
+    await k.until(() => document.querySelector("#pr-page .state")?.textContent === "Draft");
+    assert.deepEqual(acts().slice(-2), ["pr ready 8 -R github.invalid/krill/tides", "pr ready 8 --undo -R github.invalid/krill/tides"]);
+
+    // the reviewer asked loses the request; another is asked from the menu, the author and the ones asked left out of it
+    const reviewers = () => k.js(() => [...document.querySelectorAll("#pr-page .reviewers li")].map((l) => l.textContent).join("\n"));
+    assert.equal(await reviewers(), "krill-e2e review requested ×");
+    await k.click("#pr-page .reviewers .act", "×");
+    await k.until(() => !document.querySelector("#pr-page .reviewers li"));
+    // GitHub suggests tester: first in the picker
+    writeFileSync(join(gh, "suggested-8.json"), JSON.stringify(["tester"]));
+    const picker = () => k.until(() => !document.getElementById("menu").hidden && document.querySelector("#menu .menu-title")?.textContent === "Ask for a review" && [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join());
+    await k.click("#pr-page .reviewers .act", "Add");
+    assert.equal(await picker(), "tester,reef");
+    // typed into, the names narrow down; Enter asks the first left
+    await k.until(() => document.activeElement === document.querySelector("#menu .menu-filter"));
+    await k.type("#menu .menu-filter", "re");
+    assert.equal(await k.until(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join() === "reef" && "reef"), "reef");
+    await k.keys("\uE007");
+    await k.until(() => document.querySelector("#pr-page .reviewers li")?.textContent === "reef review requested ×");
+    assert.deepEqual(acts().slice(-2), ["api --hostname github.invalid -X DELETE repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=krill-e2e", "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=reef"]);
+    // the repository's users read once, however many pickers open
+    const reads = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => l.includes("assignableUsers")).length, read = reads();
+    await k.click("#pr-page .reviewers .act", "Add");
+    assert.equal(await picker(), "tester");
+    await k.keys("\uE00C");
+    assert.equal(reads(), read);
+
+    // its branch made from main, not on #7's: nothing to stack it on
+    assert.equal(await k.js(() => document.querySelector("#pr-page .stack-on")), null);
+    // a commit built on #7's, a pull request of it into main: offered to stack on #7, its base then #7's branch
+    const phase = git("commit-tree", "feature/moon^{tree}", "-p", "feature/moon", "-m", "Mark the phases").trim();
+    writeFileSync(prs, JSON.stringify([...JSON.parse(readFileSync(prs, "utf8")), { ...JSON.parse(was)[0], number: 10, title: "Mark the phases", headRefName: "feature/phase", headRefOid: phase, baseRefName: "main", statusCheckRollup: [] }]));
+    await k.click("#pr-refresh");
+    await k.click('#sidebar [data-key="pulls"] .item', "Mark the phases");
+    await k.click("#pr-page .stack-on .act", "Stack it on #7");
+    await k.until(() => !document.getElementById("dialog").hidden && document.querySelector("#dialog").textContent.includes("#10 then merges into feature/moon"));
+    await k.click("#dialog button.primary", "Stack");
+    await k.until(() => document.querySelector("#pr-page .st-head")?.textContent.startsWith("Stack #1"));
+    assert.equal(acts().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/stacks -F pull_requests[]=7 -F pull_requests[]=10 -H X-GitHub-Api-Version: 2026-03-10");
+    assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("api --hostname github.invalid -X PATCH repos/krill/tides/pulls/10 -f base=feature/moon\n"));
+    assert.equal(await k.js(() => document.querySelector("#pr-page .stack-on")), null);
+    await k.click("#pr-page .st-head .act", "Unstack all");
+    await k.click("#dialog button.primary", "Unstack");
+    await k.until(() => !document.querySelector("#pr-page .stack") && document.querySelector("#pr-page .stack-on"));
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("pr").hidden);
+  } finally {
+    writeFileSync(prs, was);
+    for (const f of ["stacks.json", "stack-7.json", "stack-8.json", "stack-10.json", "suggested-8.json"]) rmSync(join(gh, f), { force: true });
+    // the list asked again: #10 gone, #8 a draft again, for the next tests
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    await k.click("#pr-refresh");
+    await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length === 3);
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("pr").hidden);
+  }
+});
+
+test("a pull request merges from its page, the way picked kept, its branch deleted if asked; another closes; a draft does not merge", async () => {
+  const prs = join(gh, "prs.json"), was = readFileSync(prs, "utf8");
+  const sent = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => / -X (PUT|PATCH|DELETE) /.test(l));
+  const items = () => k.js(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length);
+  writeFileSync(join(gh, "pulls-7.json"), JSON.stringify({ mergeable_state: "dirty" }));
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    assert.equal(await k.until(() => document.querySelector("#pr-page .merge-box .who")?.textContent), "Conflicts with its base branch");
+    await k.click("#pr-page .merge-box .act", "Merge…");
+    await k.until(() => document.querySelector("#dialog .dlg-head b")?.textContent === "Merge #7 into main");
+    // the repository's methods only, merge commits first as GitHub has them
+    assert.equal(await k.js(() => [...document.querySelectorAll("#dialog select option")].map((o) => o.textContent).join()), "Create a merge commit,Squash and merge");
+    await k.js(() => (document.querySelector("#dialog select").value = "squash"));
+    await k.click("#dialog .dlg-actions button", "Merge, delete branch");
+    await k.until(() => document.getElementById("pr").hidden && [...document.querySelectorAll("#toasts .toast")].some((t) => t.textContent.includes("Merged #7")));
+    // #8 goes into #7's branch: moved to main before the branch goes, as GitHub's own button does
+    assert.deepEqual(sent().slice(-3), [
+      "api --hostname github.invalid -X PUT repos/krill/tides/pulls/7/merge -f merge_method=squash",
+      "api --hostname github.invalid -X PATCH repos/krill/tides/pulls/8 -f base=main",
+      "api --hostname github.invalid -X DELETE repos/krill/tides/git/refs/heads/feature/moon",
+    ]);
+    await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length === 2);
+
+    // a draft: no Merge, Close only
+    await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
+    await k.until(() => document.querySelector("#pr-page .merge-box"));
+    assert.equal(await k.js(() => [...document.querySelectorAll("#pr-page .merge-box .act")].map((a) => a.textContent).join()), "Close pull request");
+    await k.click("#pr-page .merge-box .act", "Close pull request");
+    await k.click("#dialog button.primary", "Close");
+    await k.until(() => document.getElementById("pr").hidden);
+    assert.equal(sent().at(-1), "api --hostname github.invalid -X PATCH repos/krill/tides/pulls/8 -f state=closed");
+    await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length === 1);
+
+    // a fork's: the way picked last comes first, its branch is not this repository's to delete
+    await k.click('#sidebar [data-key="pulls"] .item', "From a fork");
+    await k.click("#pr-page .merge-box .act", "Merge…");
+    await k.until(() => document.querySelector("#dialog select")?.value === "squash");
+    assert.equal(await k.js(() => [...document.querySelectorAll("#dialog .dlg-actions button")].map((b) => b.textContent).join()), "Cancel,Merge");
+    await k.keys("\uE00C");
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("pr").hidden);
+    assert.equal(await items(), 1);
+  } finally {
+    writeFileSync(prs, was);
+    rmSync(join(gh, "pulls-7.json"), { force: true });
+    // the list asked again from the one left, for the next tests
+    await k.click('#sidebar [data-key="pulls"] .item', "From a fork");
+    await k.click("#pr-refresh");
+    await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length === 3);
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("pr").hidden);
+  }
+});
+
+test("a stacked pull request merges with the ones under it through GitHub's asynchronous merge, waited for; a base branch changes from the page", async () => {
+  const prs = join(gh, "prs.json"), was = readFileSync(prs, "utf8");
+  const sent = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => / -X (PUT|GET|PATCH|DELETE) /.test(l));
+  try {
+    // #7's base changed to another of the remote's branches, its own and its base left out of the picker
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    await k.click("#pr-page .act", "Edit");
+    assert.equal(await k.until(() => !document.getElementById("menu").hidden && [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join()), "docs/tides,fix/typo");
+    await k.click("#menu .menu-list button", "fix/typo");
+    await k.until(() => document.querySelector("#pr-page .pr-in > h1 + p code")?.textContent === "fix/typo");
+    assert.equal(sent().at(-1), "api --hostname github.invalid -X PATCH repos/krill/tides/pulls/7 -f base=fix/typo");
+    writeFileSync(prs, was);
+
+    // #8 on #7 in a stack, ready: merging it merges #7 too
+    writeFileSync(prs, JSON.stringify(JSON.parse(was).map((p) => (p.number === 8 ? { ...p, isDraft: false } : p))));
+    const entry = (position, number, title, headRefName) => ({ position, pullRequest: { number, title, url: `https://github.invalid/krill/tides/pull/${number}`, headRefName, state: "OPEN", mergeStateStatus: "CLEAN", reviewDecision: null } });
+    const stack = { data: { repository: { pullRequest: { stack: { number: 3, baseRefName: "main", entries: { nodes: [entry(1, 7, "Follow the moon", "feature/moon"), entry(2, 8, "Document the tides", "docs/tides")] } } } } } };
+    for (const n of [7, 8]) writeFileSync(join(gh, `stack-${n}.json`), JSON.stringify(stack));
+    writeFileSync(join(gh, "stacks.json"), JSON.stringify([{ number: 3, pull_requests: [{ number: 7 }, { number: 8 }] }]));
+    await k.click("#pr-refresh");
+    await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
+    await k.until(() => document.querySelector("#pr-page .st-head .act")?.textContent === "Merge stack…");
+    await k.click("#pr-page .merge-box .act", "Merge…");
+    await k.until(() => document.querySelector("#dialog .dlg-head b")?.textContent === "Merge #7, #8 into main");
+    assert.equal(await k.js(() => document.querySelector("#dialog .dlg-note").textContent), "The stack up to #8 merges as one");
+    await k.click("#dialog .dlg-actions button", "Merge, delete branches");
+    await k.until(() => document.getElementById("pr").hidden && [...document.querySelectorAll("#toasts .toast")].some((t) => t.textContent.includes("Merged #7, #8")));
+    assert.deepEqual(sent().slice(-4), [
+      // the way picked in this repository last: squash, from the test before
+      "api --hostname github.invalid -X PUT repos/krill/tides/pulls/8/merge-async -f merge_method=squash -H X-GitHub-Api-Version: 2026-03-10",
+      "api --hostname github.invalid -X GET repos/krill/tides/pulls/8/merge-async/u1 -H X-GitHub-Api-Version: 2026-03-10",
+      "api --hostname github.invalid -X DELETE repos/krill/tides/git/refs/heads/docs/tides",
+      "api --hostname github.invalid -X DELETE repos/krill/tides/git/refs/heads/feature/moon",
+    ]);
+    await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length === 1);
+  } finally {
+    writeFileSync(prs, was);
+    for (const f of ["stacks.json", "stack-7.json", "stack-8.json", "merge-async.json"]) rmSync(join(gh, f), { force: true });
+    await k.click('#sidebar [data-key="pulls"] .item', "From a fork");
+    await k.click("#pr-refresh");
+    await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length === 3);
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("pr").hidden);
+  }
 });
 
 test("a fork's pull request from a branch named like one here still checks out", async () => {
@@ -344,7 +746,7 @@ test("a stacked pull request shows its stack top first, each one's readiness, wh
     // each row's mark, title, where and readiness
     const rows = await k.until(() => [...document.querySelectorAll("#pr-page .stack li")].map((l) => [...l.querySelectorAll(".mark, .st-title, .dim, .pill, code")].map((e) => e.textContent).join(" | ")).join("\n"));
     assert.equal(rows, ["– | Follow the moon | #7 · feature/moon · review required | Not ready", "– | Document the tides | #8 · docs/tides | Draft", "✓ | Start the moon | #5 · moon-base | Merged", "○ | main"].join("\n"));
-    assert.equal(await k.js(() => document.querySelector("#pr-page .st-head").textContent), "Stack #6");
+    assert.equal(await k.js(() => document.querySelector("#pr-page .st-head").textContent), "Stack #6 Merge stack… Unstack all");
     assert.equal(await k.js(() => document.querySelector("#pr-page .st-sum").textContent), "Unable to merge as a stack#7, #8 not ready");
     assert.ok(await k.js(() => document.querySelector("#pr-page .st-sum .mark svg")), "the summary has its icon");
     assert.equal(await k.js(() => document.querySelector("#pr-page .stack li.on .st-title").textContent), "Follow the moon");

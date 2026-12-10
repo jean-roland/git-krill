@@ -86,7 +86,7 @@ header::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 2
 /* line icons, stroked; no weight, so the rules below can set their stroke */
 :where(svg[viewBox="0 0 24 24"]) { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* an icon before a button's text */
-.toggle svg, #diff-history svg, #diff-open svg, #pr-checkout > svg, #pr-web svg, .force-load svg, .open-default svg, .lfs-fetch svg, .foot svg, #diff-save svg, #commit-btn svg, #op-btns svg, .edit-btns svg, #commit-msg .edit svg, .load-more svg { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
+.toggle svg, #diff-history svg, #diff-open svg, #pr-comment svg, #pr-checkout > svg, #pr-web svg, .force-load svg, .open-default svg, .lfs-fetch svg, .foot svg, #diff-save svg, #commit-btn svg, #op-btns svg, .edit-btns svg, #commit-msg .edit svg, .load-more svg { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
 
 /* header: repository, branch, toolbar */
 header {
@@ -742,22 +742,25 @@ textarea.msg-in { height: 104px; resize: vertical; }
 #pr-title { flex: 1; display: flex; align-items: center; gap: 6px; font: 12px var(--mono); }
 #pr-page { flex: 1; overflow: auto; padding: 24px 32px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
 .pr-in { max-width: 860px; margin: 0 auto; }
-:is(#pr-page, .dlg-preview) h1, :is(#pr-page, .dlg-preview) h2 { padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
-:is(#pr-page, .dlg-preview) a { color: var(--accent); cursor: pointer; }
-:is(#pr-page, .dlg-preview) img { max-width: 100%; }
-:is(#pr-page, .dlg-preview) .alt { padding: 0 6px; border: 1px solid var(--border); border-radius: 9px; color: var(--dim); font-size: 11px; }
-:is(#pr-page, .dlg-preview) code, :is(#pr-page, .dlg-preview) pre { font-family: var(--mono); background: var(--raised); border-radius: 6px; }
-:is(#pr-page, .dlg-preview) code { padding: 0.2em 0.4em; font-size: 85%; }
-:is(#pr-page, .dlg-preview) pre { padding: 16px; overflow: auto; }
-:is(#pr-page, .dlg-preview) pre code { padding: 0; background: none; }
-:is(#pr-page, .dlg-preview) blockquote { margin: 0; padding: 0 1em; color: var(--dim); border-left: 0.25em solid var(--border); }
-:is(#pr-page, .dlg-preview) table { border-collapse: collapse; }
-:is(#pr-page, .dlg-preview) th, :is(#pr-page, .dlg-preview) td { padding: 6px 13px; border: 1px solid var(--border); }
-:is(#pr-page, .dlg-preview) hr { border: 0; border-top: 1px solid var(--border); }
+:is(#pr-page, .dlg-preview, .pr-thread) h1, :is(#pr-page, .dlg-preview, .pr-thread) h2 { padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+:is(#pr-page, .dlg-preview, .pr-thread) a { color: var(--accent); cursor: pointer; }
+:is(#pr-page, .dlg-preview, .pr-thread) img { max-width: 100%; }
+:is(#pr-page, .dlg-preview, .pr-thread) .alt { padding: 0 6px; border: 1px solid var(--border); border-radius: 9px; color: var(--dim); font-size: 11px; }
+:is(#pr-page, .dlg-preview, .pr-thread) code, :is(#pr-page, .dlg-preview, .pr-thread) pre { font-family: var(--mono); background: var(--raised); border-radius: 6px; }
+:is(#pr-page, .dlg-preview, .pr-thread) code { padding: 0.2em 0.4em; font-size: 85%; }
+/* long lines wrap: WebKitGTK leaves a sideways scrollbar out of the box's height, over the text under it */
+:is(#pr-page, .dlg-preview, .pr-thread) pre { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(#pr-page, .dlg-preview, .pr-thread) pre code { padding: 0; background: none; }
+:is(#pr-page, .dlg-preview, .pr-thread) blockquote { margin: 0; padding: 0 1em; color: var(--dim); border-left: 0.25em solid var(--border); }
+:is(#pr-page, .dlg-preview, .pr-thread) table { border-collapse: collapse; }
+:is(#pr-page, .dlg-preview, .pr-thread) th, :is(#pr-page, .dlg-preview, .pr-thread) td { padding: 6px 13px; border: 1px solid var(--border); }
+:is(#pr-page, .dlg-preview, .pr-thread) hr { border: 0; border-top: 1px solid var(--border); }
 #pr-page .dim { color: var(--dim); font-weight: normal; }
 #pr-page .card { margin: 16px 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 #pr-page .who { padding: 8px 16px; color: var(--dim); background: var(--panel); font-size: 13px; }
 #pr-page .who b { color: var(--text); }
+/* at the end of its comment's header line */
+:is(#pr-page, .pr-thread) .who .edit { float: right; }
 #pr-page .md { padding: 0 16px; }
 #pr-page .md:empty { display: none; }
 #pr-page .state { padding: 3px 10px; border-radius: 12px; color: #fff; background: #2f9e5b; font-size: 13px; }
@@ -767,6 +770,16 @@ textarea.msg-in { height: 104px; resize: vertical; }
 #pr-page .wait .mark, #pr-page summary.wait { color: var(--mod); }
 #pr-page .checks summary { cursor: pointer; }
 #pr-page .checks ul { margin: 0; padding: 8px 16px; list-style: none; }
+#pr-page .reviewers ul { margin: 0; padding: 8px 16px; list-style: none; }
+/* the merge box's buttons, links drawn as the page's buttons */
+#pr-page .merge-btns { display: flex; gap: 8px; padding: 12px 16px; }
+#pr-page .merge-box .who.pass { color: var(--add); }
+#pr-page .merge-box .who.wait { color: var(--mod); }
+#pr-page .merge-box .who.fail { color: var(--del); }
+#pr-page .merge-btns .button { padding: 5px 14px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--raised); font-size: 14px; }
+#pr-page .merge-btns .button.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+/* a card's action at the end of its header line */
+#pr-page :is(.reviewers, .stack-on) .who .act, #pr-page .st-head .act { float: right; margin-left: 14px; font-weight: normal; }
 /* the stack box, as GitHub draws it: a summary, then its pull requests on a line down to the base branch */
 #pr-page .stack { --pass: var(--add); --wait: var(--mod); --fail: var(--del); --merged: #a371f7; }
 #pr-page .stack .pass { --kind: var(--pass); }
@@ -795,9 +808,28 @@ textarea.msg-in { height: 104px; resize: vertical; }
 #pr-page .thread { margin: 12px 16px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 #pr-page .where { padding: 6px 12px; font: 12px var(--mono); }
 #pr-page pre.hunk { margin: 0; padding: 8px 12px; border-radius: 0; font-size: 12px; }
+/* Resolve at the end of a thread's file line; resolved, its conversation folded under a dim line */
+:is(#pr-page, .pr-thread) .where .act { float: right; font-family: system-ui, sans-serif; }
+:is(#pr-page, .pr-thread) .thread.resolved summary { padding: 6px 12px; color: var(--dim); font-size: 12px; cursor: pointer; }
+.pr-thread .where:has(.act) { padding: 6px 12px 0; font-size: 12px; }
 #pr-page .reply { border-top: 1px solid var(--border); }
 #pr-page .reply .who { padding: 6px 12px; background: none; }
 #pr-page .reply .md { padding: 0 12px; }
+/* a review thread under its line in a pull request's diff: set apart from the editor's own text styles */
+/* over Monaco's text layer, for its links and text to take the pointer */
+.pr-zone { z-index: 1; padding: 6px 0 10px; }
+.pr-thread { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); font: 13px/1.5 system-ui, sans-serif; white-space: normal; overflow-wrap: anywhere; user-select: text; }
+.pr-thread .reply + .reply { border-top: 1px solid var(--border); }
+.pr-thread .who { padding: 6px 12px 0; color: var(--dim); font-size: 12px; }
+.pr-thread .who b { color: var(--text); }
+.pr-thread .md { padding: 0 12px; }
+/* a comment written in place: on the page, or in a thread under its line */
+.composer { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; }
+.composer-btns { display: flex; justify-content: flex-end; gap: 8px; }
+/* Preview above the text, at its right, as in a dialog */
+.composer-head { display: flex; justify-content: flex-end; }
+/* a comment being edited has its Save */
+.who:has(+ .composer) .edit { display: none; }
 #rebase-what { margin-right: auto; color: var(--dim); font-size: 13px; }
 #rebase-rows { flex: 1; overflow: auto; padding: 8px 10px; }
 .rb-row { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border-radius: 6px; cursor: pointer; user-select: none; }
@@ -953,6 +985,7 @@ textarea.msg-in { height: 104px; resize: vertical; }
 .line-act::after { display: block; width: 14px; height: 14px; margin: 2px 0 0 4px; border-radius: 3px; font: 700 12px/14px var(--mono); text-align: center; color: #111; }
 .line-act.stage::after { content: "+"; background: var(--add); }
 .line-act.unstage::after { content: "−"; background: var(--del); }
+.line-act.comment::after { content: "+"; color: var(--on-accent); background: var(--accent); }
 .hunk-bar {
   display: flex;
   align-items: center;
@@ -1086,6 +1119,11 @@ svg.blame-av { cursor: pointer; }
   border-radius: 8px;
   box-shadow: 0 6px 24px #0006;
 }
+/* a picker's filter and its names under it, scrolled */
+.menu-filter { margin: 0 4px 6px; }
+/* its names keep their height and scroll: a column's items shrink to fit it otherwise */
+.menu-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
+.menu-list > * { flex: none; }
 .menu button { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 14px; font-size: 13.5px; border: none; background: none; text-align: left; border-radius: 4px; }
 .menu hr { width: 100%; margin: 4px 0; border: none; border-top: 1px solid var(--border); }
 .menu small { padding: 2px 4px 4px; color: var(--dim); }
