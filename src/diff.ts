@@ -2281,8 +2281,8 @@ function conflictBanner(f: Change) {
 
 type Blamed = { hash: string; author: string; time: number; summary: string };
 // the file's commits newest first, each with the file's name there, the one shown, its blame, whether its text is a hex dump, and the diff it was opened from
-// c: the commit it was opened from, whose own line it lists too
-export let hist: { path: string; c?: Commit; revs: [Commit, Change][]; at: number; blame: Blamed[]; hex?: boolean; from?: { kind: DiffSource; f: Change; c?: Commit } } | null = null;
+// c: the commit it was opened from, whose own line it lists too; wipId: the working tree file's version, see versionIds
+export let hist: { path: string; c?: Commit; revs: [Commit, Change][]; at: number; blame: Blamed[]; hex?: boolean; from?: { kind: DiffSource; f: Change; c?: Commit }; wipId: string } | null = null;
 export let histEd: Monaco.editor.IStandaloneCodeEditor | null = null;
 // the diff's File view, and its bar to load the next part of a file shown in parts
 let fileEd: Monaco.editor.IStandaloneCodeEditor | null = null, fileMore = "";
@@ -2292,26 +2292,16 @@ const BLAME_SUBJECT = 28, BLAME_W = BLAME_SUBJECT + 12;
 // the blame strips' colors, one class per palette entry
 document.head.append(h("style", { textContent: COLORS.map((c, i) => `.blame-c${i} { background: ${c}; }`).join("\n") }));
 
-/** The commits that touched `path`, from HEAD and from `c` when given, with the file at each; uncommitted changes on top. */
-export async function openHistory(path: string, c?: Commit) {
-  await loadMonaco();
-  if (!(await closeMerge())) return;
-  let revs: [Commit, Change][];
-  try {
-    revs = await run<[Commit, Change][]>("file_log", { revs: c ? ["HEAD", c.hash] : ["HEAD"], path });
-  } catch (e) {
-    return say(String(e), true);
-  }
-  // closed only now: the graph would show while git log runs
-  const from = diffFile ? { kind: diffFile.kind, f: diffFile.f, c: diffFile.c } : undefined;
-  await closeDiff();
-  if (diffFile) return;
+/** The commits that touched `path` from HEAD, and from `c` when given; the working tree file on top when changed, and its version. */
+async function historyRevs(path: string, c?: Commit): Promise<[[Commit, Change][], string]> {
+  const [revs, ids] = await Promise.all([run<[Commit, Change][]>("file_log", { revs: c ? ["HEAD", c.hash] : ["HEAD"], path }), run<string[]>("version_ids", { sides: [["WORKTREE", path]] })]);
   // the working tree file as a commit on top of HEAD: blob and diff take WORKTREE as a revision
-  if (wipFiles().some((f) => f.path === path))
-    revs.unshift([fakeCommit("WORKTREE", ["HEAD"], "Uncommitted changes"), { path, old: null, code: "M" }]);
-  if (!revs.length) return say(`${path} has no commits yet`);
-  hist = { path, c, revs, at: -1, blame: [], from };
-  $("hist-path").textContent = `File history: ${path}`;
+  if (wipFiles().some((f) => f.path === path)) revs.unshift([fakeCommit("WORKTREE", ["HEAD"], "Uncommitted changes"), { path, old: null, code: "M" }]);
+  return [revs, ids[0]];
+}
+
+/** The history's list: one row per version of its file. */
+function paintHistRows(revs: [Commit, Change][]) {
   $("hist-list").replaceChildren(
     ...revs.map(([r, f], i) =>
       h("div", { className: "hist-row", title: f.old ? `${f.old} → ${f.path}` : f.path, onclick: () => showRev(i) },
@@ -2321,6 +2311,26 @@ export async function openHistory(path: string, c?: Commit) {
       ),
     ),
   );
+}
+
+/** The history of `path`, from HEAD and from `c` when given, on `c` or the newest version. */
+export async function openHistory(path: string, c?: Commit) {
+  await loadMonaco();
+  if (!(await closeMerge())) return;
+  let revs: [Commit, Change][], wipId: string;
+  try {
+    [revs, wipId] = await historyRevs(path, c);
+  } catch (e) {
+    return say(String(e), true);
+  }
+  // closed only now: the graph would show while git log runs
+  const from = diffFile ? { kind: diffFile.kind, f: diffFile.f, c: diffFile.c } : undefined;
+  await closeDiff();
+  if (diffFile) return;
+  if (!revs.length) return say(`${path} has no commits yet`);
+  hist = { path, c, revs, at: -1, blame: [], from, wipId };
+  $("hist-path").textContent = `File history: ${path}`;
+  paintHistRows(revs);
   // the history's file and diff show in the diff's pane, next to its list
   $("hist-main").append($("diff"));
   $("hist-main").classList.add("blank");
@@ -2392,6 +2402,22 @@ export async function showRev(i: number) {
   if (wip) Object.assign(wip, { hash: "WORKTREE", summary: "Uncommitted changes" });
   m.blame = blamed;
   paintBlame();
+}
+
+/** Refresh the open history: its rows when a commit or the working tree changed them, the shown version when it is the working tree's. */
+export async function reloadHistory() {
+  const m = hist;
+  if (!m) return;
+  const got = await historyRevs(m.path, m.c).catch(() => null);
+  if (hist !== m || !got) return;
+  const [revs, wipId] = got, shown = m.revs[m.at]?.[0].hash;
+  const rows = (x: [Commit, Change][]) => x.map(([r]) => r.hash).join();
+  if (rows(revs) === rows(m.revs) && (shown !== "WORKTREE" || wipId === m.wipId)) return;
+  Object.assign(m, { revs, wipId });
+  paintHistRows(revs);
+  // the same version shown again, read anew: the working tree's changed, the others moved row
+  m.at = -1;
+  await showRev(Math.max(0, revs.findIndex(([r]) => r.hash === shown)));
 }
 
 /** The diff's pane holds the file view too: the bar stays, with the diff options dimmed. */

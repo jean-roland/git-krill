@@ -94,3 +94,31 @@ test("leaving a history opened from a working tree diff whose file was staged si
   execFileSync("git", ["reset", "-q", "--", "README.md"], { cwd: top });
   execFileSync("git", ["checkout", "--", "README.md"], { cwd: top });
 });
+
+test("a history follows the working tree: its row comes with a change, its text with each refresh", async () => {
+  const readme = join(top, "README.md");
+  const shows = (line) => k.until((line) => document.getElementById("hist-file").textContent.replace(/\u00a0/g, " ").includes(line), line);
+  const f5 = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.click("#graph .row", "docs: --json in the README");
+  await k.click('#commit-files .file[data-path="README.md"]');
+  await k.click("#diff-history");
+  await k.click('[data-hview="file"]');
+  await k.until(() => document.querySelector("#hist-list .hist-row.on")?.textContent.includes("--json in the README"));
+  appendFileSync(readme, "\nA line typed elsewhere.\n");
+  await f5();
+  // the shown version stays picked, under the working tree's new row
+  await k.until(() => document.querySelector("#hist-list .hist-row")?.textContent.includes("Uncommitted changes"));
+  assert.ok(await k.js(() => document.querySelector("#hist-list .hist-row.on").textContent.includes("--json in the README")));
+  await k.click("#hist-list .hist-row", "Uncommitted changes");
+  await shows("A line typed elsewhere.");
+  appendFileSync(readme, "Then another.\n");
+  await f5();
+  await shows("Then another.");
+  await shows("A line typed elsewhere.");
+  execFileSync("git", ["checkout", "--", "README.md"], { cwd: top });
+  await f5();
+  // changes gone: back on the newest commit
+  await k.until(() => !document.querySelector("#hist-list .hist-row")?.textContent.includes("Uncommitted changes") && document.querySelector("#hist-list .hist-row.on"));
+  await k.click("#hist-close");
+  await k.until(() => !document.body.classList.contains("history"));
+});
