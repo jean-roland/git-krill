@@ -130,6 +130,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
 
   <h2 id="prs">Pull requests</h2>
   <p>A pull request asks, on GitHub, to merge a branch, and others review it there. With the <a href="https://cli.github.com/">GitHub CLI</a> signed in, the sidebar lists the open ones. Click one for its checks, description, reviews and files. Double-click to switch to its branch. On the section's header, the person icon keeps only yours, and the branch icon keeps those into one target branch.</p>
+  <p>In one of its files, the threads show under their lines, and the + in the gutter starts a comment on a line. On its page, you edit your comments where they are, resolve threads, ask reviewers, and merge or close it from the box at the end.</p>
   <img class="shot" src="screenshots/pull-request.png" alt="A pull request with its checks, description, review thread and changed files" width="1600" height="1000" loading="lazy">
   <p class="cli">On the command line: <code>gh pr list</code> · <code>gh pr checkout</code> · <code>gh pr create</code></p>
 
@@ -148,6 +149,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
     <tr><td><code>git rebase -i</code></td><td>Right-click the commit to rebase onto, then Interactive rebase.</td></tr>
     <tr><td><code>git log -p -- file</code>, <code>git blame</code></td><td>History in a file's diff, then Blame.</td></tr>
     <tr><td><code>gh pr list</code>, <code>gh pr checkout</code></td><td>Pull requests in the sidebar. Double-click one to check it out.</td></tr>
+    <tr><td><code>gh pr comment</code>, <code>gh pr edit</code>, <code>gh pr merge</code></td><td>Click a pull request: its page and files take comments, reviewers and the merge.</td></tr>
   </table>
 
   <h2 id="keys">Keys</h2>
