@@ -1113,6 +1113,8 @@ function commitMenu(e: MouseEvent, c: Commit) {
     ...move,
     ...(mine ? [] : ([["Cherry-pick", () => gitOp("cherry-pick", c.hash)]] as MenuItem[])),
     ...(mine && c.subject !== WORKING_SET && status?.staged.length && !status.state ? ([["Amend with the staged changes", () => gitOp("amend-into", c.hash), "The commits after it are made again with them too; the files stay as they are"]] as MenuItem[]) : []),
+    // in a working set, where rebases and resets would undo its merge
+    ...(set && mine && c.subject !== WORKING_SET && c.parents.length === 1 && !status?.state ? ([["Uncommit", () => gitOp("uncommit", c.hash), "Its changes come back staged; the commits after it are made again without them"]] as MenuItem[]) : []),
     ...(resettable ? ([[`Reset ${branch} to this commit`, resetItems(c.hash)]] as MenuItem[]) : []),
     ...(mine && !isHead(c) && !set ? ([[range ? `Interactive rebase of the ${range.length} commits above` : "Interactive rebase from here", () => openRebase(c.hash, range)]] as MenuItem[]) : []),
     null,

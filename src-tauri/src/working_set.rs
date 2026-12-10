@@ -341,6 +341,11 @@ pub fn move_refs(repo: &str, moves: &str) -> Result<String, String> {
     git_with(repo, &["update-ref", "-m", "krill: undo a rewrite", "--stdin"], &[], stdin.as_bytes()).map_err(|e| format!("A branch moved since: nothing changed\n{e}"))
 }
 
+/// \brief Take commit `c`, in HEAD's history, out: its changes come back staged, the commits after it are made again without them.
+pub fn uncommit(repo: &str, c: &str) -> Result<String, String> {
+    rewrite(repo, c, Change::Uncommit)
+}
+
 /// What a rewrite changes at its target; the commits after it are made again on top.
 enum Change<'a> {
     /// the staged changes to these paths, all when empty, go into the target
@@ -349,6 +354,8 @@ enum Change<'a> {
     Commit(&'a str, &'a str),
     /// the target takes this message
     Reword(&'a str),
+    /// the target goes, its changes out of the commits after it: staged, since the index stays
+    Uncommit,
 }
 
 /// \brief Apply `change` to `target`, in HEAD's history. The commits from there to HEAD are made again, the staged changes in them too, author and message kept,
@@ -372,13 +379,17 @@ fn rewrite(repo: &str, target: &str, change: Change) -> Result<String, String> {
     if shared && !new {
         return Err(format!("{} is on {}: changing it would rewrite shared history", subject_of(repo, &t), trunk.unwrap_or_default().trim_start_matches("refs/remotes/").trim_start_matches("refs/heads/")));
     }
-    // the staged changes, none for a reword
-    let paths: &[&str] = match change {
-        Change::Amend(paths) => paths,
-        _ => &[],
+    let first = raw(repo, &t)?;
+    // what goes into each commit: the staged changes, none for a reword, the target's own changes taken out for an uncommit
+    let reverse = matches!(change, Change::Uncommit);
+    let patch = match change {
+        Change::Amend(paths) => git_bytes(repo, &[&PATCH[..], &["--cached", "HEAD", "--"], paths].concat(), None)?,
+        Change::Commit(..) => git_bytes(repo, &[&PATCH[..], &["--cached", "HEAD"]].concat(), None)?,
+        Change::Reword(_) => Vec::new(),
+        Change::Uncommit if first.parents.len() == 1 => git_bytes(repo, &[&PATCH[..], &[first.parents[0].as_str(), t.as_str()]].concat(), None)?,
+        Change::Uncommit => return Err(format!("{} is a merge or a root commit: it cannot be taken out", subject_of(repo, &t))),
     };
-    let staged = if matches!(change, Change::Reword(_)) { Vec::new() } else { git_bytes(repo, &[&PATCH[..], &["--cached", "HEAD", "--"], paths].concat(), None)? };
-    if staged.is_empty() && !matches!(change, Change::Reword(_)) {
+    if patch.is_empty() && matches!(change, Change::Amend(_) | Change::Commit(..)) {
         return Err("Nothing is staged".into());
     }
     // the commits from target to HEAD, oldest first, each with its parents: one line "commit parent..."; only HEAD after a branch the others start from too
@@ -394,16 +405,17 @@ fn rewrite(repo: &str, target: &str, change: Change) -> Result<String, String> {
     if let Some((b, folder)) = held_elsewhere(repo, &branches.iter().map(|(_, name)| *name).collect::<Vec<_>>())? {
         return Err(format!("{b} is checked out in the worktree {folder}: its commits cannot move from here"));
     }
-    let scratch = Scratch::new(repo, &staged)?;
-    // a commit's tree with the staged changes in; as it was for a reword
-    let changed = |tree: &str| if staged.is_empty() { Ok(tree.to_string()) } else { scratch.apply(repo, tree, false) };
+    let scratch = Scratch::new(repo, &patch)?;
+    // a commit's tree with the patch in, or out; as it was for a reword
+    let changed = |tree: &str| if patch.is_empty() { Ok(tree.to_string()) } else { scratch.apply(repo, tree, reverse) };
     let mut made: HashMap<String, String> = HashMap::new();
-    let first = raw(repo, &t)?;
-    let tree = changed(&first.tree).map_err(|e| format!("The staged changes do not apply on {}: they need lines it does not have\n{e}", subject_of(repo, &t)))?;
+    let tree = if reverse { first.tree.clone() } else { changed(&first.tree).map_err(|e| format!("The staged changes do not apply on {}: they need lines it does not have\n{e}", subject_of(repo, &t)))? };
     let landed = match change {
         Change::Commit(_, message) => commit_tree(repo, &tree, std::slice::from_ref(&t), message.as_bytes(), "", &[])?,
         Change::Amend(_) => commit_tree(repo, &tree, &first.parents, &first.message, &first.encoding, &first.author)?,
         Change::Reword(message) => commit_tree(repo, &tree, &first.parents, message.as_bytes(), "", &first.author)?,
+        // its branches go back to its parent
+        Change::Uncommit => first.parents[0].clone(),
     };
     made.insert(t.clone(), landed.clone());
     for line in path.lines() {
@@ -414,7 +426,8 @@ fn rewrite(repo: &str, target: &str, change: Change) -> Result<String, String> {
         if shared {
             parents.push(landed.clone());
         }
-        let tree = changed(&old.tree).map_err(|e| format!("The staged changes do not apply on {}, which changes their lines too: put them there instead\n{e}", subject_of(repo, c)))?;
+        let why = if reverse { "changes the same lines after it: take that one out first" } else { "changes their lines too: put them there instead" };
+        let tree = changed(&old.tree).map_err(|e| format!("The changes do not apply on {}, which {why}\n{e}", subject_of(repo, c)))?;
         made.insert(c.to_string(), commit_tree(repo, &tree, &parents, &old.message, &old.encoding, &old.author)?);
     }
     // all the branches at once, each only from where it was read; a detached HEAD by itself
@@ -428,6 +441,7 @@ fn rewrite(repo: &str, target: &str, change: Change) -> Result<String, String> {
         Change::Commit(b, _) => format!("Committed on {b}"),
         Change::Amend(_) => format!("Amended {}", subject_of(repo, &t)),
         Change::Reword(_) => format!("Reworded {}", subject_of(repo, &t)),
+        Change::Uncommit => format!("Took {} out, its changes staged", subject_of(repo, &t)),
     };
     git_with(repo, &["update-ref", "-m", &format!("krill: {what}"), "--stdin"], &[], moves.as_bytes())?;
     let n = moved.len();
@@ -603,6 +617,24 @@ mod tests {
                 assert_eq!(show(&repo, &["rev-parse", "HEAD^{tree}"]), tree);
                 assert_eq!(show(&repo, &["log", "-1", "--format=%s %P"]), format!("{SUBJECT} {} {}", show(&repo, &["rev-parse", "one"]), show(&repo, &["rev-parse", "three"])));
                 assert!(reword_into(&repo, "HEAD", "mine").unwrap_err().contains("no branch"));
+            }
+        });
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn uncommit_stages_the_changes_back() {
+        let repo = fixture("uncommit");
+        on_runtime({
+            let repo = repo.clone();
+            move || {
+                start(&repo, "three").unwrap();
+                // two's commit, under three's: out of both, its file staged
+                uncommit(&repo, "two").unwrap();
+                assert_eq!(show(&repo, &["log", "--format=%s", "three"]), "three\nbase");
+                assert_eq!(show(&repo, &["rev-parse", "two"]), show(&repo, &["rev-parse", "main"]));
+                assert_eq!(show(&repo, &["status", "--porcelain"]), "A  two.txt");
+                assert!(uncommit(&repo, "HEAD").unwrap_err().contains("no branch"));
             }
         });
         let _ = std::fs::remove_dir_all(&repo);

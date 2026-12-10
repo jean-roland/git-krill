@@ -2689,6 +2689,7 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "amend-into" => return working_set::amend_into(&repo, &arg, &arg2),
         // arg the commit, arg2 its new message
         "reword-into" => return working_set::reword_into(&repo, &arg, &arg2),
+        "uncommit" => return working_set::uncommit(&repo, &arg),
         // arg the moves as JSON, see move_refs
         "refs-move" => return working_set::move_refs(&repo, &arg),
         "tag-rename" => return tag_rename(&repo, &arg, &arg2),

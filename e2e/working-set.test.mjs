@@ -119,6 +119,19 @@ test("a branch's commit rewords in place, past the merge: the working set commit
   assert.equal(git("log", "-1", "--format=%s %P"), `krill working set ${git("rev-parse", "one")} ${git("rev-parse", "three")}`);
 });
 
+test("a commit taken out of a stack gives its changes back staged, and Undo puts it back", async () => {
+  const before = ["two", "three", "HEAD"].map((r) => git("rev-parse", r));
+  await k.menu("#graph .row", "two more");
+  await k.click("#menu button", "Uncommit");
+  await eventually(() => git("status", "--porcelain") === "M  two.txt");
+  assert.equal(git("log", "--format=%s", "three"), "three\ntwo, said better\nbase");
+  // earlier steps keep Undo lit: this one's name says it is recorded
+  await k.until(() => document.getElementById("undo").title.startsWith("Undo uncommit"));
+  await k.click("#undo");
+  await eventually(() => git("status", "--porcelain") === "");
+  assert.deepEqual(["two", "three", "HEAD"].map((r) => git("rev-parse", r)), before);
+});
+
 test("a branch leaves the working set and comes back, its files with it", async () => {
   await branchMenu("three");
   await k.click("#menu button", "Remove from the working set");
