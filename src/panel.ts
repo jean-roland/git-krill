@@ -1,8 +1,8 @@
 // The right panel: work in progress or a commit's details, the file lists, the commit box.
-import { Blob, Change, Commit, commits, fakeCommit, gitOp, headHash, isHead, lfsChip, menuUnder, onWorkingSet, opInfo, refresh, refs, repo, run, runFixed, selection, status, setBranches } from "./repo";
+import { Blob, Change, Commit, commits, fakeCommit, gitOp, headHash, isHead, lfsChip, menuUnder, onWorkingSet, opInfo, WORKING_SET, refresh, refs, repo, run, runFixed, selection, status, setBranches } from "./repo";
 import { $, ICONS, MenuItem, ask, askName, avatar, basename, copy, dateTimeText, h, ico, input, lineCounts, mod, onCtrlEnter, label, plural, popup, say, shaLink, short, store, svg, warnOnce } from "./ui";
 import { DiffSource, cancelOpen, closeDiff, confirmDiscard, diffFile, hist, merging, openDiff, openHistory, openInEditor } from "./diff";
-import { discardSubmodule, dragToCommit, linkRemote, openSubmodule, webUrl } from "./graph";
+import { discardSubmodule, dragToCommit, inHistory, linkRemote, openSubmodule, webUrl } from "./graph";
 import { planOpen, rebaseRange } from "./rebase";
 
 type Dir = { dirs: Map<string, Dir>; files: Change[] };
@@ -537,6 +537,8 @@ function rewordRange(c: Commit) {
 /** `c`'s message set to `msg`: HEAD amended, an older commit through a rebase replaying the ones after it as they are. */
 function reword(c: Commit, msg: string) {
   if (isHead(c)) return gitOp("reword", msg);
+  // in a working set, a branch's commit is made again in place, the merge after it too
+  if (onWorkingSet()) return gitOp("reword-into", [c.hash, msg]);
   const range = rewordRange(c);
   if (!range) return say("Reword: a merge sits between this commit and the checked out one", true);
   const steps = [...range].reverse().map((r) => (r.hash === c.hash ? ["pick", r.hash, msg] : ["pick", r.hash]));
@@ -740,7 +742,9 @@ async function renderCommitDetails(n: number) {
       const [summary, desc] = splitMsg(msg);
       // the open rebase plan owns the messages until it runs: Edit stays, greyed
       // an older commit of the checked out branch too: the commits after it are replayed
-      const after = isHead(view.c) ? [] : rewordRange(view.c)?.slice(0, -1);
+      // a working set's commits reword in place, its own commit keeps its message
+      const inSet = onWorkingSet() && inHistory(view.c.hash, headHash());
+      const after = view.c.subject === WORKING_SET ? undefined : isHead(view.c) || inSet ? [] : rewordRange(view.c)?.slice(0, -1);
       const locked = planOpen(), edit = view.author && after ? () => editMessage(view.c, msg) : null;
       const tip = after?.length ? `Reword (double-click): rewrites the ${plural(after.length, "commit")} after it too` : "Reword (double-click)";
       $("commit-msg").classList.remove("editing");

@@ -105,6 +105,20 @@ test("a file dragged from the WIP onto a commit amends it with that file's chang
   git("checkout", "--", "three.txt");
 });
 
+test("a branch's commit rewords in place, past the merge: the working set commit keeps its own message", async () => {
+  await k.click("#graph .row", "krill working set");
+  await k.until(() => document.getElementById("commit-summary")?.textContent === "krill working set");
+  assert.equal(await k.js(() => document.querySelector("#commit-msg .edit")), null);
+  const row = await k.until(() => [...document.querySelectorAll("#graph .row")].find((r) => r.querySelector(".subject")?.firstChild?.textContent === "two"));
+  await k.cmd("POST", "actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", origin: row, x: 0, y: 0 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+  await k.until(() => document.getElementById("commit-summary")?.textContent === "two");
+  await k.js(() => document.querySelector("#commit-msg .edit").click());
+  await k.js(() => (document.querySelector("#commit-msg input.msg-in").value = "two, said better"));
+  await k.click("#commit-msg .edit-btns button", "Update message");
+  await eventually(() => git("log", "--format=%s", "three") === "three\ntwo more\ntwo, said better\nbase");
+  assert.equal(git("log", "-1", "--format=%s %P"), `krill working set ${git("rev-parse", "one")} ${git("rev-parse", "three")}`);
+});
+
 test("a branch leaves the working set and comes back, its files with it", async () => {
   await branchMenu("three");
   await k.click("#menu button", "Remove from the working set");

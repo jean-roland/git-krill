@@ -1164,7 +1164,7 @@ export function offerMove(branch: string, reason: string) {
 }
 
 /** Whether `hash` is commit `from` or one of its loaded ancestors. */
-function inHistory(hash: string, from: string) {
+export function inHistory(hash: string, from: string) {
   const byHash = new Map(commits.map((c) => [c.hash, c]));
   const todo = [from], seen = new Set<string>();
   while (todo.length) {
