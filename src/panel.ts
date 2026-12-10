@@ -2,7 +2,7 @@
 import { Blob, Change, Commit, commits, fakeCommit, gitOp, headHash, isHead, lfsChip, menuUnder, onWorkingSet, opInfo, refresh, refs, repo, run, runFixed, selection, status, setBranches } from "./repo";
 import { $, ICONS, MenuItem, ask, askName, avatar, basename, copy, dateTimeText, h, ico, input, lineCounts, mod, onCtrlEnter, label, plural, popup, say, shaLink, short, store, svg, warnOnce } from "./ui";
 import { DiffSource, cancelOpen, closeDiff, confirmDiscard, diffFile, hist, merging, openDiff, openHistory, openInEditor } from "./diff";
-import { discardSubmodule, linkRemote, openSubmodule, webUrl } from "./graph";
+import { discardSubmodule, dragToCommit, linkRemote, openSubmodule, webUrl } from "./graph";
 import { planOpen, rebaseRange } from "./rebase";
 
 type Dir = { dirs: Map<string, Dir>; files: Change[] };
@@ -316,6 +316,11 @@ function fileList(
       ...actions.filter(([, , when]) => !when || when(f)).map(([label, fn]) => h("button", { textContent: label, onclick: (e: Event) => (e.stopPropagation(), fn(f)) })),
     );
     row.dataset.path = f.path;
+    // a changed file dragged onto a commit amends it
+    if ((el.id === "staged" || el.id === "unstaged") && f.code && !isConflict(f)) {
+      const list: WipList = el.id;
+      row.onpointerdown = (e) => dragToCommit(e, list, (pickedFiles(list)?.some((x) => x.path === f.path) && pickedFiles(list)) || [f]);
+    }
     row.style.paddingLeft = `${10 + depth * 20}px`;
     row.style.setProperty("--depth", String(depth));
     return row;

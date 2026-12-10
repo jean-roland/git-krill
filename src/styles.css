@@ -662,6 +662,8 @@ main.rail #sidebar:not(.peek) summary .ico svg { width: 18px; height: 18px; }
 .commit-box-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dim); }
 .commit-box-head :is(#amend, #commit-to) { padding: 1px 10px; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
 #commit-to { max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drag-ghost { position: fixed; z-index: 30; pointer-events: none; max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 4px; font-size: 12px; color: var(--text); background: var(--raised); }
+#graph .row.drop-on { outline: 1px dashed var(--accent); outline-offset: -1px; }
 .summary { position: relative; }
 .summary small { position: absolute; right: 8px; top: 7px; font-size: 12px; color: var(--dim); }
 .summary small.over { color: var(--del); }

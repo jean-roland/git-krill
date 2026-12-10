@@ -87,6 +87,24 @@ test("staged changes amend a commit of the working set from its row's menu", asy
   assert.equal(git("status", "--porcelain"), "");
 });
 
+test("a file dragged from the WIP onto a commit amends it with that file's changes only", async () => {
+  writeFileSync(join(dir, "a.txt"), "a\none\nc\nd\ne\n");
+  writeFileSync(join(dir, "three.txt"), "3\n3b\n");
+  await f5();
+  await k.click("#graph .row", "// WIP");
+  const file = await k.until(() => document.querySelector('#unstaged .file[data-path="a.txt"]'));
+  const row = await k.until(() => [...document.querySelectorAll("#graph .row")].find((r) => r.querySelector(".subject")?.firstChild?.textContent === "one"));
+  // a press, a few moves to cross the 5 px and reach the row, a release there
+  const steps = [0.25, 0.5, 0.75, 1].map((t) => ({ type: "pointerMove", origin: row, x: Math.round(-200 * (1 - t)), y: 0, duration: 50 }));
+  const actions = [{ type: "pointerMove", origin: file, x: 0, y: 0 }, { type: "pointerDown", button: 0 }, { type: "pointerMove", origin: file, x: -20, y: 0 }, ...steps, { type: "pointerUp", button: 0 }];
+  await k.cmd("POST", "actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
+  await k.cmd("DELETE", "actions");
+  await eventually(() => git("show", "one:a.txt") === "a\none\nc\nd\ne");
+  assert.equal(git("log", "--format=%s", "one"), "one\nbase");
+  assert.equal(git("status", "--porcelain"), "M three.txt");
+  git("checkout", "--", "three.txt");
+});
+
 test("a branch leaves the working set and comes back, its files with it", async () => {
   await branchMenu("three");
   await k.click("#menu button", "Remove from the working set");
@@ -113,7 +131,7 @@ test("a branch whose lines clash joins once resolved: one working set commit on 
   await k.until(() => document.getElementById("op-btns").hidden);
   unlinkSync(hook);
   assert.equal(git("log", "-1", "--format=%s %P"), `krill working set ${["one", "three", "clash"].map((b) => git("rev-parse", b)).join(" ")}`);
-  assert.equal(git("show", "HEAD:a.txt"), "a\none\nc\nd");
+  assert.equal(git("show", "HEAD:a.txt"), "a\none\nc\nd\ne");
 });
 
 test("a commit made on the working set from a terminal comes back as staged changes, its subject in the commit box", async () => {

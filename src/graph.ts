@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { layoutGraph } from "./core.js";
 import { closeRebase, ontoRange, openRebase, rebaseRange } from "./rebase";
-import { Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, onWorkingSet, opInfo, WORKING_SET, openRepo, paintRepoName, pull, push, pushBranch, pushTo, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
+import { Change, Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, onWorkingSet, opInfo, WORKING_SET, openRepo, paintRepoName, pull, push, pushBranch, pushTo, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
 import { $, COLORS, ICONS, MenuItem, ask, askName, basename, copy, dateTimeText, dialog, h, hideBanner, ico, input, mod, plural, popup, say, short, showBanner, showMenu, spriteId, store, svg, toast } from "./ui";
 import { dropTerm } from "./terminal";
 import { baseItems, closePr, everyonesCount, isMineOnly, mergedHeads, newPr, prBase, prChip, prCount, prItems, prOf, prRows, pullsHere, setPrBase, toggleMineOnly } from "./pr";
@@ -1257,6 +1257,49 @@ async function deleteBranch(name: string, upstream: string) {
   // a squash-merged pull request leaves its branch unmerged here
   const into = upstream || status?.branch || "HEAD";
   if (await ask(`${name} is not merged into ${into}. Delete it with its unmerged commits?${prune}`, "Force delete")) go("branch-force-delete");
+}
+
+/** Drag `files` of WIP list `list` onto a commit of HEAD's history: dropped there, their changes amend it, staged first when unstaged. Under 5 px it stays a click. */
+export function dragToCommit(e: PointerEvent, list: "staged" | "unstaged", files: Change[]) {
+  if (e.button !== 0 || status?.state) return;
+  const head = headHash(), x0 = e.clientX, y0 = e.clientY;
+  const name = files.length > 1 ? plural(files.length, "file") : basename(files[0].path);
+  let ghost: HTMLElement | null = null, over: HTMLElement | null = null;
+  // a commit of HEAD's own, not a stash's, the WIP row or a working set commit, which is on no branch
+  const rowAt = (m: PointerEvent) => {
+    const row = document.elementFromPoint(m.clientX, m.clientY)?.closest<HTMLElement>("#graph .row");
+    const c = commits.find((x) => x.hash === row?.dataset.hash);
+    return row && c && c.subject !== WORKING_SET && !refs.stashes.some((x) => x.hash === c.hash) && inHistory(c.hash, head) ? row : null;
+  };
+  const follow = (m: PointerEvent) => {
+    // released outside the window: no pointerup came
+    if (!m.buttons) return drop(m);
+    if (!ghost && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
+    ghost ??= document.body.appendChild(h("div", { className: "drag-ghost" }));
+    Object.assign(ghost.style, { left: `${m.clientX + 12}px`, top: `${m.clientY + 8}px` });
+    const row = rowAt(m);
+    if (row !== over) {
+      over?.classList.remove("drop-on");
+      row?.classList.add("drop-on");
+      over = row;
+    }
+    const subject = commits.find((c) => c.hash === over?.dataset.hash)?.subject;
+    ghost.textContent = subject ? `Amend "${subject}" with ${name}` : name;
+  };
+  const drop = async (m: PointerEvent) => {
+    removeEventListener("pointermove", follow);
+    removeEventListener("pointerup", drop);
+    over?.classList.remove("drop-on");
+    const hash = ghost && rowAt(m)?.dataset.hash;
+    ghost?.remove();
+    if (!hash) return;
+    // a rename's old path too: its deletion goes with it
+    const paths = files.flatMap((f) => (f.old ? [f.old, f.path] : [f.path])).join("\0");
+    if (list === "unstaged" && !(await gitOp("stage", paths))) return;
+    gitOp("amend-into", [hash, paths]);
+  };
+  addEventListener("pointermove", follow);
+  addEventListener("pointerup", drop);
 }
 
 // the commits on a working set commit already offered back, by the newest one's hash: once each
