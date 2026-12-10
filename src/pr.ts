@@ -494,7 +494,8 @@ function readiness(p: Stacked): [string, "pass" | "wait" | "fail" | "merged"] {
 }
 
 // a stack row's mark, by outcome class: drawn in a disc
-const STACK_MARKS: Record<string, string> = { pass: "✓", wait: "−", fail: "✗", merged: "✓" };
+// wait: an en dash, which the UI font has (lineCounts)
+const STACK_MARKS: Record<string, string> = { pass: "✓", wait: "–", fail: "✗", merged: "✓" };
 
 /** The card of the stack `pr` is in, as GitHub's stack box: whether it merges as a stack, then its pull requests top first down to its base branch, each one's readiness. */
 function stackCard(pr: Pr, stack: Stack | null) {

@@ -232,7 +232,7 @@ test("a draft pull request comes from a branch's menu, its title from the last c
     base.value = "main";
     base.dispatchEvent(new Event("change"));
   });
-  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-lines").textContent), "+1 −1");
+  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-lines").textContent), "+1 –1");
   // the default branch as a clone or a fetch names it
   git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
   await k.js(() => {
@@ -240,7 +240,7 @@ test("a draft pull request comes from a branch's menu, its title from the last c
     base.value = "";
     base.dispatchEvent(new Event("change"));
   });
-  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-lines").textContent), "+1 −1");
+  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-lines").textContent), "+1 –1");
   git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
   await k.js(() => (document.querySelector("#dialog select").value = "docs/tides"));
   await k.click("#dialog button", "Create draft");
@@ -343,7 +343,7 @@ test("a stacked pull request shows its stack top first, each one's readiness, wh
     await k.click("#pr-refresh");
     // each row's mark, title, where and readiness
     const rows = await k.until(() => [...document.querySelectorAll("#pr-page .stack li")].map((l) => [...l.querySelectorAll(".mark, .st-title, .dim, .pill, code")].map((e) => e.textContent).join(" | ")).join("\n"));
-    assert.equal(rows, ["− | Follow the moon | #7 · feature/moon · review required | Not ready", "− | Document the tides | #8 · docs/tides | Draft", "✓ | Start the moon | #5 · moon-base | Merged", "○ | main"].join("\n"));
+    assert.equal(rows, ["– | Follow the moon | #7 · feature/moon · review required | Not ready", "– | Document the tides | #8 · docs/tides | Draft", "✓ | Start the moon | #5 · moon-base | Merged", "○ | main"].join("\n"));
     assert.equal(await k.js(() => document.querySelector("#pr-page .st-head").textContent), "Stack #6");
     assert.equal(await k.js(() => document.querySelector("#pr-page .st-sum").textContent), "Unable to merge as a stack#7, #8 not ready");
     assert.ok(await k.js(() => document.querySelector("#pr-page .st-sum .mark svg")), "the summary has its icon");

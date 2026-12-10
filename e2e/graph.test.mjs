@@ -95,5 +95,5 @@ test("a commit's panel counts the lines it added and deleted, as a pull request 
   const n = [1, 2, 3, 4, 5, 6].find((i) => lines(i)[0] !== lines(i)[1]);
   const [added, deleted] = lines(n);
   await k.click("#graph .row", git("log", "-1", "--format=%s", `HEAD~${n}`).trim());
-  assert.equal(await k.until(() => document.querySelector("#commit-stats .lines")?.textContent), `+${added} −${deleted}`);
+  assert.equal(await k.until(() => document.querySelector("#commit-stats .lines")?.textContent), `+${added} –${deleted}`);
 });
