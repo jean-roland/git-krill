@@ -516,7 +516,8 @@ function fileStats(files: Change[]) {
   const kinds: [string, string, string][] = [["MT", "modified", "m"], ["A", "added", "a"], ["D", "deleted", "d"], ["RC", "renamed", "r"]];
   return kinds.flatMap(([codes, label, cls]) => {
     const n = files.filter((f) => codes.includes(f.code)).length;
-    return n ? [h("span", { className: `code-${cls}`, innerHTML: `${svg(ICONS[cls])} ${n} ${label}` })] : [];
+    // the icon names the kind, its tip the word: one line beside the line counts
+    return n ? [h("span", { className: `code-${cls}`, title: `${n} ${label}`, innerHTML: `${svg(ICONS[cls])} ${n}` })] : [];
   });
 }
 
