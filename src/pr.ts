@@ -720,7 +720,7 @@ function reviewersCard(pr: Pr, reviews: Review[]) {
         ? `<li><b>${esc(r.login)}</b> <span class="dim">review requested</span> <a class="act" data-act="unrequest" data-arg="${esc(r.login)}" title="No longer ask ${esc(r.login)}">×</a></li>`
         : `<li><b>${esc(r.name ?? "")}</b> <span class="dim">team, review requested</span></li>`,
     ),
-    ...reviewed.map(([login, state]) => `<li><b>${esc(login)}</b> <span class="${SAID[state]?.[1] ?? ""}">${SAID[state]?.[0] ?? ""}</span></li>`),
+    ...reviewed.map(([login, state]) => `<li><b>${esc(login)}</b> <span class="${SAID[state]?.[1] ?? ""}">${SAID[state]?.[0] ?? ""}</span> <a class="act" data-act="rerequest" data-arg="${esc(login)}" title="Ask ${esc(login)} for a review again">↻</a></li>`),
   ];
   // Add's argument: login=state of each review shown, comma separated
   const arg = reviewed.map(([login, state]) => `${login}=${state}`).join(",");
@@ -1026,6 +1026,10 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
         break;
       case "unrequest":
         await ghApi(slug, "DELETE", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]);
+        break;
+      // their review stays on the server; the card shows them asked again
+      case "rerequest":
+        await ghApi(slug, "POST", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]);
         break;
       case "add-reviewer":
         // the window's click closes menus: this one may open before the click gets there

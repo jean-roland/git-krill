@@ -143,7 +143,7 @@ test("a pull request shows its checks, description, review thread and files, the
   for (const t of ["1 of 2 checks failed", "The tide follows the moon", "Does it hold at neap tide?", "Why plus one?", "The moon rises later each day.", "approved", "started a review, not submitted yet"]) assert.ok(text.includes(t), t);
   assert.ok(!text.includes("NaN"));
   // reef's approval stays over the reply after it; octo opened it: not a reviewer
-  assert.equal(await k.js(() => [...document.querySelectorAll("#pr-page .reviewers li")].map((l) => l.textContent).join("\n")), "reef approved");
+  assert.equal(await k.js(() => [...document.querySelectorAll("#pr-page .reviewers li")].map((l) => l.textContent).join("\n")), "reef approved ↻");
   // the thread's excerpt, a line each: no CR breaking them again
   assert.equal(await k.js(() => document.querySelector("#pr-page pre.hunk").textContent.split("\n").length), 4);
   // its long line wraps: no sideways scrollbar over the reply under it
@@ -519,7 +519,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
   }
 });
 
-test("the reviewer picker greys who reviewed already, saying why; a list skips them, and serves its organization's repositories only", async () => {
+test("the reviewer picker greys who reviewed already, saying why; a list skips them, and serves its organization's repositories only; the card asks a reviewer again", async () => {
   const prs = join(gh, "prs.json"), was = readFileSync(prs, "utf8");
   const asks = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => l.includes(" -X POST ") && l.includes("/requested_reviewers"));
   writeFileSync(join(gh, "pulls-8-reviews.json"), JSON.stringify([{ id: 81, user: { login: "reef" }, body: "", state: "APPROVED", submitted_at: "2026-01-05T10:00:00Z" }]));
@@ -528,19 +528,23 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     const crew = { host: "github.invalid", owner: "krill", name: "crew", logins: ["reef", "nobody", "tester"] }, other = { host: "github.invalid", owner: "reef-co", name: "crew", logins: ["tester"] };
     await k.js((lists) => localStorage.setItem("reviewer-lists", lists), JSON.stringify([crew, other]));
     await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
-    await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef approved"));
+    await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef approved ↻"));
     await k.click("#pr-page .reviewers .act", "Add");
     const rows = await k.until(() => !document.getElementById("menu").hidden && [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n"));
     assert.equal(rows, "krill/crew: reef, tester\nreef (Reviewed already: approved)\ntester");
     // the list asks tester alone; reef, greyed, is all that is left, and saving the card's reviewers
     await k.click("#menu .menu-list button", "krill/crew");
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 3);
+    assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
     // saved under the name of a list, it updates that one in its place
     await k.click("#menu .menu-foot button", "Save the 3 reviewers as a list…");
     await k.type("#menu input.ask", "crew");
     await k.keys("\uE007");
     assert.deepEqual(JSON.parse(await k.until(() => localStorage.getItem("reviewer-lists").includes("krill-e2e") && localStorage.getItem("reviewer-lists"))), [{ ...crew, logins: ["krill-e2e", "tester", "reef"] }, other]);
-    assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
+    // asked again from its row, as on GitHub: reef shows as asked
+    await k.click('#pr-page .reviewers .act[data-act="rerequest"]');
+    await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef review requested ×"));
+    assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=reef");
   } finally {
     writeFileSync(prs, was);
     rmSync(join(gh, "pulls-8-reviews.json"), { force: true });
