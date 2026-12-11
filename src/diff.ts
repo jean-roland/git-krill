@@ -655,10 +655,12 @@ export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistor
   diffFile = { kind, f, c, orig, mod, dirty: false, full: false, same: !sub && (!f.code || alike(orig, mod)), sub, ids };
   if (fresh) $("diff").classList.add("blank");
   $("diff").hidden = false;
-  const range = c ? `  ·  ${c.parents[0] ? short(c.parents[0]) : "root"}..${short(c.hash)}` : "";
+  // which version a WIP diff shows when the file has two: staged, or the working tree's
+  const range = c ? `  ·  ${c.parents[0] ? short(c.parents[0]) : "root"}..${short(c.hash)}` : kind === "staged" ? "  ·  staged" : "";
   $("diff-path").replaceChildren(...(orig.lfs || mod.lfs ? [lfsChip()] : []), (f.old ? `${f.old} → ${f.path}` : f.path) + range);
   // set again once the text is in the editor: an image, a binary file or a submodule has none
   $("diff-editable").hidden = $("diff-save").hidden = true;
+  paintAlsoUnstaged();
   paintOpenButton();
   markOpenFile();
   // Monaco normalizes line endings, so a CRLF<->LF rewrite would not show at all
@@ -1675,6 +1677,12 @@ async function loadFull() {
   });
 }
 
+/** The bar's link to the unstaged changes of the staged file shown, there when its working tree file changed since. */
+function paintAlsoUnstaged() {
+  const d = diffFile;
+  $("diff-also").hidden = d?.kind !== "staged" || !status?.unstaged.some((x) => x.path === d.f.path);
+}
+
 function paintOpenButton() {
   if (!diffFile) return;
   const b = $("diff-open");
@@ -1777,6 +1785,8 @@ function moveOn(kind: "staged" | "unstaged", f: Change, row: number) {
 export async function reloadDiff(row = -1) {
   const d = diffFile;
   if (!d || d.dirty || !status) return;
+  // the staged version stays as it is: the working tree's changes since show as a link
+  paintAlsoUnstaged();
   const { kind, f } = d;
   const listed = kind !== "commit" && status[kind].find((x) => x.path === f.path);
   const onWip = selection.hashes[0] === "WIP" && !selection.stash;

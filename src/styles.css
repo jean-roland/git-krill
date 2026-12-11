@@ -1076,6 +1076,9 @@ svg.blame-av { cursor: pointer; }
 /* right after the path: it takes over the path's push to the right */
 #diff-editable { flex-shrink: 0; margin: 0 auto 0 12px; font-size: 12px; }
 #diff-path:has(+ #diff-editable:not([hidden])) { margin-right: 0; }
+/* the same, for the link to a staged file's unstaged changes */
+#diff-also { flex-shrink: 0; margin: 0 auto 0 12px; padding: 0; border: none; background: none; color: var(--accent); font-size: 12px; }
+#diff-path:has(~ #diff-also:not([hidden])) { margin-right: 0; }
 .m-nav { display: flex; align-items: center; gap: 4px; padding: 1px 4px; border: 1px solid var(--accent); border-radius: 6px; background: var(--sel); color: var(--text); font-weight: 700; }
 .m-nav .icon { border: none; background: none; color: var(--accent); }
 .m-head .icon { padding: 2px 5px; line-height: 0; }

@@ -156,6 +156,11 @@ $("unstage-all").onclick = () => {
 };
 $("commit-btn").onclick = commit;
 $("commit-to").onclick = commitToMenu;
+// the staged file's changes in the working tree, from its diff's bar
+$("diff-also").onclick = () => {
+  const f = status?.unstaged.find((x) => x.path === diffFile?.f.path);
+  if (f) openListed("unstaged", f);
+};
 onCtrlEnter([$("summary"), $("desc")], commit);
 $("summary").oninput = renderCommitBtn;
 $("amend").onclick = async () => {

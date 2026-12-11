@@ -154,3 +154,29 @@ test("WIP files picked together keep a diff open, the last clicked one's; Shift+
   await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   await k.until(() => !document.querySelector('#unstaged .file[data-path="z1.txt"]'));
 });
+
+test("a staged file's diff says it shows the staged version; changed in the working tree since, its bar links to those changes", async () => {
+  const file = join(repository, "zs.txt"), git = (...args) => execFileSync("git", args, { cwd: repository });
+  const refresh = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  writeFileSync(file, "one\n");
+  git("add", "zs.txt");
+  try {
+    await refresh();
+    await k.click('#staged .file[data-path="zs.txt"]');
+    await k.until(() => !document.getElementById("diff").hidden && document.getElementById("diff-path").textContent === "zs.txt  ·  staged");
+    assert.ok(await k.js(() => document.getElementById("diff-also").hidden));
+    // changed outside; F5 pressed in the diff, read-only, refreshes all the same
+    writeFileSync(file, "one\ntwo\n");
+    await k.click("#diff .view-lines");
+    assert.ok(await k.js(() => !!document.activeElement?.closest("#diff")));
+    await k.keys("\uE035");
+    await k.click("#diff-also", "Show unstaged changes");
+    await k.until(() => document.getElementById("diff-path").textContent === "zs.txt" && document.querySelector('#unstaged .file.sel[data-path="zs.txt"]') && document.getElementById("diff-also").hidden);
+  } finally {
+    git("rm", "-q", "-f", "--cached", "zs.txt");
+    rmSync(file);
+    await refresh();
+    await k.until(() => !document.querySelector('.file[data-path="zs.txt"]'));
+    await k.keys("\uE00C");
+  }
+});
