@@ -1071,11 +1071,13 @@ function suggestedOf(slug: string, number: number) {
 // the reviewer lists of Settings, as typed there: one a line, its name, a colon, then logins
 export const REVIEWER_LISTS = "reviewer-lists";
 
-/** The reviewer lists of Settings: [name, logins], lines without a colon or a login skipped. */
-function reviewerLists() {
+/** The reviewer lists of Settings for GitHub owner `owner`: [name, logins], a name as owner/name for that owner's repositories only; lines without a colon or a login skipped. */
+function reviewerLists(owner: string) {
   return (store(REVIEWER_LISTS) ?? "").split("\n").flatMap((line): [string, string[]][] => {
-    const at = line.indexOf(":"), logins = line.slice(at + 1).split(/[\s,@]+/).filter(Boolean);
-    return at > 0 && logins.length ? [[line.slice(0, at).trim(), logins]] : [];
+    const at = line.indexOf(":"), name = line.slice(0, at).trim(), logins = line.slice(at + 1).split(/[\s,@]+/).filter(Boolean);
+    // GitHub's owner names ignore case
+    const scope = name.includes("/") ? name.slice(0, name.indexOf("/")).toLowerCase() : owner.toLowerCase();
+    return at > 0 && logins.length && scope === owner.toLowerCase() ? [[name, logins]] : [];
   });
 }
 
@@ -1088,7 +1090,7 @@ async function pickReviewer(slug: string, pr: Pr, e: MouseEvent) {
   const people = [...first, ...logins.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
   // a list's row by its label, which holds a colon and spaces: no login does
   const lists = new Map(
-    reviewerLists().map(([name, all]): [string, string[]] => {
+    reviewerLists(slug.split("/")[1]).map(([name, all]): [string, string[]] => {
       const members = all.filter((l) => logins.includes(l));
       return [`${name}: ${members.join(", ")}`, members];
     }),

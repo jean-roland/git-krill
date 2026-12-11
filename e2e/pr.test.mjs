@@ -473,8 +473,8 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 1);
     await k.click("#pr-page .reviewers .act", "×");
     await k.until(() => !document.querySelector("#pr-page .reviewers li"));
-    // a reviewer list of Settings comes first, its logins the repository lacks left out; picked, all its own are asked at once
-    await k.js(() => localStorage.setItem("reviewer-lists", "tide crew: reef nobody @tester"));
+    // a reviewer list of Settings comes first, its logins the repository lacks left out, another organization's not at all; picked, all its own are asked at once
+    await k.js(() => localStorage.setItem("reviewer-lists", "tide crew: reef nobody @tester\nreef-co/crew: tester"));
     await k.click("#pr-page .reviewers .act", "Add");
     assert.equal(await picker(), "tide crew: reef, tester,tester,reef");
     await k.click("#menu .menu-list button", "tide crew");
