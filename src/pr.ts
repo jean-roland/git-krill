@@ -577,7 +577,10 @@ function stackUpTo(stack: Stack, number: number) {
 /** The card that merges or closes `pr`, under what the server says of its `mergeState`; a draft merges once ready, a stacked one with the ones under it. */
 function mergeCard(pr: Pr, mergeState: string, stack: Stack | null) {
   const [words, cls] = pr.isDraft ? ["A draft: Ready for review first, to merge it", "wait"] : (MERGE_STATES[mergeState] ?? ["", ""]);
-  const merge = pr.isDraft ? "" : `<a class="act button primary" data-act="merge" data-arg="${stack ? stackUpTo(stack, pr.number).join(",") : ""}">Merge…</a>`;
+  let merge = `<a class="act button primary" data-act="merge" data-arg="${stack ? stackUpTo(stack, pr.number).join(",") : ""}">Merge…</a>`;
+  if (pr.isDraft) merge = "";
+  // GitHub refuses it: greyed, the reason as its tooltip too
+  else if (cls === "fail") merge = `<a class="button primary off" title="${esc(words)}">Merge…</a>`;
   return `<div class="card merge-box">${words ? `<div class="who ${cls}">${words}</div>` : ""}<div class="merge-btns">${merge}<a class="act button" data-act="close">Close pull request</a></div></div>`;
 }
 

@@ -636,6 +636,11 @@ test("a pull request merges from its page, the way picked kept, its branch delet
   try {
     await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
     assert.equal(await k.until(() => document.querySelector("#pr-page .merge-box .who")?.textContent), "Conflicts with its base branch");
+    // GitHub refuses it: Merge greyed, saying why; mergeable again, it merges
+    assert.equal(await k.js(() => document.querySelector("#pr-page .merge-btns .button.off")?.title), "Conflicts with its base branch");
+    writeFileSync(join(gh, "pulls-7.json"), JSON.stringify({ mergeable_state: "clean" }));
+    await k.click("#pr-refresh");
+    await k.until(() => document.querySelector("#pr-page .merge-box .who")?.textContent === "Ready to merge");
     await k.click("#pr-page .merge-box .act", "Merge…");
     await k.until(() => document.querySelector("#dialog .dlg-head b")?.textContent === "Merge #7 into main");
     // the repository's methods only, merge commits first as GitHub has them
