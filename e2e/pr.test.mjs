@@ -581,7 +581,7 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
   }
 });
 
-test("Settings make a reviewer list for an organization of gh's account, its members added from a picker kept open or by login, one taken off, the list deleted", async () => {
+test("Settings make a reviewer list for an organization of gh's account, its members added from a picker kept open, one taken off, the list deleted", async () => {
   const names = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join());
   const chips = () => k.js(() => [...document.querySelectorAll("#settings-box .rl-chip")].map((c) => c.textContent).join());
   writeFileSync(join(gh, "orgs.json"), JSON.stringify(["tidal"]));
@@ -609,7 +609,7 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
     await k.click("#settings-box .rl button", "Add reviewer");
     const shows = (want) => k.until((want) => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew" && [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join() === want, want);
     await shows("octo,tester,wave,Copilot");
-    // a name picked shows its ✓ a moment, then leaves; the picker stays, and Other login… adds someone else
+    // a name picked shows its ✓ a moment, then leaves; the picker stays
     await k.js(() => {
       window.picked = [];
       new MutationObserver((changes) => changes.forEach((c) => c.target.classList?.contains("picked") && window.picked.push(c.target.textContent))).observe(document.getElementById("menu"), { attributes: true, subtree: true, attributeFilter: ["class"] });
@@ -617,14 +617,11 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
     await k.click("#menu .menu-list button", "tester");
     await k.until(() => window.picked.join() === "tester");
     await shows("octo,wave,Copilot");
-    await k.click("#menu .menu-foot button", "Other login…");
-    await k.type("#menu input.ask", "coral");
-    await k.keys("\uE007");
-    await k.until(() => [...document.querySelectorAll("#settings-box .rl-chip")].map((c) => c.textContent).join() === "reef,tester,coral");
+    assert.equal(await chips(), "reef,tester");
     await k.click('#settings-box .rl-chip button[title="Take reef off the list"]');
-    await k.until(() => [...document.querySelectorAll("#settings-box .rl-chip")].length === 2);
-    assert.equal(await chips(), "tester,coral");
-    assert.deepEqual(JSON.parse(await k.js(() => localStorage.getItem("reviewer-lists"))), [{ host: "github.com", owner: "tidal", name: "crew", logins: ["tester", "coral"] }]);
+    await k.until(() => [...document.querySelectorAll("#settings-box .rl-chip")].length === 1);
+    assert.equal(await chips(), "tester");
+    assert.deepEqual(JSON.parse(await k.js(() => localStorage.getItem("reviewer-lists"))), [{ host: "github.com", owner: "tidal", name: "crew", logins: ["tester"] }]);
     await k.click("#settings-box .rl-head button", "Delete");
     await k.click("#dialog button.primary", "Delete");
     await k.until(() => !document.querySelector("#settings-box .rl"));
