@@ -2691,6 +2691,8 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "commit-to" => return working_set::commit_to(&repo, &arg, &arg2),
         // arg the commit, arg2 the paths, NUL separated, none for all
         "amend-into" => return working_set::amend_into(&repo, &arg, &arg2),
+        // arg the commit, arg2 the paths, NUL separated: their changes staged first, as the files have them
+        "amend-files-into" => return working_set::amend_files_into(&repo, &arg, &arg2),
         // arg the commit, arg2 its new message
         "reword-into" => return working_set::reword_into(&repo, &arg, &arg2),
         "uncommit" => return working_set::uncommit(&repo, &arg),

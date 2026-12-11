@@ -318,6 +318,18 @@ pub fn amend_into(repo: &str, c: &str, paths: &str) -> Result<String, String> {
     rewrite(repo, c, Change::Amend(&paths)).map(|out| format!("{checked}\n{out}").trim().to_string())
 }
 
+/// \brief The changes of the files at `paths` (NUL separated), staged as they are now, amended into commit `c`; refused, their index entries come back as they were.
+pub fn amend_files_into(repo: &str, c: &str, paths: &str) -> Result<String, String> {
+    let list: Vec<&str> = paths.split('\0').filter(|p| !p.is_empty()).collect();
+    let before = git_bytes(repo, &[&["ls-files", "-s", "-z", "--"][..], &list].concat(), None)?;
+    git(repo, &[&["add", "-A", "--"][..], &list].concat())?;
+    amend_into(repo, c, paths).inspect_err(|_| {
+        // a path not in the index before leaves it again
+        let _ = git(repo, &[&["rm", "-q", "--cached", "--ignore-unmatch", "--"][..], &list].concat());
+        let _ = git_with(repo, &["update-index", "-z", "--index-info"], &[], &before);
+    })
+}
+
 /// \brief Give commit `c`, in HEAD's history, `message`, through the commit-msg hook: the commits after it are made again on it, merges included.
 pub fn reword_into(repo: &str, c: &str, message: &str) -> Result<String, String> {
     let message = message_hook(repo, message)?;
@@ -713,6 +725,28 @@ mod tests {
                 std::fs::write(format!("{repo}/a.txt"), "a\nb\nc\nd\ne\n").unwrap();
                 show(&repo, &["add", "a.txt"]);
                 assert!(amend_into(&repo, "main", "").unwrap_err().contains("shared history"));
+            }
+        });
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn an_unstaged_file_refused_keeps_its_staging() {
+        let repo = fixture("restage");
+        on_runtime({
+            let repo = repo.clone();
+            move || {
+                // one line staged, another not; the amend into origin's main is refused
+                std::fs::write(format!("{repo}/a.txt"), "a\nb\nc\nd\n").unwrap();
+                show(&repo, &["add", "a.txt"]);
+                std::fs::write(format!("{repo}/a.txt"), "a\nb\nc\nd\ne\n").unwrap();
+                assert!(amend_files_into(&repo, "main", "a.txt").unwrap_err().contains("shared history"));
+                assert_eq!(show(&repo, &["status", "--porcelain"]), "MM a.txt");
+                assert_eq!(show(&repo, &["show", ":a.txt"]), "a\nb\nc\nd");
+                // into one, the files' version goes in whole
+                amend_files_into(&repo, "one", "a.txt").unwrap();
+                assert_eq!(show(&repo, &["show", "one:a.txt"]), "a\nb\nc\nd\ne");
+                assert_eq!(show(&repo, &["status", "--porcelain"]), "");
             }
         });
         let _ = std::fs::remove_dir_all(&repo);

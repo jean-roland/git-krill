@@ -1303,8 +1303,8 @@ export function dragToCommit(e: PointerEvent, list: "staged" | "unstaged", files
     if (!hash) return;
     // a rename's old path too: its deletion goes with it
     const paths = files.flatMap((f) => (f.old ? [f.old, f.path] : [f.path])).join("\0");
-    if (list === "unstaged" && !(await gitOp("stage", paths))) return;
-    gitOp("amend-into", [hash, paths]);
+    // an unstaged file is staged by the amend itself: refused, its staging stays as it was
+    gitOp(list === "unstaged" ? "amend-files-into" : "amend-into", [hash, paths]);
   };
   addEventListener("pointermove", follow);
   addEventListener("pointerup", drop);

@@ -44,17 +44,17 @@ export const LOG_LIMIT = 3000;
 const UNDOABLE = new Set([
   "commit", "amend", "reword", "checkout", "merge", "merge-ff", "rebase", "rebase-interactive", "cherry-pick", "pull",
   "branch-create", "checkout-reset", "pr-checkout", "reset-soft", "reset-mixed", "reset-hard", "revert",
-  "working-set-start", "working-set-add", "working-set-remove", "commit-to", "amend-into", "reword-into", "uncommit",
+  "working-set-start", "working-set-add", "working-set-remove", "commit-to", "amend-into", "amend-files-into", "reword-into", "uncommit",
 ]);
 // ops that make commits again further down the history: their branches all move, HEAD's among them
-const REWRITES = new Set(["commit-to", "amend-into", "reword-into", "uncommit"]);
+const REWRITES = new Set(["commit-to", "amend-into", "amend-files-into", "reword-into", "uncommit"]);
 // how a rewrite's output ends: the line listing what it moved, see working_set.rs MOVED
 const MOVED = "krill moved ";
 const KEEP_INDEX = new Set(["commit", "amend", "reword", "reset-soft", "reset-mixed"]);
 // ops named in the Undo menu by the commit they made
 const MAKE_COMMIT = new Set(["commit", "amend", "reword", "revert", "cherry-pick"]);
 // an op's name in its failure's title, where its own name is not words
-const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "push-branch-to": "Push", "push-branch-remote": "Push", "push-branch-upstream-force": "Force push", "push-branch-to-force": "Force push", "push-branch-remote-force": "Force push", "pull-branch": "Pull", "working-set-start": "Working set", "working-set-add": "Add to the working set", "working-set-remove": "Remove from the working set", "commit-to": "Commit", "amend-into": "Amend", "reword-into": "Reword", uncommit: "Uncommit" };
+const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "push-branch-to": "Push", "push-branch-remote": "Push", "push-branch-upstream-force": "Force push", "push-branch-to-force": "Force push", "push-branch-remote-force": "Force push", "pull-branch": "Pull", "working-set-start": "Working set", "working-set-add": "Add to the working set", "working-set-remove": "Remove from the working set", "commit-to": "Commit", "amend-into": "Amend", "amend-files-into": "Amend", "reword-into": "Reword", uncommit: "Uncommit" };
 // ops whose result is on a remote or gone from view: a toast confirms them, from (arg, arg2, branch, where its push goes)
 const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo: string) => string> = {
   push: (_a, _b, branch, pushedTo) => `Pushed ${branch} to ${pushedTo}`,
@@ -335,6 +335,7 @@ const STEP_NAMES: Record<string, string> = {
   "working-set-remove": "remove {} from the working set",
   "commit-to": "commit on {}",
   "amend-into": "amend of {}",
+  "amend-files-into": "amend of {}",
   "reword-into": "reword of {}",
   uncommit: "uncommit of {}",
 };
