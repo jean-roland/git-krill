@@ -4,7 +4,7 @@ import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
 import { Change, Commit, busy, commits, fakeCommit, findRef, gitOp, pushBranch, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
-import { $, ICONS, MenuItem, ask as askYes, copy, dateTimeText, dialog, esc, h, ico, keepingFocus, label, lineCounts, mod, openUrl, pickName, pickNames, popup, sanitize, say, store, svg, toast } from "./ui";
+import { $, ICONS, MenuItem, ask as askYes, askName, copy, dateTimeText, dialog, esc, h, ico, keepingFocus, label, lineCounts, mod, openUrl, pickName, pickNames, plural, popup, sanitize, say, store, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string };
 export type Pr = {
@@ -1085,7 +1085,17 @@ function reviewerLists(owner: string) {
   });
 }
 
-/** The picker of who `pr`'s repository `slug` lets be asked for a review, but its author and those asked already, at click `e`: the reviewer lists first, then GitHub's suggestions, filtered as typed; each one picked asked, the picker kept open for more. The `reviewed`, login to review state, are greyed and skipped by the lists. */
+/** Reviewer list `name` of GitHub owner `owner` made of `logins`, in place of the one of that name: owner/name unless `name` holds an owner already. */
+function saveList(owner: string, name: string, logins: string[]) {
+  if (name.includes(":")) return say("A list's name holds no colon", true);
+  const full = name.includes("/") ? name : `${owner}/${name}`, lines = (store(REVIEWER_LISTS) ?? "").split("\n").filter((l) => l.trim());
+  const at = lines.findIndex((l) => l.slice(0, l.indexOf(":")).trim().toLowerCase() === full.toLowerCase());
+  lines.splice(at < 0 ? lines.length : at, at < 0 ? 0 : 1, `${full}: ${logins.join(" ")}`);
+  store(REVIEWER_LISTS, lines.join("\n"));
+  say(`${at < 0 ? "Saved" : "Updated"} reviewer list ${full}: ${logins.join(", ")}`);
+}
+
+/** The picker of who `pr`'s repository `slug` lets be asked for a review, but its author and those asked already, at click `e`: the reviewer lists first, then GitHub's suggestions, filtered as typed; each one picked asked, the picker kept open for more, under them an item saving the reviewers on the card as a list. The `reviewed`, login to review state, are greyed and skipped by the lists. */
 async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>, e: MouseEvent) {
   const [logins, suggested] = await busy(Promise.all([assignableOf(slug), suggestedOf(slug, pr.number)]));
   // asked once the picker asks them, not when GitHub answers: never asked twice
@@ -1096,14 +1106,21 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
   const first = suggested.filter((l) => logins.includes(l));
   const people = [...first, ...logins.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
   // a list's row by its label, which holds a colon and spaces: no login does
+  const owner = slug.split("/")[1];
   const lists = new Map(
-    reviewerLists(slug.split("/")[1]).map(([name, all]): [string, string[]] => {
+    reviewerLists(owner).map(([name, all]): [string, string[]] => {
       const members = all.filter((l) => logins.includes(l));
       return [`${name}: ${members.join(", ")}`, members];
     }),
   );
   const left = () => [...[...lists].filter(([, members]) => members.some(askable)).map(([label]) => label), ...people.filter((l) => !asked.has(l))];
-  if (left().every(why)) return say("No one else to ask for a review", true);
+  // the card's reviewers, the author aside: asked, or reviewed and not asked again
+  const onCard = () => [...new Set([...asked, ...reviewed.keys()])].filter((l) => l && l !== pr.author?.login);
+  const foot = (): MenuItem[] => {
+    const all = onCard(), save = (name: string) => saveList(owner, name, all);
+    return all.length ? [[`Save the ${plural(all.length, "reviewer")} as a list…`, () => askName("List name: one of the same name is updated", "", save), "Next time, one pick asks them all"]] : [];
+  };
+  if (left().every(why) && !foot().length) return say("No one else to ask for a review", true);
   const ask = (name: string) => {
     const who = (lists.get(name) ?? [name]).filter(askable);
     who.forEach((l) => asked.add(l));
@@ -1112,7 +1129,7 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
       (err) => (who.forEach((l) => asked.delete(l)), toast("Not asked", HELP[String(err)] ?? String(err), "err")),
     );
   };
-  pickNames({ title: "Ask for a review", icon: ICONS.user }, left, e.clientX, e.clientY, ask, why);
+  pickNames({ title: "Ask for a review", icon: ICONS.user }, { names: left, why, foot, pick: ask }, e.clientX, e.clientY);
 }
 
 /** The picker of the branches `pr` could merge into instead, at click `e`, filtered as typed: the one picked made its base. */

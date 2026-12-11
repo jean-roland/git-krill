@@ -161,7 +161,7 @@ function groupRow() {
 function reviewerListsRow() {
   const lists = h("textarea", { value: store(REVIEWER_LISTS) ?? "", placeholder: "my-org/radio: alice bob carol", spellcheck: false });
   lists.onchange = () => (store(REVIEWER_LISTS, lists.value.trim()), say("Reviewer lists saved"));
-  return row("Reviewer lists", lists, hint("One a line: its name, a colon, then GitHub logins. A name as org/name serves that organization's repositories only. A pull request's Add asks a whole list in one click."));
+  return row("Reviewer lists", lists, hint("Saved from a pull request's Add, with Save the reviewers as a list. Edit or delete them here, one a line: org/name, a colon, then GitHub logins. A name without org/ serves every repository."));
 }
 
 function editorRow() {

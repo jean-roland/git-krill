@@ -10,6 +10,8 @@ import { sprite, unwrapHints } from "./core.js";
 // an action, a submenu, or null for one greyed out, its tooltip saying why; an icon before its label, or where its label says {icon}
 // [label, action or submenu (null: greyed), why, icon path, swatch color]
 export type MenuItem = [string, (() => unknown) | MenuItem[] | null, string?, string?, string?] | { title: string; icon: string } | null;
+// a picker's names, the reason to grey each ("" for none) and the menu items under them, all asked again at each paint; `pick` gets the one picked
+export type Picks = { names: () => string[]; why: (name: string) => string; foot: () => MenuItem[]; pick: (name: string) => unknown };
 export const COLORS = ["#46b1ab", "#5d88d9", "#9c5dd9", "#5bc78e", "#d9ba5d", "#d95d96", "#d97d5d", "#d95d72"];
 export const ICONS: Record<string, string> = {
   external: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
@@ -434,38 +436,41 @@ export function pickName(title: MenuItem, names: string[], x: number, y: number,
     $("menu").hidden = true;
     pick(name);
   };
-  openPicker(title, () => names, x, y, choose, () => "");
+  openPicker(title, { names: () => names, why: () => "", foot: () => [], pick: choose }, x, y);
 }
 
-/** As pickName, the menu kept open for the next pick: `names` asked again after each one, a name `why` gives a reason for greyed with it, the menu closed once none is left to pick. */
-export function pickNames(title: MenuItem, names: () => string[], x: number, y: number, pick: (name: string) => unknown, why: (name: string) => string) {
-  const choose = (name: string) => {
-    pick(name);
-    if (names().every(why)) return void ($("menu").hidden = true);
+/** As pickName, the menu kept open for the next pick, its field emptied: closed once `p` has no name left to pick and no item under them. */
+export function pickNames(title: MenuItem, p: Picks, x: number, y: number) {
+  const pick = (name: string) => {
+    p.pick(name);
+    if (p.names().every(p.why) && !p.foot().length) return void ($("menu").hidden = true);
     field.value = "";
     paint();
     field.focus();
   };
-  const { field, list, paint } = openPicker(title, names, x, y, choose, why);
+  const { field, list, paint } = openPicker(title, { ...p, pick }, x, y);
   // a click on a name keeps the menu, as one in the field does
   list.onclick = (e) => e.stopPropagation();
 }
 
-/** The menu of pickName and pickNames: `choose` gets the name clicked, or the first shown on Enter; a name `why` gives a reason for is greyed with it. */
-function openPicker(title: MenuItem, names: () => string[], x: number, y: number, choose: (name: string) => void, why: (name: string) => string) {
-  const field = h("input", { className: "ask menu-filter", placeholder: `Filter ${names().length} names`, spellcheck: false, onclick: (e: Event) => e.stopPropagation() });
-  const list = h("div", { className: "menu-list" });
-  const shown = () => names().filter((n) => n.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, PICK_MAX);
-  // greyed by a class, as in menus: a disabled button shows no tooltip
-  const paint = () => list.replaceChildren(...shown().map((n) => (why(n) ? h("button", { className: "off", textContent: n, title: why(n) }) : h("button", { textContent: n, onclick: () => choose(n) }))));
+/** The menu of pickName and pickNames at (`x`, `y`): `p.pick` gets the name clicked, or the first one shown that is not greyed on Enter. */
+function openPicker(title: MenuItem, p: Picks, x: number, y: number) {
+  const field = h("input", { className: "ask menu-filter", placeholder: `Filter ${p.names().length} names`, spellcheck: false, onclick: (e: Event) => e.stopPropagation() });
+  const list = h("div", { className: "menu-list" }), foot = h("div", { className: "menu-foot" });
+  const shown = () => p.names().filter((n) => n.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, PICK_MAX);
+  const paint = () => {
+    // greyed by a class, as in menus: a disabled button shows no tooltip
+    list.replaceChildren(...shown().map((n) => (p.why(n) ? h("button", { className: "off", textContent: n, title: p.why(n) }) : h("button", { textContent: n, onclick: () => p.pick(n) }))));
+    fillMenu(foot, p.foot());
+  };
   field.oninput = paint;
   field.onkeydown = (e) => {
-    const first = shown().find((n) => !why(n));
-    if (e.key === "Enter" && first) choose(first);
+    const first = shown().find((n) => !p.why(n));
+    if (e.key === "Enter" && first) p.pick(first);
   };
   menuFrom = undefined;
   fillMenu($("menu"), [title]);
-  $("menu").append(field, list);
+  $("menu").append(field, list, foot);
   paint();
   placeMenu(x, y);
   field.focus();

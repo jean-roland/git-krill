@@ -462,23 +462,28 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.keys("\uE007");
     await k.until(() => document.querySelector("#pr-page .reviewers li")?.textContent === "reef review requested ×");
     assert.deepEqual(acts().slice(-2), ["api --hostname github.invalid -X DELETE repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=krill-e2e", "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=reef"]);
-    // the picker stays for the next one, through the page's refresh, its field emptied; the last one asked closes it
+    // the picker stays for the next one, through the page's refresh, its field emptied
     assert.equal(await picker(), "tester");
     assert.ok(await k.js(() => document.activeElement === document.querySelector("#menu .menu-filter") && !document.activeElement.value));
     await k.click("#menu .menu-list button", "tester");
-    await k.until(() => document.getElementById("menu").hidden && document.querySelectorAll("#pr-page .reviewers li").length === 2);
+    await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 2);
+    // the reviewers on the card saved as a list of the repository's owner
+    await k.click("#menu .menu-foot button", "Save the 2 reviewers as a list…");
+    await k.type("#menu input.ask", "tide crew");
+    await k.keys("\uE007");
+    assert.equal(await k.until(() => localStorage.getItem("reviewer-lists")), "krill/tide crew: reef tester");
     // the repository's users read once, however many pickers open
     const reads = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => l.includes("assignableUsers")).length, read = reads();
     await k.click("#pr-page .reviewers .act", "×");
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 1);
     await k.click("#pr-page .reviewers .act", "×");
     await k.until(() => !document.querySelector("#pr-page .reviewers li"));
-    // a reviewer list of Settings comes first, its logins the repository lacks left out, another organization's not at all; picked, all its own are asked at once
-    await k.js(() => localStorage.setItem("reviewer-lists", "tide crew: reef nobody @tester\nreef-co/crew: tester"));
+    // the list comes first; picked, all its own are asked at once
     await k.click("#pr-page .reviewers .act", "Add");
-    assert.equal(await picker(), "tide crew: reef, tester,tester,reef");
-    await k.click("#menu .menu-list button", "tide crew");
-    await k.until(() => document.getElementById("menu").hidden && document.querySelectorAll("#pr-page .reviewers li").length === 2);
+    assert.equal(await picker(), "krill/tide crew: reef, tester,tester,reef");
+    await k.click("#menu .menu-list button", "krill/tide crew");
+    await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 2);
+    await k.keys("\uE00C");
     assert.equal(acts().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=reef -f reviewers[]=tester");
     assert.equal(reads(), read);
 
@@ -519,15 +524,21 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
   const asks = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => l.includes(" -X POST ") && l.includes("/requested_reviewers"));
   writeFileSync(join(gh, "pulls-8-reviews.json"), JSON.stringify([{ id: 81, user: { login: "reef" }, body: "", state: "APPROVED", submitted_at: "2026-01-05T10:00:00Z" }]));
   try {
-    await k.js(() => localStorage.setItem("reviewer-lists", "krill/crew: reef tester\nreef-co/crew: tester"));
+    // edited in Settings: its logins the repository lacks left out, another organization's list not shown
+    await k.js(() => localStorage.setItem("reviewer-lists", "krill/crew: reef nobody @tester\nreef-co/crew: tester"));
     await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef approved"));
     await k.click("#pr-page .reviewers .act", "Add");
     const rows = await k.until(() => !document.getElementById("menu").hidden && [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n"));
     assert.equal(rows, "krill/crew: reef, tester\nreef (Reviewed already: approved)\ntester");
-    // the list asks tester alone; reef, greyed, is all that is left: the picker closes
+    // the list asks tester alone; reef, greyed, is all that is left, and saving the card's reviewers
     await k.click("#menu .menu-list button", "krill/crew");
-    await k.until(() => document.getElementById("menu").hidden && document.querySelectorAll("#pr-page .reviewers li").length === 3);
+    await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 3);
+    // saved under the name of a list, it updates that one in its place
+    await k.click("#menu .menu-foot button", "Save the 3 reviewers as a list…");
+    await k.type("#menu input.ask", "crew");
+    await k.keys("\uE007");
+    assert.equal(await k.until(() => localStorage.getItem("reviewer-lists").includes("krill-e2e") && localStorage.getItem("reviewer-lists")), "krill/crew: krill-e2e tester reef\nreef-co/crew: tester");
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
   } finally {
     writeFileSync(prs, was);
