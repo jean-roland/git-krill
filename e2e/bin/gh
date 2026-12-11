@@ -74,10 +74,10 @@ else if (cmd === "api" && sub === "graphql") {
   const q = new URLSearchParams(args.find((a) => a.startsWith("user/repos")).split("?")[1]), per = +(q.get("per_page") ?? 30), page = +(q.get("page") ?? 1);
   const lines = read("user-repos.jsonl", "").split("\n").filter(Boolean);
   process.stdout.write(lines.slice((page - 1) * per, page * per).map((l) => `${l}\n`).join(""));
-} else if (cmd === "api" && args.includes("user/orgs")) {
+} else if (cmd === "api" && args.some((a) => a.startsWith("user/orgs"))) {
   // the account's organizations, as krill's --jq prints them: gh/orgs.json, a list of logins
   console.log(JSON.parse(read("orgs.json", '["krill"]')).join("\n"));
-} else if (cmd === "api" && args.some((a) => /^orgs\/[^/]+\/members$/.test(a))) {
+} else if (cmd === "api" && args.some((a) => /^orgs\/[^/]+\/members(\?|$)/.test(a))) {
   // an organization's members: gh/members-<org>.json, a list of logins
   const org = args.find((a) => a.startsWith("orgs/")).split("/")[1];
   console.log(JSON.parse(read(`members-${org}.json`, '["octo", "reef", "tester"]')).join("\n"));

@@ -1154,12 +1154,12 @@ const loginsAt = (host: string, path: string, jq: string, more: string[] = []) =
 
 /** The owners a reviewer list can serve on `host`: the organizations of the account gh is signed in with, the ones kept at once, `fresh` getting gh's new answer. The account itself has no members to list. */
 export function ownersOf(host: string, fresh: (owners: string[]) => void) {
-  return keptLogins(`orgs:${host}`, () => loginsAt(host, "user/orgs", ".[].login"), fresh);
+  return keptLogins(`orgs:${host}`, () => loginsAt(host, "user/orgs?per_page=100", ".[].login", ["--paginate"]), fresh);
 }
 
 /** The members of organization `owner` on `host`, the ones kept at once, `fresh` getting gh's new answer; none for a user. */
 export function membersOf(host: string, owner: string, fresh: (members: string[]) => void) {
-  return keptLogins(`members:${host}/${owner}`, () => loginsAt(host, `orgs/${owner}/members`, ".[].login", ["--paginate"]), fresh);
+  return keptLogins(`members:${host}/${owner}`, () => loginsAt(host, `orgs/${owner}/members?per_page=100`, ".[].login", ["--paginate"]), fresh);
 }
 
 /** The picker of who `pr`'s repository `slug` lets be asked for a review, but its author and those asked already, at click `e`: the reviewer lists first, then GitHub's suggestions, filtered as typed; each one picked asked, the picker kept open for more, under them an item saving the reviewers on the card as a list. The `reviewed`, login to review state, are greyed and skipped by the lists. */
