@@ -472,6 +472,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.type("#menu input.ask", "tide crew");
     await k.keys("\uE007");
     assert.deepEqual(JSON.parse(await k.until(() => localStorage.getItem("reviewer-lists"))), [{ host: "github.invalid", owner: "krill", name: "tide crew", logins: ["reef", "tester"] }]);
+    await k.until(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Reviewer list krill/tide crew saved")));
     // the repository's users read once, however many pickers open
     const reads = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => l.includes("assignableUsers")).length, read = reads();
     await k.click("#pr-page .reviewers .act", "×");

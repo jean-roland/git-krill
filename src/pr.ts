@@ -1101,7 +1101,7 @@ function saveList(host: string, owner: string, name: string, logins: string[]) {
   const lists = reviewerLists(), at = lists.findIndex((l) => sameOwner(l, host, owner) && l.name === name);
   lists.splice(at < 0 ? lists.length : at, at < 0 ? 0 : 1, { host, owner, name, logins });
   setReviewerLists(lists);
-  say(`${at < 0 ? "Saved" : "Updated"} reviewer list ${owner}/${name}: ${logins.join(", ")}`);
+  toast(`Reviewer list ${owner}/${name} ${at < 0 ? "saved" : "updated"}`, logins.join(", "), "info");
 }
 
 /** The owners a reviewer list can serve on `host`: the account gh is signed in with, then its organizations; none when gh cannot say. */
