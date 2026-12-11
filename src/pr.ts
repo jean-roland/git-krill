@@ -607,7 +607,7 @@ function mergeMethodsOf(slug: string) {
 // how long a stack's merge is waited for before krill says it is still running; TODO: bench on a real stack
 const MERGE_WAIT_MS = 120_000;
 
-/** `pr` of GitHub repository `slug` merged once said how, the way picked last in this repository first, with `stacked`, the open pull requests of its stack up to it (bottom first; none for a pull request in no stack); their branches on the server deleted too if asked, not a fork's. */
+/** `pr` of GitHub repository `slug` merged once said how, the way and the button picked last in this repository first, with `stacked`, the open pull requests of its stack up to it (bottom first; none for a pull request in no stack); their branches on the server deleted too if asked, not a fork's. */
 async function mergePr(slug: string, pr: Pr, stacked: number[]) {
   const allowed = await busy(mergeMethodsOf(slug));
   if (!allowed.length) return say("This repository allows no merge method", true);
@@ -617,6 +617,8 @@ async function mergePr(slug: string, pr: Pr, stacked: number[]) {
   const names = merging.map((p) => `#${p.number}`).join(", "), into = merging[0].baseRefName;
   const merge = async ([method]: string[], dropBranches: boolean) => {
     store(`merge-method:${slug}`, method);
+    // a fork's has no branch to delete: it says nothing of the others
+    if (!pr.isCrossRepository) store(`merge-drop:${slug}`, dropBranches ? "1" : "");
     let status = "merged";
     try {
       if (stacked.length) status = await busy(mergeStack(slug, pr.number, method));
@@ -632,7 +634,11 @@ async function mergePr(slug: string, pr: Pr, stacked: number[]) {
   };
   const ways = MERGE_METHODS.filter(([m]) => allowed.includes(m)), several = merging.length > 1;
   const title = `Merge ${names} into ${into}${several ? `\nThe stack up to #${pr.number} merges as one` : ""}`;
-  dialog(title, [["Method", pick, "select", ways]], "Merge", (v) => merge(v, false), pr.isCrossRepository ? [] : [[several ? "Merge, delete branches" : "Merge, delete branch", (v) => merge(v, true)]]);
+  type Button = [string, (v: string[]) => unknown];
+  const keep: Button = ["Merge", (v) => merge(v, false)], drop: Button = [several ? "Merge, delete branches" : "Merge, delete branch", (v) => merge(v, true)];
+  // the button picked last is Enter's
+  const [main, ...others] = pr.isCrossRepository ? [keep] : store(`merge-drop:${slug}`) ? [drop, keep] : [keep, drop];
+  dialog(title, [["Method", pick, "select", ways]], main[0], main[1], others);
 }
 
 /** The branches of the `merged` pull requests (top first) deleted on the server, each once the `open` pull requests on it go into `into`:

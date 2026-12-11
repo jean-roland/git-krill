@@ -701,6 +701,7 @@ test("a pull request merges from its page, the way picked kept, its branch delet
       "api --hostname github.invalid -X DELETE repos/krill/tides/git/refs/heads/feature/moon",
     ]);
     await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length === 2);
+    assert.equal(await k.js(() => localStorage.getItem("merge-drop:github.invalid/krill/tides")), "1");
 
     // a draft: no Merge, Close only
     await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
@@ -758,6 +759,8 @@ test("a stacked pull request merges with the ones under it through GitHub's asyn
     await k.click("#pr-page .merge-box .act", "Merge…");
     await k.until(() => document.querySelector("#dialog .dlg-head b")?.textContent === "Merge #7, #8 into main");
     assert.equal(await k.js(() => document.querySelector("#dialog .dlg-note").textContent), "The stack up to #8 merges as one");
+    // the last merge here deleted its branch: Enter's button deletes them again
+    assert.equal(await k.js(() => document.querySelector("#dialog button.primary").textContent), "Merge, delete branches");
     await k.click("#dialog .dlg-actions button", "Merge, delete branches");
     await k.until(() => document.getElementById("pr").hidden && [...document.querySelectorAll("#toasts .toast")].some((t) => t.textContent.includes("Merged #7, #8")));
     assert.deepEqual(sent().slice(-4), [
