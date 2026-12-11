@@ -331,6 +331,10 @@ body.home main { grid-template-columns: 1fr; }
 .set-row { display: grid; grid-template-columns: 160px 1fr; gap: 14px; align-items: baseline; padding: 7px 0; }
 .set-label { color: var(--dim); }
 .set-row input:not([type="checkbox"]) { width: 100%; }
+.set-row textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; padding: 4px 8px; }
+/* a text area's baseline is its last line: its label goes by its first */
+.set-row:has(textarea) { align-items: start; }
+.set-row:has(textarea) .set-label { padding-top: 5px; }
 /* a commit needs them */
 .set-row input:invalid { border-color: var(--del); box-shadow: 0 0 0 1px var(--del); }
 .set-hint { display: block; margin-top: 3px; color: var(--dim); }

@@ -1068,20 +1068,39 @@ function suggestedOf(slug: string, number: number) {
   return run<string>("gh", { args }, true).then((out) => out.split("\n").filter(Boolean), (): string[] => []);
 }
 
-/** The picker of who `pr`'s repository lets be asked for a review, but its author and those asked already, at click `e`: GitHub's suggestions first, filtered as typed; each one picked asked, the picker kept open for more. */
+// the reviewer lists of Settings, as typed there: one a line, its name, a colon, then logins
+export const REVIEWER_LISTS = "reviewer-lists";
+
+/** The reviewer lists of Settings: [name, logins], lines without a colon or a login skipped. */
+function reviewerLists() {
+  return (store(REVIEWER_LISTS) ?? "").split("\n").flatMap((line): [string, string[]][] => {
+    const at = line.indexOf(":"), logins = line.slice(at + 1).split(/[\s,@]+/).filter(Boolean);
+    return at > 0 && logins.length ? [[line.slice(0, at).trim(), logins]] : [];
+  });
+}
+
+/** The picker of who `pr`'s repository lets be asked for a review, but its author and those asked already, at click `e`: the reviewer lists first, then GitHub's suggestions, filtered as typed; each one picked asked, the picker kept open for more. */
 async function pickReviewer(slug: string, pr: Pr, e: MouseEvent) {
   const [logins, suggested] = await busy(Promise.all([assignableOf(slug), suggestedOf(slug, pr.number)]));
   // asked once the picker asks them, not when GitHub answers: never asked twice
   const asked = new Set([pr.author?.login ?? "", ...(pr.reviewRequests ?? []).map((r) => r.login ?? "")]);
   const first = suggested.filter((l) => logins.includes(l));
   const people = [...first, ...logins.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
-  const left = () => people.filter((l) => !asked.has(l));
+  // a list's row by its label, which holds a colon and spaces: no login does
+  const lists = new Map(
+    reviewerLists().map(([name, all]): [string, string[]] => {
+      const members = all.filter((l) => logins.includes(l));
+      return [`${name}: ${members.join(", ")}`, members];
+    }),
+  );
+  const left = () => [...[...lists].filter(([, members]) => members.some((l) => !asked.has(l))).map(([label]) => label), ...people.filter((l) => !asked.has(l))];
   if (!left().length) return say("No one else to ask for a review", true);
-  const ask = (login: string) => {
-    asked.add(login);
-    return ghApi(slug, "POST", `pulls/${pr.number}/requested_reviewers`, ["-f", `reviewers[]=${login}`]).then(
+  const ask = (name: string) => {
+    const who = (lists.get(name) ?? [name]).filter((l) => !asked.has(l));
+    who.forEach((l) => asked.add(l));
+    return ghApi(slug, "POST", `pulls/${pr.number}/requested_reviewers`, who.flatMap((l) => ["-f", `reviewers[]=${l}`])).then(
       () => refreshIfShown(slug, pr.number),
-      (err) => (asked.delete(login), toast("Not asked", HELP[String(err)] ?? String(err), "err")),
+      (err) => (who.forEach((l) => asked.delete(l)), toast("Not asked", HELP[String(err)] ?? String(err), "err")),
     );
   };
   pickNames({ title: "Ask for a review", icon: ICONS.user }, left, e.clientX, e.clientY, ask);

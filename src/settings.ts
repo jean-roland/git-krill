@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { fetchMinutes, foldToOneGroup, oneGroupOpen, openSettings, repo, run } from "./repo";
+import { REVIEWER_LISTS } from "./pr";
 import { $, ICONS, dateTimeText, h, ico, pickDir, say, showMenu, store, svg, toast } from "./ui";
 
 type Tools = { git: string; lfs: string; gh: string; lfsSetUp: boolean; lfsInUse: boolean; ghHosts: string[]; gitHelp: string };
@@ -80,6 +81,8 @@ export function renderSettings() {
     updateRow(),
     h("div", { className: "head", textContent: "Tabs" }),
     groupRow(),
+    h("div", { className: "head", textContent: "Pull requests" }),
+    reviewerListsRow(),
     h("div", { className: "head", textContent: "Editor and folders" }),
     editorRow(),
     openDirRow(),
@@ -153,6 +156,12 @@ function groupRow() {
     if (one.checked) foldToOneGroup();
   };
   return row("Groups", h("label", {}, one, " One group open at a time: opening one folds the others"));
+}
+
+function reviewerListsRow() {
+  const lists = h("textarea", { value: store(REVIEWER_LISTS) ?? "", placeholder: "radio: alice bob carol", spellcheck: false });
+  lists.onchange = () => (store(REVIEWER_LISTS, lists.value.trim()), say("Reviewer lists saved"));
+  return row("Reviewer lists", lists, hint("One a line: its name, a colon, then GitHub logins. A pull request's Add asks a whole list in one click."));
 }
 
 function editorRow() {

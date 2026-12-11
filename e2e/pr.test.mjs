@@ -473,9 +473,13 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 1);
     await k.click("#pr-page .reviewers .act", "×");
     await k.until(() => !document.querySelector("#pr-page .reviewers li"));
+    // a reviewer list of Settings comes first, its logins the repository lacks left out; picked, all its own are asked at once
+    await k.js(() => localStorage.setItem("reviewer-lists", "tide crew: reef nobody @tester"));
     await k.click("#pr-page .reviewers .act", "Add");
-    assert.equal(await picker(), "tester,reef");
-    await k.keys("\uE00C");
+    assert.equal(await picker(), "tide crew: reef, tester,tester,reef");
+    await k.click("#menu .menu-list button", "tide crew");
+    await k.until(() => document.getElementById("menu").hidden && document.querySelectorAll("#pr-page .reviewers li").length === 2);
+    assert.equal(acts().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=reef -f reviewers[]=tester");
     assert.equal(reads(), read);
 
     // its branch made from main, not on #7's: nothing to stack it on
@@ -499,6 +503,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.until(() => document.getElementById("pr").hidden);
   } finally {
     writeFileSync(prs, was);
+    await k.js(() => localStorage.removeItem("reviewer-lists"));
     for (const f of ["stacks.json", "stack-7.json", "stack-8.json", "stack-10.json", "suggested-8.json"]) rmSync(join(gh, f), { force: true });
     // the list asked again: #10 gone, #8 a draft again, for the next tests
     await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");

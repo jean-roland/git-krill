@@ -68,12 +68,12 @@ else if (cmd === "api" && sub === "graphql") {
   process.stdout.write(lines.slice((page - 1) * per, page * per).map((l) => `${l}\n`).join(""));
 } else if (cmd === "api" && args.includes("user")) console.log("krill-e2e");
 else if (cmd === "api" && args.some((a) => a.endsWith("/requested_reviewers"))) {
-  // a reviewer asked (POST) or no longer (DELETE): the pull request's reviewRequests in prs.json
+  // reviewers asked (POST) or no longer (DELETE): the pull request's reviewRequests in prs.json
   const n = args.find((a) => a.startsWith("repos/")).split("/")[4];
-  const login = args.find((a, i) => args[i - 1] === "-f" && a.startsWith("reviewers[]=")).slice("reviewers[]=".length);
+  const logins = args.filter((a, i) => args[i - 1] === "-f" && a.startsWith("reviewers[]=")).map((a) => a.slice("reviewers[]=".length));
   const prs = JSON.parse(read("prs.json")), pr = prs.find((p) => String(p.number) === n);
-  pr.reviewRequests = (pr.reviewRequests ?? []).filter((r) => r.login !== login);
-  if (args.includes("POST")) pr.reviewRequests.push({ login });
+  pr.reviewRequests = (pr.reviewRequests ?? []).filter((r) => !logins.includes(r.login));
+  if (args.includes("POST")) pr.reviewRequests.push(...logins.map((login) => ({ login })));
   writeFileSync(join(dir, "prs.json"), JSON.stringify(prs));
 } else if (cmd === "api" && args.includes("POST") && args.some((a) => /^repos\/[^/]+\/[^/]+\/stacks/.test(a))) {
   // stacks: made of -F pull_requests[]=N bottom first (stacks), topped (stacks/<n>/add), emptied (stacks/<n>/unstack); kept in stacks.json and as each one's GraphQL stack-<N>.json
