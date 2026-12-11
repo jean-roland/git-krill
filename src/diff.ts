@@ -626,6 +626,16 @@ export const cancelOpen = () => void openSeq++;
 /** Whether two versions are known to be one: a binary's or a big file's text is empty, it tells nothing. */
 const alike = (a: Blob, b: Blob) => a.text === b.text && a.exists === b.exists && a.binary === b.binary && a.large === b.large && a.lfs === b.lfs && !a.binary && !a.large;
 
+/** The bar's path of the open diff: a rename's two names, then a commit's range or a WIP change's side, staged or unstaged (an All files entry has no change). */
+function paintDiffPath() {
+  const d = diffFile;
+  if (!d) return;
+  let side = "";
+  if (d.c) side = `  ·  ${d.c.parents[0] ? short(d.c.parents[0]) : "root"}..${short(d.c.hash)}`;
+  else if (d.kind === "staged" || d.f.code) side = `  ·  ${d.kind}`;
+  $("diff-path").replaceChildren(...(d.orig.lfs || d.mod.lfs ? [lfsChip()] : []), (d.f.old ? `${d.f.old} → ${d.f.path}` : d.f.path) + side);
+}
+
 export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistory = false) {
   const seq = ++openSeq;
   await loadMonaco();
@@ -655,11 +665,7 @@ export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistor
   diffFile = { kind, f, c, orig, mod, dirty: false, full: false, same: !sub && (!f.code || alike(orig, mod)), sub, ids };
   if (fresh) $("diff").classList.add("blank");
   $("diff").hidden = false;
-  // a commit's range, else the side of a WIP change: staged, or unstaged (an All files entry has no change)
-  let side = "";
-  if (c) side = `  ·  ${c.parents[0] ? short(c.parents[0]) : "root"}..${short(c.hash)}`;
-  else if (kind === "staged" || f.code) side = `  ·  ${kind}`;
-  $("diff-path").replaceChildren(...(orig.lfs || mod.lfs ? [lfsChip()] : []), (f.old ? `${f.old} → ${f.path}` : f.path) + side);
+  paintDiffPath();
   // set again once the text is in the editor: an image, a binary file or a submodule has none
   $("diff-editable").hidden = $("diff-save").hidden = true;
   paintAlsoUnstaged();
@@ -1803,6 +1809,8 @@ export async function reloadDiff(row = -1) {
   else if (back) d.f = { path: f.path, old: null, code: "" };
   // a commit's sides never change, the uncommitted row of a file history aside; an All files entry reads its file again below
   else if (kind === "commit" && d.c?.hash !== "WORKTREE") return paintOpenButton();
+  // changed or changed back, an All files entry gains or loses its side
+  paintDiffPath();
   if (d.sub) {
     const sub = await submoduleChange(d.kind, d.f, d.c).catch(() => d.sub);
     if (diffFile !== d || JSON.stringify(sub) === JSON.stringify(d.sub)) return;
@@ -1882,8 +1890,8 @@ export async function closeDiff(force = false) {
   // no way back to a page once its diff is closed
   followed.length = 0;
   $("diff").hidden = true;
-  // the history's file view keeps this bar: its versions are not editable
-  $("diff-editable").hidden = $("diff-save").hidden = true;
+  // the history's file view keeps this bar: its versions are not editable, nor staged
+  $("diff-editable").hidden = $("diff-save").hidden = $("diff-also").hidden = true;
   dropModels();
   markOpenFile();
 }
