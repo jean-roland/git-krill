@@ -396,12 +396,15 @@ fn rewrite(repo: &str, target: &str, change: Change) -> Result<String, String> {
     let path = if shared { git(repo, &["rev-list", "--parents", "-1", "HEAD"])? } else { git(repo, &["rev-list", "--parents", "--topo-order", "--reverse", "--ancestry-path", &format!("{t}..HEAD")])? };
     let moved: Vec<&str> = path.lines().filter_map(|l| l.split_whitespace().next()).collect();
     let tips = git(repo, &["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads"])?;
-    // the target's branches follow it, but for a new commit only the branch it goes on
-    let follows = |name: &str| match change {
-        Change::Commit(b, _) => name == format!("refs/heads/{b}"),
-        _ => true,
+    // in a working set, every branch on these commits follows them; elsewhere HEAD's only, as a rebase moves it, the others with rebase.updateRefs
+    let all_follow = on_working_set(repo)? || git(repo, &["config", "--bool", "rebase.updateRefs"]).is_ok_and(|v| v.trim() == "true");
+    let head_ref = git(repo, &["symbolic-ref", "-q", "HEAD"]).map(|r| r.trim().to_string()).ok();
+    let follows = |tip: &str, name: &str| {
+        // the target's branches follow it, but for a new commit only the branch it goes on
+        let on_path = moved.contains(&tip) || (tip == t && !matches!(change, Change::Commit(b, _) if name != format!("refs/heads/{b}")));
+        on_path && (all_follow || head_ref.as_deref() == Some(name))
     };
-    let branches: Vec<(&str, &str)> = tips.lines().filter_map(|l| l.split_once(' ')).filter(|(tip, name)| moved.contains(tip) || (*tip == t && follows(name))).collect();
+    let branches: Vec<(&str, &str)> = tips.lines().filter_map(|l| l.split_once(' ')).filter(|(tip, name)| follows(tip, name)).collect();
     if let Some((b, folder)) = held_elsewhere(repo, &branches.iter().map(|(_, name)| *name).collect::<Vec<_>>())? {
         return Err(format!("{b} is checked out in the worktree {folder}: its commits cannot move from here"));
     }
@@ -655,6 +658,32 @@ mod tests {
                 // nothing moved
                 assert_eq!(show(&repo, &["log", "--format=%s", "one"]), "one\nbase");
                 assert_eq!(show(&repo, &["status", "--porcelain"]), "M  two.txt");
+            }
+        });
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn outside_a_working_set_only_heads_branch_follows() {
+        let repo = fixture("follow");
+        on_runtime({
+            let repo = repo.clone();
+            move || {
+                // a backup of one stays where it is, as a rebase leaves it
+                show(&repo, &["branch", "backup", "one"]);
+                let was = show(&repo, &["rev-parse", "backup"]);
+                std::fs::write(format!("{repo}/one.txt"), "1\n1b\n").unwrap();
+                show(&repo, &["add", "one.txt"]);
+                amend_into(&repo, "one", "").unwrap();
+                assert_eq!(show(&repo, &["rev-parse", "backup"]), was);
+                assert_eq!(show(&repo, &["show", "one:one.txt"]), "1\n1b");
+                // with rebase.updateRefs it follows, as that rebase moves it
+                show(&repo, &["config", "rebase.updateRefs", "true"]);
+                show(&repo, &["branch", "-f", "backup", "one"]);
+                std::fs::write(format!("{repo}/one.txt"), "1\n1b\n1c\n").unwrap();
+                show(&repo, &["add", "one.txt"]);
+                amend_into(&repo, "one", "").unwrap();
+                assert_eq!(show(&repo, &["rev-parse", "backup"]), show(&repo, &["rev-parse", "one"]));
             }
         });
         let _ = std::fs::remove_dir_all(&repo);
