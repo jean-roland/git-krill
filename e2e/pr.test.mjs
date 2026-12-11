@@ -585,25 +585,38 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
 test("Settings make a reviewer list for an organization of gh's account, its members added from a picker kept open, one taken off, the list deleted", async () => {
   const names = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join());
   const chips = () => k.js(() => [...document.querySelectorAll("#settings-box .rl-chip")].map((c) => c.textContent).join());
-  writeFileSync(join(gh, "orgs.json"), JSON.stringify(["tidal"]));
+  writeFileSync(join(gh, "orgs.json"), JSON.stringify(["tidal", "reef-co"]));
   try {
     await k.click("#settings-btn");
     await k.click("#settings-box button", "New list");
     // a dialog: the account's organizations, not the account itself; a name; reviewers from the organization's members and Copilot
     await k.until(() => document.querySelector("#dialog select"));
-    assert.equal(await k.js(() => [...document.querySelectorAll("#dialog option")].map((o) => o.textContent).join()), "tidal");
-    await k.js(() => {
-      const org = document.querySelector("#dialog select");
-      org.value = [...org.options].find((o) => o.textContent === "tidal").value;
-    });
+    assert.equal(await k.js(() => [...document.querySelectorAll("#dialog option")].map((o) => o.textContent).join()), "tidal,reef-co");
+    const pickOrg = (name) =>
+      k.js((name) => {
+        const org = document.querySelector("#dialog select");
+        org.value = [...org.options].find((o) => o.textContent === name).value;
+        org.dispatchEvent(new Event("change"));
+      }, name);
+    const addReef = async () => {
+      await k.click("#dialog button", "Add reviewer");
+      await k.until(() => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew");
+      await k.click("#menu .menu-list button", "reef");
+      await k.keys("\uE00C");
+      await k.until(() => document.querySelector("#dialog .rl-chip")?.textContent === "reef");
+    };
     await k.type("#dialog input", "crew");
+    await addReef();
+    // another organization: the first one's members go
+    await pickOrg("reef-co");
+    await k.until(() => !document.querySelector("#dialog .rl-chip"));
+    await pickOrg("tidal");
     await k.click("#dialog button", "Add reviewer");
     await k.until(() => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew");
     assert.equal(await names(), "octo,reef,tester,Copilot");
     assert.equal(await k.js(() => [...document.querySelectorAll("#menu .menu-group")].map((g) => g.textContent).join()), "tidal");
-    await k.click("#menu .menu-list button", "reef");
     await k.keys("\uE00C");
-    await k.until(() => document.querySelector("#dialog .rl-chip")?.textContent === "reef");
+    await addReef();
     await k.click("#dialog button.primary", "Create");
     await k.until(() => [...document.querySelectorAll("#settings-box .rl-head b")].some((b) => b.textContent === "tidal/crew"));
     // in Settings, the list's own Add reviewer: the members kept show at once, gh's new answer then redraws them

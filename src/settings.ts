@@ -201,17 +201,22 @@ async function newList(paint: () => void) {
   // the server too, when gh knows several
   const label = (o: { host: string; owner: string }) => (hosts.length > 1 ? `${o.owner} · ${o.host}` : o.owner);
   const org = h("select");
+  // the reviewers picked so far: one organization's members, gone with another organization
+  const logins: string[] = [], people = h("div");
+  const paintPeople = (): void => void people.replaceChildren(peopleOf(logins, (l) => (logins.splice(logins.indexOf(l), 1), paintPeople())));
+  const forget = () => ((logins.length = 0), paintPeople());
   const paintOrgs = () => {
     const was = org.selectedOptions[0]?.textContent;
     org.replaceChildren(...owners().map((o, i) => h("option", { value: String(i), textContent: label(o), selected: label(o) === was })));
+    // the one picked left gh's new answer: another shows
+    if (was !== undefined && org.selectedOptions[0]?.textContent !== was) forget();
   };
+  org.onchange = forget;
   await busy(Promise.all(hosts.map(async (host) => byHost.set(host, await ownersOf(host, (fresh) => (byHost.set(host, fresh), paintOrgs()))))));
   if (!owners().length) return say("No organization to pick: gh lists none for the accounts it is signed in with", true);
   paintOrgs();
   const name = h("input", { spellcheck: false, placeholder: "The list's name" });
-  const logins: string[] = [], people = h("div");
   const owner = () => owners()[Number(org.value)];
-  const paintPeople = (): void => void people.replaceChildren(peopleOf(logins, (l) => (logins.splice(logins.indexOf(l), 1), paintPeople())));
   const join = (login: string) => (logins.includes(login) || logins.push(login), paintPeople());
   const add = smallButton("rl-add", ICONS.a, "Add reviewer", (e) => addReviewers(e, { ...owner(), name: name.value.trim() || "the new list" }, logins, join));
   const create = () => {
