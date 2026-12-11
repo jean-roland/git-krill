@@ -90,7 +90,8 @@ fn raw(repo: &str, c: &str) -> Result<Raw, String> {
     Ok(Raw {
         tree: field("tree ").pop().ok_or(format!("{c} has no tree"))?,
         parents: field("parent "),
-        author: [("GIT_AUTHOR_NAME", name.to_string()), ("GIT_AUTHOR_EMAIL", email.to_string()), ("GIT_AUTHOR_DATE", date.to_string())],
+        // "@": seconds since 1970 however few, as git reads a raw date
+        author: [("GIT_AUTHOR_NAME", name.to_string()), ("GIT_AUTHOR_EMAIL", email.to_string()), ("GIT_AUTHOR_DATE", format!("@{date}"))],
         encoding: field("encoding ").pop().unwrap_or_default(),
         message: bytes[split..].to_vec(),
     })
@@ -797,6 +798,24 @@ mod tests {
                 assert_eq!(show(&repo, &["branch", "--show-current"]), "one");
                 assert_eq!(show(&repo, &["branch", "--list", BRANCH]), "");
                 assert_eq!(show(&repo, &["status", "--porcelain"]), "");
+            }
+        });
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn an_old_author_date_is_kept() {
+        let repo = fixture("date");
+        on_runtime({
+            let repo = repo.clone();
+            move || {
+                // a day after 1970: too few digits for git to read as seconds without "@"
+                std::fs::write(format!("{repo}/one.txt"), "old\n").unwrap();
+                assert!(Command::new("git").current_dir(&repo).args(["commit", "-qam", "old"]).env("GIT_AUTHOR_DATE", "@86400 +0000").status().unwrap().success());
+                std::fs::write(format!("{repo}/one.txt"), "old\nnew\n").unwrap();
+                show(&repo, &["add", "one.txt"]);
+                amend_into(&repo, "one", "").unwrap();
+                assert_eq!(show(&repo, &["log", "-1", "--format=%at %s", "one"]), "86400 old");
             }
         });
         let _ = std::fs::remove_dir_all(&repo);
