@@ -430,13 +430,30 @@ const PICK_MAX = 10;
 
 /** A menu under `title` of `names` at (`x`, `y`), a field on top filtering them as typed: `pick` gets the one clicked, or the first left on Enter. */
 export function pickName(title: MenuItem, names: string[], x: number, y: number, pick: (name: string) => unknown) {
-  const field = h("input", { className: "ask menu-filter", placeholder: `Filter ${names.length} names`, spellcheck: false, onclick: (e: Event) => e.stopPropagation() });
-  const list = h("div", { className: "menu-list" });
-  const shown = () => names.filter((n) => n.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, PICK_MAX);
-  const choose = (name: string) => {
+  openPicker(title, () => names, x, y, (name) => {
     $("menu").hidden = true;
     pick(name);
-  };
+  });
+}
+
+/** As pickName, the menu kept open for the next pick: `names` asked again after each one, the menu closed once none is left. */
+export function pickNames(title: MenuItem, names: () => string[], x: number, y: number, pick: (name: string) => unknown) {
+  const { field, list, paint } = openPicker(title, names, x, y, (name) => {
+    pick(name);
+    if (!names().length) return void ($("menu").hidden = true);
+    field.value = "";
+    paint();
+    field.focus();
+  });
+  // a click on a name keeps the menu, as one in the field does
+  list.onclick = (e) => e.stopPropagation();
+}
+
+/** The menu of pickName and pickNames: `choose` gets the name clicked, or the first shown on Enter. */
+function openPicker(title: MenuItem, names: () => string[], x: number, y: number, choose: (name: string) => void) {
+  const field = h("input", { className: "ask menu-filter", placeholder: `Filter ${names().length} names`, spellcheck: false, onclick: (e: Event) => e.stopPropagation() });
+  const list = h("div", { className: "menu-list" });
+  const shown = () => names().filter((n) => n.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, PICK_MAX);
   const paint = () => list.replaceChildren(...shown().map((n) => h("button", { textContent: n, onclick: () => choose(n) })));
   field.oninput = paint;
   field.onkeydown = (e) => {
@@ -449,6 +466,7 @@ export function pickName(title: MenuItem, names: string[], x: number, y: number,
   paint();
   placeMenu(x, y);
   field.focus();
+  return { field, list, paint };
 }
 
 /** The rows of a menu; an entry with items shows them beside it on hover. */

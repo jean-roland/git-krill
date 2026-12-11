@@ -462,10 +462,19 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.keys("\uE007");
     await k.until(() => document.querySelector("#pr-page .reviewers li")?.textContent === "reef review requested ×");
     assert.deepEqual(acts().slice(-2), ["api --hostname github.invalid -X DELETE repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=krill-e2e", "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=reef"]);
+    // the picker stays for the next one, through the page's refresh, its field emptied; the last one asked closes it
+    assert.equal(await picker(), "tester");
+    assert.ok(await k.js(() => document.activeElement === document.querySelector("#menu .menu-filter") && !document.activeElement.value));
+    await k.click("#menu .menu-list button", "tester");
+    await k.until(() => document.getElementById("menu").hidden && document.querySelectorAll("#pr-page .reviewers li").length === 2);
     // the repository's users read once, however many pickers open
     const reads = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => l.includes("assignableUsers")).length, read = reads();
+    await k.click("#pr-page .reviewers .act", "×");
+    await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 1);
+    await k.click("#pr-page .reviewers .act", "×");
+    await k.until(() => !document.querySelector("#pr-page .reviewers li"));
     await k.click("#pr-page .reviewers .act", "Add");
-    assert.equal(await picker(), "tester");
+    assert.equal(await picker(), "tester,reef");
     await k.keys("\uE00C");
     assert.equal(reads(), read);
 

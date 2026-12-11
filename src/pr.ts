@@ -4,7 +4,7 @@ import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
 import { Change, Commit, busy, commits, fakeCommit, findRef, gitOp, pushBranch, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
-import { $, ICONS, MenuItem, ask as askYes, copy, dateTimeText, dialog, esc, h, ico, keepingFocus, label, lineCounts, mod, openUrl, pickName, popup, sanitize, say, store, svg, toast } from "./ui";
+import { $, ICONS, MenuItem, ask as askYes, copy, dateTimeText, dialog, esc, h, ico, keepingFocus, label, lineCounts, mod, openUrl, pickName, pickNames, popup, sanitize, say, store, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string };
 export type Pr = {
@@ -1068,19 +1068,23 @@ function suggestedOf(slug: string, number: number) {
   return run<string>("gh", { args }, true).then((out) => out.split("\n").filter(Boolean), (): string[] => []);
 }
 
-/** The picker of who `pr`'s repository lets be asked for a review, but its author and those asked already, at click `e`: GitHub's suggestions first, filtered as typed; the one picked asked. */
+/** The picker of who `pr`'s repository lets be asked for a review, but its author and those asked already, at click `e`: GitHub's suggestions first, filtered as typed; each one picked asked, the picker kept open for more. */
 async function pickReviewer(slug: string, pr: Pr, e: MouseEvent) {
   const [logins, suggested] = await busy(Promise.all([assignableOf(slug), suggestedOf(slug, pr.number)]));
-  const askable = (l: string) => l !== pr.author?.login && !pr.reviewRequests?.some((r) => r.login === l);
-  const first = suggested.filter((l) => askable(l) && logins.includes(l));
-  const left = [...first, ...logins.filter((l) => askable(l) && !first.includes(l)).sort((a, b) => a.localeCompare(b))];
-  if (!left.length) return say("No one else to ask for a review", true);
-  const ask = (login: string) =>
-    ghApi(slug, "POST", `pulls/${pr.number}/requested_reviewers`, ["-f", `reviewers[]=${login}`]).then(
+  // asked once the picker asks them, not when GitHub answers: never asked twice
+  const asked = new Set([pr.author?.login ?? "", ...(pr.reviewRequests ?? []).map((r) => r.login ?? "")]);
+  const first = suggested.filter((l) => logins.includes(l));
+  const people = [...first, ...logins.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
+  const left = () => people.filter((l) => !asked.has(l));
+  if (!left().length) return say("No one else to ask for a review", true);
+  const ask = (login: string) => {
+    asked.add(login);
+    return ghApi(slug, "POST", `pulls/${pr.number}/requested_reviewers`, ["-f", `reviewers[]=${login}`]).then(
       () => refreshIfShown(slug, pr.number),
-      (err) => toast("Not asked", HELP[String(err)] ?? String(err), "err"),
+      (err) => (asked.delete(login), toast("Not asked", HELP[String(err)] ?? String(err), "err")),
     );
-  pickName({ title: "Ask for a review", icon: ICONS.user }, left, e.clientX, e.clientY, ask);
+  };
+  pickNames({ title: "Ask for a review", icon: ICONS.user }, left, e.clientX, e.clientY, ask);
 }
 
 /** The picker of the branches `pr` could merge into instead, at click `e`, filtered as typed: the one picked made its base. */
