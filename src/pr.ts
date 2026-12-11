@@ -706,8 +706,8 @@ async function underOf(pr: Pr, p: Pulls) {
 // a review's word on the reviewers card, and its class
 const SAID: Record<string, [string, string]> = { APPROVED: ["approved", "good"], CHANGES_REQUESTED: ["requested changes", "bad"], COMMENTED: ["commented", "dim"], DISMISSED: ["dismissed", "dim"] };
 
-/** The reviewers card of `pr`: the ones still asked, a user's request removable, the `bots` asked, then the others' last review, each one askable again; Add asks one more. */
-function reviewersCard(pr: Pr, reviews: Review[], bots: string[]) {
+/** The reviewers card of `pr`: the ones still asked, a user's request removable, the `bots` asked, then the others' last review, each one askable again; Add asks one more, Approve approves as account `me`. */
+function reviewersCard(pr: Pr, reviews: Review[], bots: string[], me: string) {
   // gh lists an asked bot with no name, or as its app: the bots' own rows say it
   const asked = (pr.reviewRequests ?? []).filter((r) => (r.login || r.name) && !isCopilot(r.login ?? "")), last = new Map<string, string>();
   // a reply is a COMMENTED review: it keeps the approval or change request before it, as on the server
@@ -731,7 +731,10 @@ function reviewersCard(pr: Pr, reviews: Review[], bots: string[]) {
   ];
   // Add's argument: the reviews shown, [login, state], and the bots asked
   const arg = JSON.stringify({ reviewed, bots });
-  return `<div class="card reviewers"><div class="who">Reviewers <a class="act" data-act="add-reviewer" data-arg="${esc(arg)}">Add</a></div>${rows.length ? `<ul>${rows.join("")}</ul>` : ""}</div>`;
+  // GitHub refuses an approval from the author or on a draft; one already standing needs none
+  const canApprove = me && me !== pr.author?.login && !pr.isDraft && !reviewed.some(([login, state]) => login === me && state === "APPROVED");
+  const approve = canApprove ? ` <a class="act" data-act="approve">Approve</a>` : "";
+  return `<div class="card reviewers"><div class="who">Reviewers <a class="act" data-act="add-reviewer" data-arg="${esc(arg)}">Add</a>${approve}</div>${rows.length ? `<ul>${rows.join("")}</ul>` : ""}</div>`;
 }
 
 /** A Markdown renderer as the server's, its links made absolute from `base`. */
@@ -797,7 +800,7 @@ async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, un
     checksCard(pr),
     stackCard(pr, stack),
     stackOnCard(stack, under),
-    reviewersCard(pr, reviews, bots),
+    reviewersCard(pr, reviews, bots, me),
     `<div class="card"><div class="who">${who(pr.author)} opened · ${when(pr.createdAt)}${edit(pr.author, pr.body, `pulls/${pr.number}`)}</div>${md(pr.body || "*No description provided.*")}</div>`,
     ...items.map(([, x]) => x),
     mergeCard(pr, mergeState, stack),
@@ -1036,6 +1039,9 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
         await ghApi(slug, "DELETE", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]);
         break;
       // their review stays on the server; the card shows them asked again
+      case "approve":
+        await run("gh", { args: ["pr", "review", n, "--approve", "-R", slug] });
+        break;
       case "rerequest":
         await (isCopilot(arg) ? askCopilot(slug, n) : ghApi(slug, "POST", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]));
         break;

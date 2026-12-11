@@ -582,6 +582,27 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
   }
 });
 
+test("Approve approves another's pull request from its reviewers card, then leaves it; a draft has none", async () => {
+  const was = readFileSync(join(gh, "pulls-7-reviews.json"), "utf8");
+  const approve = () => k.js(() => [...document.querySelectorAll("#pr-page .reviewers .act")].some((a) => a.textContent === "Approve"));
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
+    await k.until(() => document.querySelector("#pr-page .reviewers"));
+    assert.ok(!(await approve()));
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    await k.until(() => [...document.querySelectorAll("#pr-page .reviewers .act")].some((a) => a.textContent === "Approve"));
+    await k.click("#pr-page .reviewers .act", "Approve");
+    await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "krill-e2e approved ↻"));
+    assert.ok(!(await approve()));
+    assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("pr review 7 --approve -R github.invalid/krill/tides\n"));
+  } finally {
+    writeFileSync(join(gh, "pulls-7-reviews.json"), was);
+    await k.click("#pr-refresh");
+    await k.until(() => ![...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent.startsWith("krill-e2e")));
+    await k.keys("\uE00C");
+  }
+});
+
 test("Settings make a reviewer list for an organization of gh's account, its members added from a picker kept open, one taken off, the list deleted", async () => {
   const names = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join());
   const chips = () => k.js(() => [...document.querySelectorAll("#settings-box .rl-chip")].map((c) => c.textContent).join());

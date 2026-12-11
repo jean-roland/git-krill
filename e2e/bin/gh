@@ -177,6 +177,10 @@ else if (cmd === "api" && args.some((a) => a.endsWith("/requested_reviewers"))) 
   const prs = JSON.parse(read("prs.json")), pr = prs.find((p) => String(p.number) === args[2]);
   pr.isDraft = args.includes("--undo");
   writeFileSync(join(dir, "prs.json"), JSON.stringify(prs));
+} else if (cmd === "pr" && sub === "review") {
+  // an approval, as the signed-in account
+  const path = `pulls-${args[2]}-reviews.json`;
+  writeFileSync(join(dir, path), JSON.stringify([...JSON.parse(read(path, "[]")), { id: Date.now(), user: { login: "krill-e2e" }, body: "", state: "APPROVED", submitted_at: "2026-01-06T10:00:00Z" }]));
 } else if (cmd === "pr" && sub === "create") {
   appendFileSync(join(dir, "created"), `${JSON.stringify(args.slice(2))}\n`);
   console.log("https://github.invalid/krill/tides/pull/9");
