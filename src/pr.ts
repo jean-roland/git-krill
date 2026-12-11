@@ -1111,17 +1111,35 @@ function saveList(host: string, owner: string, name: string, logins: string[]) {
   toast(`Reviewer list ${owner}/${name} ${at < 0 ? "saved" : "updated"}`, logins.join(", "), "info");
 }
 
-/** The owners a reviewer list can serve on `host`: the account gh is signed in with, then its organizations; none when gh cannot say. */
-export async function ownersOf(host: string) {
-  const ask = (path: string, jq: string) => run<string>("gh", { args: ["api", "--hostname", host, path, "--jq", jq] }, true).then((out) => out.split("\n").filter(Boolean), (): string[] => []);
-  const [me, orgs] = await Promise.all([ask("user", ".login"), ask("user/orgs", ".[].login")]);
-  return [...me, ...orgs];
+/** The logins kept under `key` across runs, at once, while `ask` asks gh again: `fresh` gets its answer when it differs from them; with none kept, its answer. A failed ask leaves the kept ones. */
+function keptLogins(key: string, ask: () => Promise<string[]>, fresh: (logins: string[]) => void): Promise<string[]> {
+  const kept = store(`gh-logins:${key}`);
+  const asking = ask().then(
+    (logins) => {
+      const json = JSON.stringify(logins);
+      if (json === kept) return logins;
+      store(`gh-logins:${key}`, json);
+      if (kept) fresh(logins);
+      return logins;
+    },
+    (): string[] => (kept ? JSON.parse(kept) : []),
+  );
+  return kept ? Promise.resolve(JSON.parse(kept)) : asking;
 }
 
-/** The members of organization `owner` on `host`; none for a user, or when gh cannot say. */
-export function membersOf(host: string, owner: string) {
-  const args = ["api", "--paginate", "--hostname", host, `orgs/${owner}/members`, "--jq", ".[].login"];
-  return run<string>("gh", { args }, true).then((out) => out.split("\n").filter(Boolean), (): string[] => []);
+// gh's answer at `path` on `host`, one login a line as `jq` prints them
+const loginsAt = (host: string, path: string, jq: string, more: string[] = []) => run<string>("gh", { args: ["api", ...more, "--hostname", host, path, "--jq", jq] }, true).then((out) => out.split("\n").filter(Boolean));
+
+/** The owners a reviewer list can serve on `host`: the account gh is signed in with, then its organizations; the ones kept at once, `fresh` getting gh's new answer. */
+export function ownersOf(host: string, fresh: (owners: string[]) => void) {
+  // a token without the organizations' scope still has its own account
+  const ask = () => Promise.all([loginsAt(host, "user", ".login"), loginsAt(host, "user/orgs", ".[].login").catch((): string[] => [])]).then(([me, orgs]) => [...me, ...orgs]);
+  return keptLogins(`owners:${host}`, ask, fresh);
+}
+
+/** The members of organization `owner` on `host`, the ones kept at once, `fresh` getting gh's new answer; none for a user. */
+export function membersOf(host: string, owner: string, fresh: (members: string[]) => void) {
+  return keptLogins(`members:${host}/${owner}`, () => loginsAt(host, `orgs/${owner}/members`, ".[].login", ["--paginate"]), fresh);
 }
 
 /** The picker of who `pr`'s repository `slug` lets be asked for a review, but its author and those asked already, at click `e`: the reviewer lists first, then GitHub's suggestions, filtered as typed; each one picked asked, the picker kept open for more, under them an item saving the reviewers on the card as a list. The `reviewed`, login to review state, are greyed and skipped by the lists. */

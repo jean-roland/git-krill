@@ -193,14 +193,22 @@ function peopleOf(logins: string[], leave: (login: string) => void) {
 /** The New list dialog: one of the owners the accounts gh is signed in with can pick, a name, and its reviewers; `paint` shows the list once made. */
 async function newList(paint: () => void) {
   const hosts = (checked?.tools ?? (await checkTools())).ghHosts.map((x) => x.split(" ")[0]);
-  const owners = (await busy(Promise.all(hosts.map(async (host) => (await ownersOf(host)).map((owner) => ({ host, owner })))))).flat();
-  if (!owners.length) return say("No organization to pick: sign gh in first, with gh auth login", true);
+  // each server's owners: the kept ones at once, gh's new answer redrawn in place
+  const byHost = new Map<string, string[]>();
+  const owners = () => hosts.flatMap((host) => (byHost.get(host) ?? []).map((owner) => ({ host, owner })));
   // the server too, when gh knows several
   const label = (o: { host: string; owner: string }) => (hosts.length > 1 ? `${o.owner} · ${o.host}` : o.owner);
-  const org = h("select", {}, ...owners.map((o, i) => h("option", { value: String(i), textContent: label(o) })));
+  const org = h("select");
+  const paintOrgs = () => {
+    const was = org.selectedOptions[0]?.textContent;
+    org.replaceChildren(...owners().map((o, i) => h("option", { value: String(i), textContent: label(o), selected: label(o) === was })));
+  };
+  await busy(Promise.all(hosts.map(async (host) => byHost.set(host, await ownersOf(host, (fresh) => (byHost.set(host, fresh), paintOrgs()))))));
+  if (!owners().length) return say("No organization to pick: sign gh in first, with gh auth login", true);
+  paintOrgs();
   const name = h("input", { spellcheck: false, placeholder: "The team's name" });
   const logins: string[] = [], people = h("div");
-  const owner = () => owners[Number(org.value)];
+  const owner = () => owners()[Number(org.value)];
   const paintPeople = (): void => void people.replaceChildren(peopleOf(logins, (l) => (logins.splice(logins.indexOf(l), 1), paintPeople())));
   const join = (login: string) => (logins.includes(login) || logins.push(login), paintPeople());
   const add = smallButton("rl-add", ICONS.a, "Add reviewer", (e) => addReviewers(e, { ...owner(), name: name.value.trim() || "the new list" }, logins, join));
@@ -226,10 +234,13 @@ async function newList(paint: () => void) {
 async function addReviewers(e: MouseEvent, l: { host: string; owner: string; name: string }, has: string[], add: (login: string) => void) {
   // the window's click closes menus: this one may open before the click gets there
   e.stopPropagation();
-  const members = [...(await busy(membersOf(l.host, l.owner))), COPILOT], added = new Set(has);
+  // the members kept at once; gh's new answer redraws the picker
+  let repaint = () => {};
+  let members = [...(await busy(membersOf(l.host, l.owner, (fresh) => ((members = [...fresh, COPILOT]), repaint())))), COPILOT];
+  const added = new Set(has);
   const other: MenuItem = ["Other login…", () => askName("GitHub login", "", add), "Someone the organization does not list, or a user's own repositories"];
   const pick = (login: string) => (added.add(login), add(login));
-  pickNames({ title: `Add to ${l.owner}/${l.name}`, icon: ICONS.user }, { names: () => members.filter((m) => !added.has(m)), why: () => "", foot: () => [other], pick }, e.clientX, e.clientY);
+  repaint = pickNames({ title: `Add to ${l.owner}/${l.name}`, icon: ICONS.user }, { names: () => members.filter((m) => !added.has(m)), why: () => "", foot: () => [other], pick }, e.clientX, e.clientY);
 }
 
 function editorRow() {

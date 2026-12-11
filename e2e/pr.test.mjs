@@ -585,10 +585,11 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
     await k.until(() => document.querySelector("#dialog .rl-chip")?.textContent === "reef");
     await k.click("#dialog button.primary", "Create");
     await k.until(() => [...document.querySelectorAll("#settings-box .rl-head b")].some((b) => b.textContent === "tidal/crew"));
-    // in Settings, the list's own Add reviewer
+    // in Settings, the list's own Add reviewer: the members kept show at once, gh's new answer then redraws them
+    writeFileSync(join(gh, "members-tidal.json"), JSON.stringify(["octo", "reef", "tester", "wave"]));
     await k.click("#settings-box .rl button", "Add reviewer");
     const shows = (want) => k.until((want) => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew" && [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join() === want, want);
-    await shows("octo,tester,Copilot");
+    await shows("octo,tester,wave,Copilot");
     // a name picked shows its ✓ a moment, then leaves; the picker stays, and Other login… adds someone else
     await k.js(() => {
       window.picked = [];
@@ -596,7 +597,7 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
     });
     await k.click("#menu .menu-list button", "tester");
     await k.until(() => window.picked.join() === "tester");
-    await shows("octo,Copilot");
+    await shows("octo,wave,Copilot");
     await k.click("#menu .menu-foot button", "Other login…");
     await k.type("#menu input.ask", "coral");
     await k.keys("\uE007");
@@ -611,6 +612,7 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
     assert.equal(await k.js(() => localStorage.getItem("reviewer-lists")), "[]");
   } finally {
     rmSync(join(gh, "orgs.json"), { force: true });
+    rmSync(join(gh, "members-tidal.json"), { force: true });
     await k.js(() => localStorage.removeItem("reviewer-lists"));
     // a menu, then a dialog, closed if left open
     await k.keys("\uE00C");

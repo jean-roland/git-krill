@@ -441,7 +441,7 @@ export function pickName(title: MenuItem, names: string[], x: number, y: number,
   openPicker(title, { names: () => names, why: () => "", foot: () => [], pick: choose }, x, y);
 }
 
-/** As pickName, the menu kept open for the next pick, its field emptied, the name picked shown done a moment before it leaves: closed once `p` has no name left to pick and no item under them. */
+/** As pickName, the menu kept open for the next pick, its field emptied, the name picked shown done a moment before it leaves: closed once `p` has no name left to pick and no item under them. Returns a repaint, for names that changed meanwhile. */
 export function pickNames(title: MenuItem, p: Picks, x: number, y: number) {
   const pick = (name: string, row?: HTMLElement) => {
     if (row?.classList.contains("picked")) return;
@@ -459,6 +459,7 @@ export function pickNames(title: MenuItem, p: Picks, x: number, y: number) {
   const { field, list, paint } = openPicker(title, { ...p, pick }, x, y);
   // a click on a name keeps the menu, as one in the field does
   list.onclick = (e) => e.stopPropagation();
+  return paint;
 }
 
 /** The menu of pickName and pickNames at (`x`, `y`): `p.pick` gets the name clicked, or the first one shown that is not greyed on Enter. */
