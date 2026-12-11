@@ -1123,7 +1123,6 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
   // asked once the picker asks them, not when GitHub answers: never asked twice
   const asked = new Set([pr.author?.login ?? "", ...(pr.reviewRequests ?? []).map((r) => r.login ?? "")]);
   // asked again, a reviewer's approval or change request shows as a request only
-  const why = (name: string) => (reviewed.has(name) ? `Reviewed already: ${SAID[reviewed.get(name)!]?.[0] ?? "commented"}` : "");
   const askable = (l: string) => !asked.has(l) && !reviewed.has(l);
   const first = suggested.filter((l) => logins.includes(l));
   const people = [...first, ...logins.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
@@ -1137,7 +1136,12 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
         return [`${l.owner}/${l.name}: ${members.join(", ")}`, members];
       }),
   );
-  const left = () => [...[...lists].filter(([, members]) => members.some(askable)).map(([label]) => label), ...people.filter((l) => !asked.has(l))];
+  const why = (name: string) => {
+    const members = lists.get(name);
+    if (members) return members.some(askable) ? "" : "Everyone on it is asked or has reviewed already";
+    return reviewed.has(name) ? `Reviewed already: ${SAID[reviewed.get(name)!]?.[0] ?? "commented"}` : "";
+  };
+  const left = () => [...lists.keys(), ...people.filter((l) => !asked.has(l))];
   // the card's reviewers, the author aside: asked, or reviewed and not asked again
   const onCard = () => [...new Set([...asked, ...reviewed.keys()])].filter((l) => l && l !== pr.author?.login);
   const foot = (): MenuItem[] => {

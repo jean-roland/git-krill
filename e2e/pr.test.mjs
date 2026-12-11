@@ -530,12 +530,15 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef approved ↻"));
     await k.click("#pr-page .reviewers .act", "Add");
-    const rows = await k.until(() => !document.getElementById("menu").hidden && [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n"));
-    assert.equal(rows, "krill/crew: reef, tester\nreef (Reviewed already: approved)\ntester");
+    const rows = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n"));
+    await k.until(() => !document.getElementById("menu").hidden && document.querySelector("#menu .menu-list button"));
+    assert.equal(await rows(), "krill/crew: reef, tester\nreef (Reviewed already: approved)\ntester");
     // the list asks tester alone; reef, greyed, is all that is left, and saving the card's reviewers
     await k.click("#menu .menu-list button", "krill/crew");
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 3);
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
+    // everyone on it asked or reviewed: the list stays, greyed
+    assert.equal(await rows(), "krill/crew: reef, tester (Everyone on it is asked or has reviewed already)\nreef (Reviewed already: approved)");
     // saved under the name of a list, it updates that one in its place
     await k.click("#menu .menu-foot button", "Save the 3 reviewers as a list…");
     await k.type("#menu input.ask", "crew");
