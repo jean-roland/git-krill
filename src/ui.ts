@@ -480,8 +480,12 @@ function openPicker(title: MenuItem, p: Picks, x: number, y: number) {
   };
   field.oninput = paint;
   field.onkeydown = (e) => {
-    const first = list.querySelector<HTMLElement>("button:not(.off, .picked)");
-    if (e.key === "Enter" && first) p.pick(first.textContent!, first);
+    // a name just picked is still on its way out: the rows under it are the last filter's
+    if (e.key !== "Enter" || list.querySelector(".picked")) return;
+    const typed = field.value.trim().toLowerCase(), rows = [...list.querySelectorAll<HTMLElement>("button:not(.off)")];
+    // the first row whose own name matches: a list found by a member's name comes after that member
+    const first = rows.find((b) => b.textContent!.toLowerCase().includes(typed)) ?? rows[0];
+    if (first) p.pick(first.textContent!, first);
   };
   menuFrom = undefined;
   fillMenu($("menu"), [title]);

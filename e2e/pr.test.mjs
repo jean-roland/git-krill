@@ -541,13 +541,13 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     assert.equal(await k.js(() => document.querySelector("#menu .menu-list button").title), "reef, tester, Copilot");
     await k.type("#menu .menu-filter", "tester");
     await k.until(() => [...document.querySelectorAll("#menu .menu-list > *")].map((e) => e.textContent).join() === "Lists,krill/crew,krill,tester");
-    await k.js(() => {
-      const filter = document.querySelector("#menu .menu-filter");
-      filter.value = "";
-      filter.dispatchEvent(new Event("input"));
-    });
-    await k.until(() => document.querySelectorAll("#menu .menu-list button").length === 4);
-    // the list asks tester, and Copilot through its own endpoint, then on the card; reef, who reviewed, is skipped
+    // Enter asks the one named, not the list found by their name; a second Enter at once, the row under them neither
+    const press = [{ type: "keyDown", value: "\uE007" }, { type: "keyUp", value: "\uE007" }];
+    await k.cmd("POST", "actions", { actions: [{ type: "key", id: "keyboard", actions: [...press, ...press] }] });
+    await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 3);
+    assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
+    assert.ok(!readFileSync(join(gh, "calls"), "utf8").includes("copilot-code-review"));
+    // the list then asks Copilot alone, through its own endpoint, then on the card; reef, who reviewed, is skipped
     await k.click("#menu .menu-list button", "krill/crew");
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].map((l) => l.textContent).join("\n") === "krill-e2e review requested ×\ntester review requested ×\nCopilot review requested\nreef approved ↻");
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
