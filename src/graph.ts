@@ -1106,7 +1106,7 @@ function commitMenu(e: MouseEvent, c: Commit) {
       [`Rebase ${branch} onto this commit`, () => gitOp("rebase", c.hash)],
       [`Interactive rebase ${branch} onto this commit`, () => openRebase(c.hash, ontoRange(c.hash), short(c.hash))],
     ];
-  const [newBranch, newTag] = createItems(c.hash);
+  const [newBranch, newTag] = createActions(c.hash);
   popup(e, [
     { title: `${short(c.hash)} ${c.subject}`, icon: ICONS.commit },
     ["Checkout (detached)", () => gitOp("checkout", c.hash)],
@@ -1118,10 +1118,10 @@ function commitMenu(e: MouseEvent, c: Commit) {
     ...(resettable ? ([[`Reset ${branch} to this commit`, resetItems(c.hash)]] as MenuItem[]) : []),
     ...(mine && !isHead(c) && !set ? ([[range ? `Interactive rebase of the ${range.length} commits above` : "Interactive rebase from here", () => openRebase(c.hash, range)]] as MenuItem[]) : []),
     null,
-    newBranch,
+    ["Create branch here", newBranch],
     ["Create worktree from this commit", () => createWorktree("", c.hash)],
     ["Revert commit", () => gitOp("revert", c.hash)],
-    newTag,
+    ["Create tag here", newTag],
     null,
     ["Copy commit SHA", () => copy(c.hash)],
     ...(remote ? ([[`Copy link to commit on ${remote}`, async () => copy(`${await webUrl(remote)}/commit/${c.hash}`)]] as MenuItem[]) : []),
@@ -1198,11 +1198,12 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
   const sameOn = remote ? "" : ([upRemote, ...refs.remotes].find((r) => r && findRef(`refs/remotes/${r}/${name}`)?.hash === sha) ?? "");
   const [rem, remBranch] = remote ? splitRemote(name) : [sameOn, name];
   // a remote branch checks out as the local one following it, else the one of its name
-  const local = remote ? localOf(name) : name, [newBranch, newTag] = createItems(sha);
+  const local = remote ? localOf(name) : name, [newBranch, newTag] = createActions(sha);
   // Pull and Push: the checked out branch's as on the toolbar; another local one's by name, its pull a fast-forward only
   let sync: MenuItem[] = [];
   if (current) sync = [["Pull", pull], ["Push", push], ["Push to…", () => pushTo(name)], null];
   else if (!remote) sync = [pullItem(name, up, ref?.track ?? ""), ["Push", () => pushBranch(name)], ["Push to…", () => pushTo(name)], null];
+  const copyName = () => copy(remote ? remBranch : name);
   return [
     { title: name, icon: ICONS.branch },
     ...refMenu(name, remote),
@@ -1210,10 +1211,15 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
     null,
     ...sync,
     // the commit's own actions (reset, revert) are on its row
-    newBranch,
-    // git checks a branch out in one worktree only: a busy one starts a new branch from its tip
-    ["Create worktree from this branch", () => (local === status?.branch || worktreeOf(local) ? createWorktree("", sha, local) : createWorktree(local))],
-    newTag,
+    [
+      "Create",
+      [
+        ["Branch here", newBranch],
+        // git checks a branch out in one worktree only: a busy one starts a new branch from its tip
+        ["Worktree from this branch", () => (local === status?.branch || worktreeOf(local) ? createWorktree("", sha, local) : createWorktree(local))],
+        ["Tag here", newTag],
+      ],
+    ],
     null,
     ...(remote ? [] : ([["Rename", () => askName("New branch name", name, (n) => gitOp("branch-rename", [name, n]))]] as MenuItem[])),
     // is_merged tests against the upstream, wherever it is
@@ -1228,8 +1234,8 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
     null,
     ...prItems(name, remote, sha),
     null,
-    ["Copy branch name", () => copy(remote ? remBranch : name)],
-    ...(rem ? ([[`Copy link to branch on ${rem}`, async () => copy(`${await webUrl(rem)}/tree/${remBranch}`)]] as MenuItem[]) : []),
+    // one copy item stays in the menu itself
+    rem ? ["Copy", [["Branch name", copyName], [`Link to branch on ${rem}`, async () => copy(`${await webUrl(rem)}/tree/${remBranch}`)]]] : ["Copy branch name", copyName],
   ];
 }
 
@@ -1414,9 +1420,10 @@ function resetItems(sha: string): MenuItem[] {
   ];
 }
 
-const createItems = (sha: string): MenuItem[] => [
-  ["Create branch here", () => askName("New branch name", "", (n) => gitOp("branch-create", [n, sha]))],
-  ["Create tag here", () => askName("Tag name", "", (n) => gitOp("tag-create", [n, sha]))],
+// a new branch and a new tag at `sha`, each named in the menu
+const createActions = (sha: string) => [
+  () => askName("New branch name", "", (n) => gitOp("branch-create", [n, sha])),
+  () => askName("Tag name", "", (n) => gitOp("tag-create", [n, sha])),
 ];
 
 /** Mark the commits matching the search box; non-matching rows dim. */

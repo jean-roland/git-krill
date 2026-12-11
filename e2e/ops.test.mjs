@@ -42,6 +42,22 @@ test("a branch's menu shows over the column grips and the toasts", async () => {
   await k.until(() => !document.querySelector(".menu:not([hidden])"));
 });
 
+test("a branch's Create submenu starts a branch at its tip, checked out", async () => {
+  const repo = `${dir}/tidepool`;
+  await k.menu('#sidebar [data-key="local"] .item', "main");
+  await k.click("#menu button", "Create");
+  await k.click("#submenu button", "Branch here");
+  await k.type("#menu input.ask", "json-copy");
+  await enter();
+  await k.until((name) => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].some((e) => e.textContent.includes(name)), "json-copy");
+  assert.equal(git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "main"));
+  assert.equal(git(repo, "branch", "--show-current").trim(), "json-copy");
+  git(repo, "checkout", "-q", "main");
+  git(repo, "branch", "-D", "json-copy");
+  await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  await k.until((name) => ![...document.querySelectorAll('#sidebar [data-key="local"] .item')].some((e) => e.textContent.includes(name)), "json-copy");
+});
+
 test("the checked out branch's Delete local is greyed, saying why", async () => {
   await k.menu('#sidebar [data-key="local"] .item', "main");
   const [off, why] = await k.js(() => {
