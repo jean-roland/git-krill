@@ -206,7 +206,7 @@ async function newList(paint: () => void) {
   await busy(Promise.all(hosts.map(async (host) => byHost.set(host, await ownersOf(host, (fresh) => (byHost.set(host, fresh), paintOrgs()))))));
   if (!owners().length) return say("No organization to pick: sign gh in first, with gh auth login", true);
   paintOrgs();
-  const name = h("input", { spellcheck: false, placeholder: "The team's name" });
+  const name = h("input", { spellcheck: false, placeholder: "The list's name" });
   const logins: string[] = [], people = h("div");
   const owner = () => owners()[Number(org.value)];
   const paintPeople = (): void => void people.replaceChildren(peopleOf(logins, (l) => (logins.splice(logins.indexOf(l), 1), paintPeople())));
