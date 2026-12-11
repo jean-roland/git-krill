@@ -331,10 +331,14 @@ body.home main { grid-template-columns: 1fr; }
 .set-row { display: grid; grid-template-columns: 160px 1fr; gap: 14px; align-items: baseline; padding: 7px 0; }
 .set-label { color: var(--dim); }
 .set-row input:not([type="checkbox"]) { width: 100%; }
-.set-row textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; padding: 4px 8px; }
-/* a text area's baseline is its last line: its label goes by its first */
-.set-row:has(textarea) { align-items: start; }
-.set-row:has(textarea) .set-label { padding-top: 5px; }
+/* a reviewer list: its name and Delete, then its reviewers and Add reviewer */
+.rl-lists { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.rl { align-self: stretch; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.rl-head { display: flex; align-items: center; justify-content: space-between; }
+.rl-people { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.rl-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 10px; border-radius: 12px; background: var(--raised); font-size: 13px; }
+.rl-chip button { padding: 2px 4px; border: none; background: none; line-height: 0; color: var(--dim); }
+.rl-chip svg { width: 11px; height: 11px; }
 /* a commit needs them */
 .set-row input:invalid { border-color: var(--del); box-shadow: 0 0 0 1px var(--del); }
 .set-hint { display: block; margin-top: 3px; color: var(--dim); }

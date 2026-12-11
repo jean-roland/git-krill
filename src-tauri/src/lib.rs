@@ -1296,7 +1296,11 @@ fn gh_run(dir: &str, args: &[&str], wait: Option<std::time::Duration>) -> Result
 fn gh_output(dir: &str, args: &[&str], wait: Option<std::time::Duration>) -> Result<Output, String> {
     let started = std::time::Instant::now();
     let mut gh = command("gh");
-    gh.current_dir(dir).args(args).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1").env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    // from no repository, as Settings: where krill runs, its api calls need none
+    if !dir.is_empty() {
+        gh.current_dir(dir);
+    }
+    gh.args(args).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1").env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // the git it runs (pr checkout) asks through krill's dialog, off the terminal
     askpass::env(&mut gh, true);
     #[cfg(unix)]

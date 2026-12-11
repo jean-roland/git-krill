@@ -102,6 +102,8 @@ export async function launch(repo, more = {}, home = mkdtempSync(join(tmpdir(), 
     MESA_SHADER_CACHE_DISABLE: "true",
     // no update check against GitHub: a test sets its own answer
     KRILL_UPDATE_URL: "",
+    // e2e/bin's gh, run from no repository, answers from the one beside `repo`
+    E2E_GH: repo ? join(repo, "..", "gh") : "",
     ...more,
   };
   // a display and ports of its own: test files run side by side

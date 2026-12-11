@@ -471,7 +471,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.click("#menu .menu-foot button", "Save the 2 reviewers as a list…");
     await k.type("#menu input.ask", "tide crew");
     await k.keys("\uE007");
-    assert.equal(await k.until(() => localStorage.getItem("reviewer-lists")), "krill/tide crew: reef tester");
+    assert.deepEqual(JSON.parse(await k.until(() => localStorage.getItem("reviewer-lists"))), [{ host: "github.invalid", owner: "krill", name: "tide crew", logins: ["reef", "tester"] }]);
     // the repository's users read once, however many pickers open
     const reads = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => l.includes("assignableUsers")).length, read = reads();
     await k.click("#pr-page .reviewers .act", "×");
@@ -524,8 +524,9 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
   const asks = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => l.includes(" -X POST ") && l.includes("/requested_reviewers"));
   writeFileSync(join(gh, "pulls-8-reviews.json"), JSON.stringify([{ id: 81, user: { login: "reef" }, body: "", state: "APPROVED", submitted_at: "2026-01-05T10:00:00Z" }]));
   try {
-    // edited in Settings: its logins the repository lacks left out, another organization's list not shown
-    await k.js(() => localStorage.setItem("reviewer-lists", "krill/crew: reef nobody @tester\nreef-co/crew: tester"));
+    // its logins the repository lacks left out, another organization's list not shown
+    const crew = { host: "github.invalid", owner: "krill", name: "crew", logins: ["reef", "nobody", "tester"] }, other = { host: "github.invalid", owner: "reef-co", name: "crew", logins: ["tester"] };
+    await k.js((lists) => localStorage.setItem("reviewer-lists", lists), JSON.stringify([crew, other]));
     await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef approved"));
     await k.click("#pr-page .reviewers .act", "Add");
@@ -538,7 +539,7 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     await k.click("#menu .menu-foot button", "Save the 3 reviewers as a list…");
     await k.type("#menu input.ask", "crew");
     await k.keys("\uE007");
-    assert.equal(await k.until(() => localStorage.getItem("reviewer-lists").includes("krill-e2e") && localStorage.getItem("reviewer-lists")), "krill/crew: krill-e2e tester reef\nreef-co/crew: tester");
+    assert.deepEqual(JSON.parse(await k.until(() => localStorage.getItem("reviewer-lists").includes("krill-e2e") && localStorage.getItem("reviewer-lists"))), [{ ...crew, logins: ["krill-e2e", "tester", "reef"] }, other]);
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
   } finally {
     writeFileSync(prs, was);
@@ -548,6 +549,47 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 1);
     await k.keys("\uE00C");
     await k.until(() => document.getElementById("pr").hidden);
+  }
+});
+
+test("Settings make a reviewer list for an organization of gh's account, its members added from a picker kept open or by login, one taken off, the list deleted", async () => {
+  const names = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join());
+  const chips = () => k.js(() => [...document.querySelectorAll("#settings-box .rl-chip")].map((c) => c.textContent).join());
+  writeFileSync(join(gh, "orgs.json"), JSON.stringify(["tidal"]));
+  try {
+    await k.click("#settings-btn");
+    await k.click("#settings-box button", "New list");
+    // the account first, then its organizations
+    await k.until(() => document.querySelector("#menu .menu-title")?.textContent === "New list for");
+    assert.equal(await names(), "krill-e2e,tidal");
+    await k.click("#menu .menu-list button", "tidal");
+    await k.type("#menu input.ask", "crew");
+    await k.keys("");
+    await k.until(() => [...document.querySelectorAll("#settings-box .rl-head b")].some((b) => b.textContent === "tidal/crew"));
+    await k.click("#settings-box .rl button", "Add reviewer");
+    await k.until(() => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew");
+    assert.equal(await names(), "octo,reef,tester");
+    await k.click("#menu .menu-list button", "reef");
+    await k.click("#menu .menu-list button", "tester");
+    assert.equal(await names(), "octo");
+    await k.click("#menu .menu-foot button", "Other login…");
+    await k.type("#menu input.ask", "coral");
+    await k.keys("");
+    await k.until(() => [...document.querySelectorAll("#settings-box .rl-chip")].map((c) => c.textContent).join() === "reef,tester,coral");
+    await k.click('#settings-box .rl-chip button[title="Take reef off the list"]');
+    await k.until(() => [...document.querySelectorAll("#settings-box .rl-chip")].length === 2);
+    assert.equal(await chips(), "tester,coral");
+    assert.deepEqual(JSON.parse(await k.js(() => localStorage.getItem("reviewer-lists"))), [{ host: "github.com", owner: "tidal", name: "crew", logins: ["tester", "coral"] }]);
+    await k.click("#settings-box .rl-head button", "Delete");
+    await k.click("#dialog button.primary", "Delete");
+    await k.until(() => !document.querySelector("#settings-box .rl"));
+    assert.equal(await k.js(() => localStorage.getItem("reviewer-lists")), "[]");
+  } finally {
+    rmSync(join(gh, "orgs.json"), { force: true });
+    await k.js(() => localStorage.removeItem("reviewer-lists"));
+    await k.keys("");
+    await k.keys("", "w");
+    await k.until(() => document.getElementById("settings").hidden);
   }
 });
 

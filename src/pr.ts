@@ -1072,27 +1072,45 @@ function suggestedOf(slug: string, number: number) {
   return run<string>("gh", { args }, true).then((out) => out.split("\n").filter(Boolean), (): string[] => []);
 }
 
-// the reviewer lists of Settings, as typed there: one a line, its name, a colon, then logins
-export const REVIEWER_LISTS = "reviewer-lists";
+// a reviewer list: the logins one pick asks for a review on the repositories of GitHub owner `owner` (an organization or a user) on server `host`
+export type ReviewerList = { host: string; owner: string; name: string; logins: string[] };
+// the reviewer lists, a JSON array of ReviewerList
+const REVIEWER_LISTS = "reviewer-lists";
 
-/** The reviewer lists of Settings for GitHub owner `owner`: [name, logins], a name as owner/name for that owner's repositories only; lines without a colon or a login skipped. */
-function reviewerLists(owner: string) {
-  return (store(REVIEWER_LISTS) ?? "").split("\n").flatMap((line): [string, string[]][] => {
-    const at = line.indexOf(":"), name = line.slice(0, at).trim(), logins = line.slice(at + 1).split(/[\s,@]+/).filter(Boolean);
-    // GitHub's owner names ignore case
-    const scope = name.includes("/") ? name.slice(0, name.indexOf("/")).toLowerCase() : owner.toLowerCase();
-    return at > 0 && logins.length && scope === owner.toLowerCase() ? [[name, logins]] : [];
-  });
+/** The reviewer lists, made in Settings or saved from the reviewer picker; none when the store holds something else. */
+export function reviewerLists(): ReviewerList[] {
+  try {
+    const lists = JSON.parse(store(REVIEWER_LISTS) ?? "[]");
+    return Array.isArray(lists) ? lists : [];
+  } catch {
+    return [];
+  }
 }
 
-/** Reviewer list `name` of GitHub owner `owner` made of `logins`, in place of the one of that name: owner/name unless `name` holds an owner already. */
-function saveList(owner: string, name: string, logins: string[]) {
-  if (name.includes(":")) return say("A list's name holds no colon", true);
-  const full = name.includes("/") ? name : `${owner}/${name}`, lines = (store(REVIEWER_LISTS) ?? "").split("\n").filter((l) => l.trim());
-  const at = lines.findIndex((l) => l.slice(0, l.indexOf(":")).trim().toLowerCase() === full.toLowerCase());
-  lines.splice(at < 0 ? lines.length : at, at < 0 ? 0 : 1, `${full}: ${logins.join(" ")}`);
-  store(REVIEWER_LISTS, lines.join("\n"));
-  say(`${at < 0 ? "Saved" : "Updated"} reviewer list ${full}: ${logins.join(", ")}`);
+export const setReviewerLists = (lists: ReviewerList[]) => store(REVIEWER_LISTS, JSON.stringify(lists));
+
+// GitHub's owner names ignore case
+const sameOwner = (l: ReviewerList, host: string, owner: string) => l.host === host && l.owner.toLowerCase() === owner.toLowerCase();
+
+/** Reviewer list `name` of `owner` on `host` made of `logins`, in place of the one of that name. */
+function saveList(host: string, owner: string, name: string, logins: string[]) {
+  const lists = reviewerLists(), at = lists.findIndex((l) => sameOwner(l, host, owner) && l.name === name);
+  lists.splice(at < 0 ? lists.length : at, at < 0 ? 0 : 1, { host, owner, name, logins });
+  setReviewerLists(lists);
+  say(`${at < 0 ? "Saved" : "Updated"} reviewer list ${owner}/${name}: ${logins.join(", ")}`);
+}
+
+/** The owners a reviewer list can serve on `host`: the account gh is signed in with, then its organizations; none when gh cannot say. */
+export async function ownersOf(host: string) {
+  const ask = (path: string, jq: string) => run<string>("gh", { args: ["api", "--hostname", host, path, "--jq", jq] }, true).then((out) => out.split("\n").filter(Boolean), (): string[] => []);
+  const [me, orgs] = await Promise.all([ask("user", ".login"), ask("user/orgs", ".[].login")]);
+  return [...me, ...orgs];
+}
+
+/** The members of organization `owner` on `host`; none for a user, or when gh cannot say. */
+export function membersOf(host: string, owner: string) {
+  const args = ["api", "--paginate", "--hostname", host, `orgs/${owner}/members`, "--jq", ".[].login"];
+  return run<string>("gh", { args }, true).then((out) => out.split("\n").filter(Boolean), (): string[] => []);
 }
 
 /** The picker of who `pr`'s repository `slug` lets be asked for a review, but its author and those asked already, at click `e`: the reviewer lists first, then GitHub's suggestions, filtered as typed; each one picked asked, the picker kept open for more, under them an item saving the reviewers on the card as a list. The `reviewed`, login to review state, are greyed and skipped by the lists. */
@@ -1106,18 +1124,20 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
   const first = suggested.filter((l) => logins.includes(l));
   const people = [...first, ...logins.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
   // a list's row by its label, which holds a colon and spaces: no login does
-  const owner = slug.split("/")[1];
+  const [host, owner] = slug.split("/");
   const lists = new Map(
-    reviewerLists(owner).map(([name, all]): [string, string[]] => {
-      const members = all.filter((l) => logins.includes(l));
-      return [`${name}: ${members.join(", ")}`, members];
-    }),
+    reviewerLists()
+      .filter((l) => sameOwner(l, host, owner))
+      .map((l): [string, string[]] => {
+        const members = l.logins.filter((x) => logins.includes(x));
+        return [`${l.owner}/${l.name}: ${members.join(", ")}`, members];
+      }),
   );
   const left = () => [...[...lists].filter(([, members]) => members.some(askable)).map(([label]) => label), ...people.filter((l) => !asked.has(l))];
   // the card's reviewers, the author aside: asked, or reviewed and not asked again
   const onCard = () => [...new Set([...asked, ...reviewed.keys()])].filter((l) => l && l !== pr.author?.login);
   const foot = (): MenuItem[] => {
-    const all = onCard(), save = (name: string) => saveList(owner, name, all);
+    const all = onCard(), save = (name: string) => saveList(host, owner, name, all);
     return all.length ? [[`Save the ${plural(all.length, "reviewer")} as a list…`, () => askName("List name: one of the same name is updated", "", save), "Next time, one pick asks them all"]] : [];
   };
   if (left().every(why) && !foot().length) return say("No one else to ask for a review", true);

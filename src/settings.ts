@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
-import { fetchMinutes, foldToOneGroup, oneGroupOpen, openSettings, repo, run } from "./repo";
-import { REVIEWER_LISTS } from "./pr";
-import { $, ICONS, dateTimeText, h, ico, pickDir, say, showMenu, store, svg, toast } from "./ui";
+import { busy, fetchMinutes, foldToOneGroup, oneGroupOpen, openSettings, repo, run } from "./repo";
+import { ReviewerList, membersOf, ownersOf, reviewerLists, setReviewerLists } from "./pr";
+import { $, ICONS, MenuItem, ask, askName, dateTimeText, h, ico, pickDir, pickName, pickNames, say, showMenu, store, svg, toast } from "./ui";
 
 type Tools = { git: string; lfs: string; gh: string; lfsSetUp: boolean; lfsInUse: boolean; ghHosts: string[]; gitHelp: string };
 // the last answer, asked again on the background fetch's rhythm: once a run while it is off
@@ -158,10 +158,56 @@ function groupRow() {
   return row("Groups", h("label", {}, one, " One group open at a time: opening one folds the others"));
 }
 
+/** The reviewer lists, each with its reviewers to take off or add to and a Delete, then New list. */
 function reviewerListsRow() {
-  const lists = h("textarea", { value: store(REVIEWER_LISTS) ?? "", placeholder: "my-org/radio: alice bob carol", spellcheck: false });
-  lists.onchange = () => (store(REVIEWER_LISTS, lists.value.trim()), say("Reviewer lists saved"));
-  return row("Reviewer lists", lists, hint("Saved from a pull request's Add, with Save the reviewers as a list. Edit or delete them here, one a line: org/name, a colon, then GitHub logins. A name without org/ serves every repository."));
+  const box = h("div", { className: "rl-lists" });
+  // the list at `at` changed by `change`, or deleted when it gives null
+  const update = (at: number, change: (l: ReviewerList) => ReviewerList | null) => {
+    const lists = reviewerLists(), changed = change(lists[at]);
+    lists.splice(at, 1, ...(changed ? [changed] : []));
+    setReviewerLists(lists);
+    paint();
+  };
+  const chip = (at: number, login: string) => {
+    const off = h("button", { title: `Take ${login} off the list`, innerHTML: svg(ICONS.close), onclick: () => update(at, (l) => ({ ...l, logins: l.logins.filter((x) => x !== login) })) });
+    return h("span", { className: "rl-chip" }, login, off);
+  };
+  const listBox = (l: ReviewerList, at: number) => {
+    const drop = () => ask(`Delete reviewer list ${l.owner}/${l.name}?`, "Delete").then((ok) => ok && update(at, () => null));
+    const head = h("div", { className: "rl-head" }, h("b", { textContent: `${l.owner}/${l.name}` }), h("button", { className: "set-again", innerHTML: `${svg(ICONS.trash)}Delete`, onclick: drop }));
+    const add = h("button", { className: "set-again", innerHTML: `${svg(ICONS.a)}Add reviewer`, onclick: (e: MouseEvent) => addReviewers(e, l, (login) => update(at, (x) => ({ ...x, logins: [...x.logins.filter((y) => y !== login), login] }))) });
+    return h("div", { className: "rl" }, head, h("div", { className: "rl-people" }, ...l.logins.map((login) => chip(at, login)), add));
+  };
+  const paint = (): void => box.replaceChildren(...reviewerLists().map(listBox), h("button", { className: "set-again", innerHTML: `${svg(ICONS.a)}New list`, onclick: (e: MouseEvent) => newList(e, paint) }));
+  paint();
+  return row("Reviewer lists", box, hint("A pull request's Add asks a whole list in one pick, on its organization's repositories. Add can also save a pull request's reviewers as a list."));
+}
+
+/** A new reviewer list: its organization picked among those of the accounts gh is signed in with, then its name asked; `paint` shows it. */
+async function newList(e: MouseEvent, paint: () => void) {
+  // the window's click closes menus: this one may open before the click gets there
+  e.stopPropagation();
+  const hosts = (checked?.tools ?? (await checkTools())).ghHosts.map((x) => x.split(" ")[0]);
+  const owners = (await busy(Promise.all(hosts.map(async (host) => (await ownersOf(host)).map((owner) => ({ host, owner })))))).flat();
+  if (!owners.length) return say("No organization to pick: sign gh in first, with gh auth login", true);
+  // the server too, when gh knows several
+  const label = (o: { host: string; owner: string }) => (hosts.length > 1 ? `${o.owner} · ${o.host}` : o.owner);
+  const create = (o: { host: string; owner: string }) => (name: string) => {
+    if (reviewerLists().some((l) => l.host === o.host && l.owner === o.owner && l.name === name)) return say(`${o.owner}/${name} exists already`, true);
+    setReviewerLists([...reviewerLists(), { ...o, name, logins: [] }]);
+    paint();
+  };
+  const pick = (picked: string) => askName("List name", "", create(owners.find((o) => label(o) === picked)!));
+  pickName({ title: "New list for", icon: ICONS.user }, owners.map(label), e.clientX, e.clientY, pick);
+}
+
+/** The picker of the members of list `l`'s organization at click `e`, kept open, each one picked given to `add`; Other login… for anyone else. */
+async function addReviewers(e: MouseEvent, l: ReviewerList, add: (login: string) => void) {
+  e.stopPropagation();
+  const members = await busy(membersOf(l.host, l.owner)), added = new Set(l.logins);
+  const other: MenuItem = ["Other login…", () => askName("GitHub login", "", add), "Someone the organization does not list, or a user's own repositories"];
+  const pick = (login: string) => (added.add(login), add(login));
+  pickNames({ title: `Add to ${l.owner}/${l.name}`, icon: ICONS.user }, { names: () => members.filter((m) => !added.has(m)), why: () => "", foot: () => [other], pick }, e.clientX, e.clientY);
 }
 
 function editorRow() {
