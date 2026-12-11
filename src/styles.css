@@ -1165,8 +1165,9 @@ svg.blame-av { cursor: pointer; }
 .menu button.off:has(.swatch) { opacity: 1; color: var(--dim); }
 /* inside its label, where it says {icon} */
 .menu button .ico.mid { margin: 0 2px; }
-.menu-title { display: flex; justify-content: center; align-items: center; gap: 7px; max-width: 380px; padding: 5px 14px 8px; margin-bottom: 4px; white-space: nowrap; font-weight: 700; color: var(--text); border-bottom: 1px solid var(--border); }
-.menu-title span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.menu-title { display: flex; justify-content: center; align-items: center; gap: 7px; padding: 5px 14px 8px; margin-bottom: 4px; white-space: nowrap; font-weight: 700; color: var(--text); border-bottom: 1px solid var(--border); }
+/* capped on its text: the title stays centred on a wider menu */
+.menu-title span { min-width: 0; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
 .menu-title .ico { color: var(--dim); }
 .menu-title .ico svg { width: 15px; height: 15px; }
 .menu button.sub::after { content: "›"; float: right; margin-left: 24px; color: var(--dim); }
