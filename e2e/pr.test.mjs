@@ -556,10 +556,11 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     const greyed = "krill/crew (Everyone on it is asked or has reviewed already)\nreef (Reviewed already: approved)";
     await k.until((greyed) => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n") === greyed, greyed);
     // saved under the name of a list, it updates that one in its place
-    await k.click("#menu .menu-foot button", "Save the 4 reviewers as a list…");
+    await k.click("#menu .menu-foot button", "Save the 3 reviewers as a list…");
     await k.type("#menu input.ask", "crew");
     await k.keys("\uE007");
-    assert.deepEqual(JSON.parse(await k.until(() => localStorage.getItem("reviewer-lists").includes("krill-e2e") && localStorage.getItem("reviewer-lists"))), [{ ...crew, logins: ["krill-e2e", "tester", "Copilot", "reef"] }, other]);
+    // only the names a list can ask: krill-e2e, asked but no user of the repository, is left out
+    assert.deepEqual(JSON.parse(await k.until(() => localStorage.getItem("reviewer-lists").includes('"Copilot","reef"') && localStorage.getItem("reviewer-lists"))), [{ ...crew, logins: ["tester", "Copilot", "reef"] }, other]);
     // asked again from its row, as on GitHub: reef shows as asked
     await k.click('#pr-page .reviewers .act[data-act="rerequest"]');
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef review requested ×"));

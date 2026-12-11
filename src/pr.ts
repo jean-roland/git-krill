@@ -1185,24 +1185,26 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
     return hasReviewed(name) ? `Reviewed already: ${SAID[reviewed.get(name)!]?.[0] ?? "commented"}` : "";
   };
   const left = () => [...lists.keys(), ...people.filter((l) => !asked.has(l))];
-  // the card's reviewers, the author aside: asked, or reviewed and not asked again
-  const onCard = () => [...new Set([...asked, ...reviewed.keys()])].filter((l) => l && l !== pr.author?.login);
+  // the card's reviewers a list can ask, the author aside: asked, or reviewed and not asked again; Copilot's app as Copilot
+  const onCard = () => [...new Set([...asked, ...reviewed.keys()].map(nameOf))].filter((l) => l !== pr.author?.login && logins.includes(l));
   const foot = (): MenuItem[] => {
-    const all = onCard(), save = (name: string) => saveList(host, owner, name, all);
-    return all.length ? [[`Save the ${plural(all.length, "reviewer")} as a list…`, () => askName("List name: one of the same name is updated", "", save), "Next time, one pick asks them all"]] : [];
+    // the card as it is when saved: a pick just made included
+    const n = onCard().length, save = (name: string) => saveList(host, owner, name, onCard());
+    return n ? [[`Save the ${plural(n, "reviewer")} as a list…`, () => askName("List name: one of the same name is updated", "", save), "Next time, one pick asks them all"]] : [];
   };
   if (left().every(why) && !foot().length) return say("No one else to ask for a review", true);
+  // `logins` asked by `request`: taken back if it fails, as the one request they rode in
+  const send = (logins: string[], request: Promise<unknown>) => {
+    logins.forEach((l) => asked.add(l));
+    request.then(
+      () => refreshIfShown(slug, pr.number),
+      (err) => (logins.forEach((l) => asked.delete(l)), toast("Not asked", HELP[String(err)] ?? String(err), "err")),
+    );
+  };
   const ask = (name: string) => {
     const who = (lists.get(name) ?? [name]).filter(askable), users = who.filter((l) => !isCopilot(l));
-    who.forEach((l) => asked.add(l));
-    const asks = [
-      ...(users.length ? [ghApi(slug, "POST", `pulls/${pr.number}/requested_reviewers`, users.flatMap((l) => ["-f", `reviewers[]=${l}`]))] : []),
-      ...(who.some(isCopilot) ? [askCopilot(slug, pr.number)] : []),
-    ];
-    return Promise.all(asks).then(
-      () => refreshIfShown(slug, pr.number),
-      (err) => (who.forEach((l) => asked.delete(l)), toast("Not asked", HELP[String(err)] ?? String(err), "err")),
-    );
+    if (users.length) send(users, ghApi(slug, "POST", `pulls/${pr.number}/requested_reviewers`, users.flatMap((l) => ["-f", `reviewers[]=${l}`])));
+    if (who.some(isCopilot)) send([COPILOT], askCopilot(slug, pr.number));
   };
   pickNames({ title: "Ask for a review", icon: ICONS.user }, { names: left, why, foot, pick: ask, group, tip: (name) => lists.get(name)?.join(", ") ?? "" }, e.clientX, e.clientY);
 }
