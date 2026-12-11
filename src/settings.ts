@@ -230,7 +230,7 @@ async function newList(paint: () => void) {
   name.focus();
 }
 
-/** The picker of the members of `l`'s organization and Copilot, but those in `has`, at click `e`: kept open, each one picked given to `add`. */
+/** The picker of the members of `l`'s organization and Copilot, but those in `has`, under the organization's name as the reviewer picker has them, at click `e`: kept open, each one picked given to `add`. */
 async function addReviewers(e: MouseEvent, l: { host: string; owner: string; name: string }, has: string[], add: (login: string) => void) {
   // the window's click closes menus: this one may open before the click gets there
   e.stopPropagation();
@@ -239,7 +239,7 @@ async function addReviewers(e: MouseEvent, l: { host: string; owner: string; nam
   let members = [...(await busy(membersOf(l.host, l.owner, (fresh) => ((members = [...fresh, COPILOT]), repaint())))), COPILOT];
   const added = new Set(has);
   const pick = (login: string) => (added.add(login), add(login));
-  repaint = pickNames({ title: `Add to ${l.owner}/${l.name}`, icon: ICONS.user }, { names: () => members.filter((m) => !added.has(m)), why: () => "", foot: () => [], pick }, e.clientX, e.clientY);
+  repaint = pickNames({ title: `Add to ${l.owner}/${l.name}`, icon: ICONS.user }, { names: () => members.filter((m) => !added.has(m)), why: () => "", foot: () => [], pick, group: () => l.owner }, e.clientX, e.clientY);
 }
 
 function editorRow() {

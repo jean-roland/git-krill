@@ -599,6 +599,7 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
     await k.click("#dialog button", "Add reviewer");
     await k.until(() => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew");
     assert.equal(await names(), "octo,reef,tester,Copilot");
+    assert.equal(await k.js(() => [...document.querySelectorAll("#menu .menu-group")].map((g) => g.textContent).join()), "tidal");
     await k.click("#menu .menu-list button", "reef");
     await k.keys("\uE00C");
     await k.until(() => document.querySelector("#dialog .rl-chip")?.textContent === "reef");
