@@ -828,11 +828,12 @@ export const amending = () => $("amend").classList.contains("on");
 // set while a commit, Continue or Skip runs, its refresh included: a second click or Ctrl+Enter meanwhile would find nothing left to do
 let committing = false;
 
-/** On a working set, the branch the next commit goes to: the one picked last while the working set has it, or before it is made; else the working set's first. */
+/** On a working set, the branch the next commit goes to: the one picked last while the working set has it, or a new one until its first commit makes it; else the working set's first. */
 export function commitTarget() {
   const picked = store(`commit-to:${repo}`) ?? "";
-  const made = refs.refs.some((r) => r.name === `refs/heads/${picked}`);
-  return setBranches.includes(picked) || (picked && !made) ? picked : (setBranches[0] ?? "");
+  // named with New branch… and not committed to yet: a branch deleted since is not made again
+  const isNew = !!picked && store(`commit-to-new:${repo}`) === picked && !refs.refs.some((r) => r.name === `refs/heads/${picked}`);
+  return setBranches.includes(picked) || isNew ? picked : (setBranches[0] ?? "");
 }
 
 /** The branches a working set commit may go to, and a new one. */
@@ -842,7 +843,7 @@ export function commitToMenu(e: MouseEvent) {
   menuUnder(e, [
     ...setBranches.map((x): MenuItem => [`${x}${x === to ? "  ✓" : ""}`, () => pick(x)]),
     null,
-    ["New branch…", () => askName("New branch name", "", pick), "A new branch from where the working set's branches start: its first commit joins the working set"],
+    ["New branch…", () => askName("New branch name", "", (b) => (store(`commit-to-new:${repo}`, b), pick(b))), "A new branch from where the working set's branches start: its first commit joins the working set"],
   ]);
 }
 
@@ -880,6 +881,8 @@ export async function commit() {
   const to = onWorkingSet() ? commitTarget() : "", amend = amending() && !to;
   if (($("commit-btn") as HTMLButtonElement).disabled) return;
   if (await (to ? commitOp("commit-to", [to, getMsg()]) : commitOp(amend ? "amend" : "commit", getMsg()))) {
+    // a new branch is made now
+    if (to) store(`commit-to-new:${repo}`, "");
     $("amend").classList.remove("on");
     setMsg("");
     // back to the graph, where the commit landed; unsaved edits keep their diff open
