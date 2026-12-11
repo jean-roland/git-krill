@@ -363,7 +363,7 @@ export function recordUndo(t: Tab, step: UndoStep) {
 }
 
 // the working set's branch is krill's own, merged from the others: they push and pull by themselves
-const SET_BRANCH = "krill/working-set";
+export const SET_BRANCH = "krill/working-set";
 const onSetBranch = (verb: string) => status?.branch === SET_BRANCH && (say(`${verb} the working set's branches from their own menus: ${SET_BRANCH} stays here`, true), true);
 
 export const pull = () => onSetBranch("Pull") || gitOp("pull", store("pull-mode") ?? "");

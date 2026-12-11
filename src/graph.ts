@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { layoutGraph } from "./core.js";
 import { closeRebase, ontoRange, openRebase, rebaseRange } from "./rebase";
-import { Change, Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, onWorkingSet, opInfo, WORKING_SET, openRepo, paintRepoName, pull, push, pushBranch, pushTo, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
+import { Change, Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, onWorkingSet, opInfo, WORKING_SET, SET_BRANCH, openRepo, paintRepoName, pull, push, pushBranch, pushTo, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
 import { $, COLORS, ICONS, MenuItem, ask, askName, basename, copy, dateTimeText, dialog, h, hideBanner, ico, input, mod, plural, popup, say, short, showBanner, showMenu, spriteId, store, svg, toast } from "./ui";
 import { dropTerm } from "./terminal";
 import { baseItems, closePr, everyonesCount, isMineOnly, mergedHeads, newPr, prBase, prChip, prCount, prItems, prOf, prRows, pullsHere, setPrBase, toggleMineOnly } from "./pr";
@@ -1325,6 +1325,8 @@ export function offerUncommit() {
   const t = toast(`${n} on the working set commit`, "On krill/working-set only: no branch of the working set has them.", "info", true);
   const back = async () => {
     t.dismiss();
+    // the toast outlives a checkout: the reset is for the working set's branch only, the commit still under HEAD
+    if (status?.branch !== SET_BRANCH || !inHistory(set, headHash())) return say("The working set is no longer checked out: nothing was changed", true);
     if (await gitOp("reset-soft", set)) setMsg(top.map((x) => x.subject).reverse().join("\n"));
   };
   t.el.querySelector(".t-body")!.append(h("div", { className: "t-actions" }, h("button", { textContent: "Back to staged changes", onclick: back })));
