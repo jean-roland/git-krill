@@ -534,7 +534,7 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     const rows = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n"));
     await k.until(() => !document.getElementById("menu").hidden && document.querySelector("#menu .menu-list button"));
     assert.equal(await rows(), "krill/crew: reef, tester, Copilot\nCopilot\nreef (Reviewed already: approved)\ntester");
-    // the list asks tester alone; reef, greyed, is all that is left, and saving the card's reviewers
+    // the list asks tester, and Copilot through its own endpoint; reef, who reviewed, is skipped
     await k.click("#menu .menu-list button", "krill/crew");
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 3);
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
@@ -568,22 +568,31 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
   try {
     await k.click("#settings-btn");
     await k.click("#settings-box button", "New list");
-    // the account first, then its organizations
-    await k.until(() => document.querySelector("#menu .menu-title")?.textContent === "New list for");
-    assert.equal(await names(), "krill-e2e,tidal");
-    await k.click("#menu .menu-list button", "tidal");
-    await k.type("#menu input.ask", "crew");
-    await k.keys("");
-    await k.until(() => [...document.querySelectorAll("#settings-box .rl-head b")].some((b) => b.textContent === "tidal/crew"));
-    await k.click("#settings-box .rl button", "Add reviewer");
+    // a dialog: the account first, then its organizations; a name; reviewers from the organization's members and Copilot
+    await k.until(() => document.querySelector("#dialog select"));
+    assert.equal(await k.js(() => [...document.querySelectorAll("#dialog option")].map((o) => o.textContent).join()), "krill-e2e,tidal");
+    await k.js(() => {
+      const org = document.querySelector("#dialog select");
+      org.value = [...org.options].find((o) => o.textContent === "tidal").value;
+    });
+    await k.type("#dialog input", "crew");
+    await k.click("#dialog button", "Add reviewer");
     await k.until(() => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew");
     assert.equal(await names(), "octo,reef,tester,Copilot");
     await k.click("#menu .menu-list button", "reef");
+    await k.keys("\uE00C");
+    await k.until(() => document.querySelector("#dialog .rl-chip")?.textContent === "reef");
+    await k.click("#dialog button.primary", "Create");
+    await k.until(() => [...document.querySelectorAll("#settings-box .rl-head b")].some((b) => b.textContent === "tidal/crew"));
+    // in Settings, the list's own Add reviewer, kept open, and Other login… for someone else
+    await k.click("#settings-box .rl button", "Add reviewer");
+    await k.until(() => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew");
+    assert.equal(await names(), "octo,tester,Copilot");
     await k.click("#menu .menu-list button", "tester");
     assert.equal(await names(), "octo,Copilot");
     await k.click("#menu .menu-foot button", "Other login…");
     await k.type("#menu input.ask", "coral");
-    await k.keys("");
+    await k.keys("\uE007");
     await k.until(() => [...document.querySelectorAll("#settings-box .rl-chip")].map((c) => c.textContent).join() === "reef,tester,coral");
     await k.click('#settings-box .rl-chip button[title="Take reef off the list"]');
     await k.until(() => [...document.querySelectorAll("#settings-box .rl-chip")].length === 2);
@@ -596,8 +605,10 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
   } finally {
     rmSync(join(gh, "orgs.json"), { force: true });
     await k.js(() => localStorage.removeItem("reviewer-lists"));
-    await k.keys("");
-    await k.keys("", "w");
+    // a menu, then a dialog, closed if left open
+    await k.keys("\uE00C");
+    await k.keys("\uE00C");
+    await k.keys("\uE009", "w");
     await k.until(() => document.getElementById("settings").hidden);
   }
 });

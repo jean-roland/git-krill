@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { busy, fetchMinutes, foldToOneGroup, oneGroupOpen, openSettings, repo, run } from "./repo";
 import { COPILOT, ReviewerList, membersOf, ownersOf, reviewerLists, setReviewerLists } from "./pr";
-import { $, ICONS, MenuItem, ask, askName, dateTimeText, h, ico, pickDir, pickName, pickNames, say, showMenu, store, svg, toast } from "./ui";
+import { $, ICONS, MenuItem, ask, askName, dateTimeText, h, hideDialog, ico, pickDir, pickNames, say, showDialog, showMenu, store, svg, toast } from "./ui";
 
 type Tools = { git: string; lfs: string; gh: string; lfsSetUp: boolean; lfsInUse: boolean; ghHosts: string[]; gitHelp: string };
 // the last answer, asked again on the background fetch's rhythm: once a run while it is off
@@ -158,7 +158,7 @@ function groupRow() {
   return row("Groups", h("label", {}, one, " One group open at a time: opening one folds the others"));
 }
 
-/** The reviewer lists, each with its reviewers to take off or add to and a Delete, then New list. */
+/** The reviewer lists, each with Add reviewer, Delete and its reviewers to take off, then New list. */
 function reviewerListsRow() {
   const box = h("div", { className: "rl-lists" });
   // the list at `at` changed by `change`, or deleted when it gives null
@@ -168,43 +168,65 @@ function reviewerListsRow() {
     setReviewerLists(lists);
     paint();
   };
-  const chip = (at: number, login: string) => {
-    const off = h("button", { title: `Take ${login} off the list`, innerHTML: svg(ICONS.close), onclick: () => update(at, (l) => ({ ...l, logins: l.logins.filter((x) => x !== login) })) });
-    return h("span", { className: "rl-chip" }, login, off);
-  };
   const listBox = (l: ReviewerList, at: number) => {
+    const join = (login: string) => update(at, (x) => ({ ...x, logins: [...x.logins.filter((y) => y !== login), login] }));
+    const leave = (login: string) => update(at, (x) => ({ ...x, logins: x.logins.filter((y) => y !== login) }));
     const drop = () => ask(`Delete reviewer list ${l.owner}/${l.name}?`, "Delete").then((ok) => ok && update(at, () => null));
-    const head = h("div", { className: "rl-head" }, h("b", { textContent: `${l.owner}/${l.name}` }), h("button", { className: "set-again", innerHTML: `${svg(ICONS.trash)}Delete`, onclick: drop }));
-    const add = h("button", { className: "set-again", innerHTML: `${svg(ICONS.a)}Add reviewer`, onclick: (e: MouseEvent) => addReviewers(e, l, (login) => update(at, (x) => ({ ...x, logins: [...x.logins.filter((y) => y !== login), login] }))) });
-    return h("div", { className: "rl" }, head, h("div", { className: "rl-people" }, ...l.logins.map((login) => chip(at, login)), add));
+    const head = h("div", { className: "rl-head" }, h("b", { textContent: `${l.owner}/${l.name}` }), smallButton("rl-add", ICONS.a, "Add reviewer", (e) => addReviewers(e, l, l.logins, join)), smallButton("rl-delete", ICONS.trash, "Delete", drop));
+    return h("div", { className: "rl" }, head, peopleOf(l.logins, leave));
   };
-  const paint = (): void => box.replaceChildren(...reviewerLists().map(listBox), h("button", { className: "set-again", innerHTML: `${svg(ICONS.a)}New list`, onclick: (e: MouseEvent) => newList(e, paint) }));
+  const paint = (): void => box.replaceChildren(...reviewerLists().map(listBox), smallButton("", ICONS.a, "New list", () => newList(paint)));
   paint();
   return row("Reviewer lists", box, hint("A pull request's Add asks a whole list in one pick, on its organization's repositories. Add can also save a pull request's reviewers as a list."));
 }
 
-/** A new reviewer list: its organization picked among those of the accounts gh is signed in with, then its name asked; `paint` shows it. */
-async function newList(e: MouseEvent, paint: () => void) {
-  // the window's click closes menus: this one may open before the click gets there
-  e.stopPropagation();
+// a Settings button: its icon, then its text
+const smallButton = (cls: string, icon: string, text: string, onclick: (e: MouseEvent) => unknown) => h("button", { className: `set-again ${cls}`.trim(), innerHTML: `${svg(icon)}${text}`, onclick });
+
+/** A list's reviewers, each with an × that gives it to `leave`; a dim line when there are none. */
+function peopleOf(logins: string[], leave: (login: string) => void) {
+  if (!logins.length) return h("div", { className: "rl-people dim", textContent: "No reviewers yet" });
+  const chip = (login: string) => h("span", { className: "rl-chip" }, login, h("button", { title: `Take ${login} off the list`, innerHTML: svg(ICONS.close), onclick: () => leave(login) }));
+  return h("div", { className: "rl-people" }, ...logins.map(chip));
+}
+
+/** The New list dialog: one of the owners the accounts gh is signed in with can pick, a name, and its reviewers; `paint` shows the list once made. */
+async function newList(paint: () => void) {
   const hosts = (checked?.tools ?? (await checkTools())).ghHosts.map((x) => x.split(" ")[0]);
   const owners = (await busy(Promise.all(hosts.map(async (host) => (await ownersOf(host)).map((owner) => ({ host, owner })))))).flat();
   if (!owners.length) return say("No organization to pick: sign gh in first, with gh auth login", true);
   // the server too, when gh knows several
   const label = (o: { host: string; owner: string }) => (hosts.length > 1 ? `${o.owner} · ${o.host}` : o.owner);
-  const create = (o: { host: string; owner: string }) => (name: string) => {
-    if (reviewerLists().some((l) => l.host === o.host && l.owner === o.owner && l.name === name)) return say(`${o.owner}/${name} exists already`, true);
-    setReviewerLists([...reviewerLists(), { ...o, name, logins: [] }]);
+  const org = h("select", {}, ...owners.map((o, i) => h("option", { value: String(i), textContent: label(o) })));
+  const name = h("input", { spellcheck: false, placeholder: "The team's name" });
+  const logins: string[] = [], people = h("div");
+  const owner = () => owners[Number(org.value)];
+  const paintPeople = (): void => void people.replaceChildren(peopleOf(logins, (l) => (logins.splice(logins.indexOf(l), 1), paintPeople())));
+  const join = (login: string) => (logins.includes(login) || logins.push(login), paintPeople());
+  const add = smallButton("rl-add", ICONS.a, "Add reviewer", (e) => addReviewers(e, { ...owner(), name: name.value.trim() || "the new list" }, logins, join));
+  const create = () => {
+    const o = owner(), n = name.value.trim();
+    if (!n) return say("The list needs a name", true);
+    if (reviewerLists().some((l) => l.host === o.host && l.owner === o.owner && l.name === n)) return say(`${o.owner}/${n} exists already`, true);
+    setReviewerLists([...reviewerLists(), { ...o, name: n, logins }]);
+    hideDialog();
     paint();
   };
-  const pick = (picked: string) => askName("List name", "", create(owners.find((o) => label(o) === picked)!));
-  pickName({ title: "New list for", icon: ICONS.user }, owners.map(label), e.clientX, e.clientY, pick);
+  // a handler returning false would cancel every other key
+  name.onkeydown = (e) => {
+    if (e.key === "Enter") create();
+  };
+  const fields = [h("label", { textContent: "Organization" }), org, h("label", { textContent: "Name" }), name, h("label", { textContent: "Reviewers" }), h("div", { className: "rl-new" }, people, add)];
+  showDialog("New reviewer list", fields, [h("button", { className: "primary", textContent: "Create", onclick: create })], null);
+  paintPeople();
+  name.focus();
 }
 
-/** The picker of the members of list `l`'s organization and Copilot at click `e`, kept open, each one picked given to `add`; Other login… for anyone else. */
-async function addReviewers(e: MouseEvent, l: ReviewerList, add: (login: string) => void) {
+/** The picker of the members of `l`'s organization and Copilot, but those in `has`, at click `e`: kept open, each one picked given to `add`; Other login… for anyone else. */
+async function addReviewers(e: MouseEvent, l: { host: string; owner: string; name: string }, has: string[], add: (login: string) => void) {
+  // the window's click closes menus: this one may open before the click gets there
   e.stopPropagation();
-  const members = [...(await busy(membersOf(l.host, l.owner))), COPILOT], added = new Set(l.logins);
+  const members = [...(await busy(membersOf(l.host, l.owner))), COPILOT], added = new Set(has);
   const other: MenuItem = ["Other login…", () => askName("GitHub login", "", add), "Someone the organization does not list, or a user's own repositories"];
   const pick = (login: string) => (added.add(login), add(login));
   pickNames({ title: `Add to ${l.owner}/${l.name}`, icon: ICONS.user }, { names: () => members.filter((m) => !added.has(m)), why: () => "", foot: () => [other], pick }, e.clientX, e.clientY);
