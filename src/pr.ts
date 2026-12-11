@@ -1123,7 +1123,7 @@ const nameOf = (login: string) => (isCopilot(login) ? COPILOT : login);
 const askCopilot = (slug: string, n: number | string) => ghApi(slug, "POST", `pulls/${n}/copilot-code-review`);
 
 // GitHub's owner names ignore case
-const sameOwner = (l: ReviewerList, host: string, owner: string) => l.host === host && l.owner.toLowerCase() === owner.toLowerCase();
+export const sameOwner = (l: ReviewerList, host: string, owner: string) => l.host === host && l.owner.toLowerCase() === owner.toLowerCase();
 
 /** Reviewer list `name` of `owner` on `host` made of `logins`, in place of the one of that name. */
 function saveList(host: string, owner: string, name: string, logins: string[]) {

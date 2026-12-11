@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { busy, fetchMinutes, foldToOneGroup, oneGroupOpen, openSettings, repo, run } from "./repo";
-import { COPILOT, ReviewerList, membersOf, ownersOf, reviewerLists, setReviewerLists } from "./pr";
+import { COPILOT, ReviewerList, membersOf, ownersOf, reviewerLists, sameOwner, setReviewerLists } from "./pr";
 import { $, ICONS, ask, dateTimeText, h, hideDialog, ico, pickDir, pickNames, say, showDialog, showMenu, store, svg, toast } from "./ui";
 
 type Tools = { git: string; lfs: string; gh: string; lfsSetUp: boolean; lfsInUse: boolean; ghHosts: string[]; gitHelp: string };
@@ -161,17 +161,19 @@ function groupRow() {
 /** The reviewer lists, each with Add reviewer, Delete and its reviewers to take off, then New list. */
 function reviewerListsRow() {
   const box = h("div", { className: "rl-lists" });
-  // the list at `at` changed by `change`, or deleted when it gives null
-  const update = (at: number, change: (l: ReviewerList) => ReviewerList | null) => {
-    const lists = reviewerLists(), changed = change(lists[at]);
+  // list `l`, found again by host, owner and name, changed by `change` or deleted when it gives null; gone meanwhile, nothing changes
+  const update = (l: ReviewerList, change: (l: ReviewerList) => ReviewerList | null) => {
+    const lists = reviewerLists(), at = lists.findIndex((x) => sameOwner(x, l.host, l.owner) && x.name === l.name);
+    if (at < 0) return paint();
+    const changed = change(lists[at]);
     lists.splice(at, 1, ...(changed ? [changed] : []));
     setReviewerLists(lists);
     paint();
   };
-  const listBox = (l: ReviewerList, at: number) => {
-    const join = (login: string) => update(at, (x) => ({ ...x, logins: [...x.logins.filter((y) => y !== login), login] }));
-    const leave = (login: string) => update(at, (x) => ({ ...x, logins: x.logins.filter((y) => y !== login) }));
-    const drop = () => ask(`Delete reviewer list ${l.owner}/${l.name}?`, "Delete").then((ok) => ok && update(at, () => null));
+  const listBox = (l: ReviewerList) => {
+    const join = (login: string) => update(l, (x) => ({ ...x, logins: [...x.logins.filter((y) => y !== login), login] }));
+    const leave = (login: string) => update(l, (x) => ({ ...x, logins: x.logins.filter((y) => y !== login) }));
+    const drop = () => ask(`Delete reviewer list ${l.owner}/${l.name}?`, "Delete").then((ok) => ok && update(l, () => null));
     const head = h("div", { className: "rl-head" }, h("b", { textContent: `${l.owner}/${l.name}` }), smallButton("rl-add", ICONS.a, "Add reviewer", (e) => addReviewers(e, l, l.logins, join)), smallButton("rl-delete", ICONS.trash, "Delete", drop));
     return h("div", { className: "rl" }, head, peopleOf(l.logins, leave));
   };
@@ -215,7 +217,7 @@ async function newList(paint: () => void) {
   const create = () => {
     const o = owner(), n = name.value.trim();
     if (!n) return say("The list needs a name", true);
-    if (reviewerLists().some((l) => l.host === o.host && l.owner === o.owner && l.name === n)) return say(`${o.owner}/${n} exists already`, true);
+    if (reviewerLists().some((l) => sameOwner(l, o.host, o.owner) && l.name === n)) return say(`${o.owner}/${n} exists already`, true);
     setReviewerLists([...reviewerLists(), { ...o, name: n, logins }]);
     hideDialog();
     paint();
