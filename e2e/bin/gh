@@ -47,6 +47,12 @@ else if (cmd === "api" && sub === "graphql" && args.some((a) => a.includes("revi
   const nodes = roots.map((c) => ({ id: `T${c.id}`, isResolved: resolved.includes(`T${c.id}`), comments: { nodes: [{ databaseId: c.id }] } }));
   console.log(JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes } } } } }));
 }
+// the bots asked for a review of pull request <n>: gh/bots-<n>.json, a list of logins, one a line as krill's --jq prints them
+else if (cmd === "api" && sub === "graphql" && args.some((a) => a.includes("reviewRequests"))) {
+  const number = args.find((a) => a.startsWith("number=")).slice("number=".length);
+  const logins = JSON.parse(read(`bots-${number}.json`, "[]"));
+  if (logins.length) console.log(logins.join("\n"));
+}
 // GitHub's suggested reviewers of pull request <n>: gh/suggested-<n>.json, a list of logins, printed one a line as krill's --jq asks
 else if (cmd === "api" && sub === "graphql" && args.some((a) => a.includes("suggestedReviewers"))) {
   const number = args.find((a) => a.startsWith("number=")).slice("number=".length);
@@ -76,7 +82,12 @@ else if (cmd === "api" && sub === "graphql") {
   const org = args.find((a) => a.startsWith("orgs/")).split("/")[1];
   console.log(JSON.parse(read(`members-${org}.json`, '["octo", "reef", "tester"]')).join("\n"));
 } else if (cmd === "api" && args.includes("user")) console.log("krill-e2e");
-else if (cmd === "api" && args.some((a) => a.endsWith("/copilot-code-review"))) console.log(JSON.stringify({ node_id: "CCR_1", state: "PENDING" }));
+else if (cmd === "api" && args.some((a) => a.endsWith("/copilot-code-review"))) {
+  // Copilot asked: its app's bot asked for a review of pull request <n>, in bots-<n>.json
+  const n = args.find((a) => a.startsWith("repos/")).split("/")[4];
+  writeFileSync(join(dir, `bots-${n}.json`), JSON.stringify(["copilot-pull-request-reviewer"]));
+  console.log(JSON.stringify({ node_id: "CCR_1", state: "PENDING" }));
+}
 else if (cmd === "api" && args.some((a) => a.endsWith("/requested_reviewers"))) {
   // reviewers asked (POST) or no longer (DELETE): the pull request's reviewRequests in prs.json
   const n = args.find((a) => a.startsWith("repos/")).split("/")[4];

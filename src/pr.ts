@@ -425,8 +425,8 @@ export async function openPr(pr: Pr, again = false) {
   // a page that failed is not kept for the next open
   let failed = false;
   // ponytail: the first 100 of each, --paginate's pages would need --slurp, newer than some distributions' gh
-  const page = Promise.all([api<Review[]>(`pulls/${pr.number}/reviews`), api<Note[]>(`issues/${pr.number}/comments`), api<Inline[]>(`pulls/${pr.number}/comments`), stackOf(p.slug, pr.number), loginOf(p.slug.slice(0, slash)), underOf(pr, p), threadStatesOf(p.slug, pr.number), info])
-    .then(([reviews, notes, inline, stack, me, under, threads, got]) => pageOf(pr, { slug: p.slug, reviews, notes, inline, stack, me, under, threads, mergeState: got?.mergeable_state ?? "" }))
+  const page = Promise.all([api<Review[]>(`pulls/${pr.number}/reviews`), api<Note[]>(`issues/${pr.number}/comments`), api<Inline[]>(`pulls/${pr.number}/comments`), stackOf(p.slug, pr.number), loginOf(p.slug.slice(0, slash)), underOf(pr, p), threadStatesOf(p.slug, pr.number), info, askedBotsOf(p.slug, pr.number)])
+    .then(([reviews, notes, inline, stack, me, under, threads, got, bots]) => pageOf(pr, { slug: p.slug, reviews, notes, inline, stack, me, under, threads, mergeState: got?.mergeable_state ?? "", bots }))
     .catch((e) => {
       failed = true;
       return `<p>${esc(HELP[String(e)] ?? String(e))}</p>`;
@@ -703,9 +703,10 @@ async function underOf(pr: Pr, p: Pulls) {
 // a review's word on the reviewers card, and its class
 const SAID: Record<string, [string, string]> = { APPROVED: ["approved", "good"], CHANGES_REQUESTED: ["requested changes", "bad"], COMMENTED: ["commented", "dim"], DISMISSED: ["dismissed", "dim"] };
 
-/** The reviewers card of `pr`: the ones still asked, a user's request removable, then the others' last review; Add asks one more. */
-function reviewersCard(pr: Pr, reviews: Review[]) {
-  const asked = pr.reviewRequests ?? [], last = new Map<string, string>();
+/** The reviewers card of `pr`: the ones still asked, a user's request removable, the `bots` asked, then the others' last review, each one askable again; Add asks one more. */
+function reviewersCard(pr: Pr, reviews: Review[], bots: string[]) {
+  // gh lists an asked bot with no name, or as its app: the bots' own rows say it
+  const asked = (pr.reviewRequests ?? []).filter((r) => (r.login || r.name) && !isCopilot(r.login ?? "")), last = new Map<string, string>();
   // a reply is a COMMENTED review: it keeps the approval or change request before it, as on the server
   for (const rv of reviews) {
     const login = rv.user?.login;
@@ -713,17 +714,20 @@ function reviewersCard(pr: Pr, reviews: Review[]) {
     last.set(login, rv.state);
   }
   // the reviews of those not asked again: their rows, and Add greys them
-  const reviewed = [...last].filter(([login]) => !asked.some((r) => r.login === login));
+  const askedAgain = (login: string) => asked.some((r) => r.login === login) || (isCopilot(login) && bots.some(isCopilot));
+  const reviewed = [...last].filter(([login]) => !askedAgain(login));
   const rows = [
     ...asked.map((r) =>
       r.login
         ? `<li><b>${esc(r.login)}</b> <span class="dim">review requested</span> <a class="act" data-act="unrequest" data-arg="${esc(r.login)}" title="No longer ask ${esc(r.login)}">×</a></li>`
         : `<li><b>${esc(r.name ?? "")}</b> <span class="dim">team, review requested</span></li>`,
     ),
-    ...reviewed.map(([login, state]) => `<li><b>${esc(login)}</b> <span class="${SAID[state]?.[1] ?? ""}">${SAID[state]?.[0] ?? ""}</span> <a class="act" data-act="rerequest" data-arg="${esc(login)}" title="Ask ${esc(login)} for a review again">↻</a></li>`),
+    // GitHub takes no request off a bot: no ×
+    ...bots.map((b) => `<li><b>${esc(nameOf(b))}</b> <span class="dim">review requested</span></li>`),
+    ...reviewed.map(([login, state]) => `<li><b>${esc(nameOf(login))}</b> <span class="${SAID[state]?.[1] ?? ""}">${SAID[state]?.[0] ?? ""}</span> <a class="act" data-act="rerequest" data-arg="${esc(login)}" title="Ask ${esc(nameOf(login))} for a review again">↻</a></li>`),
   ];
-  // Add's argument: login=state of each review shown, comma separated
-  const arg = reviewed.map(([login, state]) => `${login}=${state}`).join(",");
+  // Add's argument: the reviews shown, [login, state], and the bots asked
+  const arg = JSON.stringify({ reviewed, bots });
   return `<div class="card reviewers"><div class="who">Reviewers <a class="act" data-act="add-reviewer" data-arg="${esc(arg)}">Add</a></div>${rows.length ? `<ul>${rows.join("")}</ul>` : ""}</div>`;
 }
 
@@ -739,10 +743,11 @@ async function markdown(base: string) {
 const commentTexts = new Map<string, string>();
 
 // what a pull request's page is made of, but the pull request itself: its reviews, comments, threads on the code and their states, stack, the pull requests under it, the signed-in account, the server's mergeable_state ("" unknown)
-type PageParts = { slug: string; reviews: Review[]; notes: Note[]; inline: Inline[]; threads: Map<number, ThreadState>; stack: Stack | null; under: Pr[]; me: string; mergeState: string };
+// bots: the bots asked for a review, as Copilot, see askedBotsOf
+type PageParts = { slug: string; reviews: Review[]; notes: Note[]; inline: Inline[]; threads: Map<number, ThreadState>; stack: Stack | null; under: Pr[]; me: string; mergeState: string; bots: string[] };
 
 /** The page of `pr`: its checks, its stack, description, then its comments and reviews by time, each review with its threads on the code; account `me`'s comments with an Edit link. */
-async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, under, me, mergeState }: PageParts) {
+async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, under, me, mergeState, bots }: PageParts) {
   const md = await markdown(pr.url);
   const when = (iso: string) => dateTimeText(Date.parse(iso) / 1000);
   const who = (u: User) => `<b>${esc(u?.login ?? "ghost")}</b>`;
@@ -789,7 +794,7 @@ async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, un
     checksCard(pr),
     stackCard(pr, stack),
     stackOnCard(stack, under),
-    reviewersCard(pr, reviews),
+    reviewersCard(pr, reviews, bots),
     `<div class="card"><div class="who">${who(pr.author)} opened · ${when(pr.createdAt)}${edit(pr.author, pr.body, `pulls/${pr.number}`)}</div>${md(pr.body || "*No description provided.*")}</div>`,
     ...items.map(([, x]) => x),
     mergeCard(pr, mergeState, stack),
@@ -1031,10 +1036,12 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
       case "rerequest":
         await (isCopilot(arg) ? askCopilot(slug, n) : ghApi(slug, "POST", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]));
         break;
-      case "add-reviewer":
+      case "add-reviewer": {
         // the window's click closes menus: this one may open before the click gets there
         e.stopPropagation();
-        return await pickReviewer(slug, pr, new Map(arg.split(",").filter(Boolean).map((x) => x.split("=") as [string, string])), e);
+        const { reviewed, bots } = JSON.parse(arg) as { reviewed: [string, string][]; bots: string[] };
+        return await pickReviewer(slug, pr, new Map(reviewed), bots, e);
+      }
       case "stack":
         await stackOn(slug, arg.split(",").map(Number), pr);
         break;
@@ -1067,6 +1074,16 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
   refreshIfShown(slug, pr.number);
 }
 
+const BOTS_QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewRequests(first: 100) { nodes { requestedReviewer { __typename ... on Bot { login } } } } } } }`;
+
+/** The bots asked for a review of pull request `number` of `slug` (host/owner/name), as Copilot: gh's pull request lists leave them out; none when gh cannot say. */
+function askedBotsOf(slug: string, number: number) {
+  const [host, owner, name] = slug.split("/");
+  const jq = '.data.repository.pullRequest.reviewRequests.nodes[].requestedReviewer | select(.__typename == "Bot") | .login';
+  const args = ["api", "graphql", "--hostname", host, "-f", `query=${BOTS_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`, "--jq", jq];
+  return run<string>("gh", { args }, true).then((out) => out.split("\n").filter(Boolean), (): string[] => []);
+}
+
 const SUGGESTED_QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { suggestedReviewers { reviewer { login } } } } }`;
 
 /** The reviewers GitHub suggests for pull request `number` of `slug` (host/owner/name), from who wrote the lines it changes; none when gh cannot say. */
@@ -1096,6 +1113,8 @@ export const setReviewerLists = (lists: ReviewerList[]) => store(REVIEWER_LISTS,
 // Copilot as the reviewer pickers and lists name it; its reviews may come as its app's bot
 export const COPILOT = "Copilot";
 const isCopilot = (login: string) => login === COPILOT || login.startsWith("copilot-pull-request-reviewer");
+// a reviewer's name on the card and in the pickers: Copilot's app as Copilot
+const nameOf = (login: string) => (isCopilot(login) ? COPILOT : login);
 
 /** Copilot asked for a code review of pull request `n` of GitHub repository `slug`: its own endpoint, not a review request. */
 const askCopilot = (slug: string, n: number | string) => ghApi(slug, "POST", `pulls/${n}/copilot-code-review`);
@@ -1143,12 +1162,12 @@ export function membersOf(host: string, owner: string, fresh: (members: string[]
 }
 
 /** The picker of who `pr`'s repository `slug` lets be asked for a review, but its author and those asked already, at click `e`: the reviewer lists first, then GitHub's suggestions, filtered as typed; each one picked asked, the picker kept open for more, under them an item saving the reviewers on the card as a list. The `reviewed`, login to review state, are greyed and skipped by the lists. */
-async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>, e: MouseEvent) {
+async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>, bots: string[], e: MouseEvent) {
   const [assignable, suggested] = await busy(Promise.all([assignableOf(slug), suggestedOf(slug, pr.number)]));
   // Copilot is no user of the repository: asked through its own endpoint
   const logins = [...assignable, COPILOT];
   // asked once the picker asks them, not when GitHub answers: never asked twice
-  const asked = new Set([pr.author?.login ?? "", ...(pr.reviewRequests ?? []).map((r) => r.login ?? "")]);
+  const asked = new Set([pr.author?.login ?? "", ...(pr.reviewRequests ?? []).map((r) => r.login ?? ""), ...bots.map(nameOf)]);
   // asked again, a person's approval or change request shows as a request only; Copilot only comments
   const hasReviewed = (l: string) => reviewed.has(l) && !isCopilot(l);
   const askable = (l: string) => !asked.has(l) && !hasReviewed(l);

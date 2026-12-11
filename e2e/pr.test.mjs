@@ -534,9 +534,9 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     const rows = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n"));
     await k.until(() => !document.getElementById("menu").hidden && document.querySelector("#menu .menu-list button"));
     assert.equal(await rows(), "krill/crew: reef, tester, Copilot\nCopilot\nreef (Reviewed already: approved)\ntester");
-    // the list asks tester, and Copilot through its own endpoint; reef, who reviewed, is skipped
+    // the list asks tester, and Copilot through its own endpoint, then on the card; reef, who reviewed, is skipped
     await k.click("#menu .menu-list button", "krill/crew");
-    await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 3);
+    await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].map((l) => l.textContent).join("\n") === "krill-e2e review requested ×\ntester review requested ×\nCopilot review requested\nreef approved ↻");
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
     assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("api --hostname github.invalid -X POST repos/krill/tides/pulls/8/copilot-code-review\n"));
     // everyone on it asked or reviewed: the list stays, greyed
@@ -551,9 +551,15 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     await k.click('#pr-page .reviewers .act[data-act="rerequest"]');
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef review requested ×"));
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=reef");
+    // Copilot asked already, as the card reads it: a new picker no longer offers it
+    await k.click("#pr-page .reviewers .act", "Add");
+    await k.until(() => !document.getElementById("menu").hidden && document.querySelector("#menu .menu-title")?.textContent === "Ask for a review");
+    assert.ok(!(await k.js(() => [...document.querySelectorAll("#menu .menu-list button")].some((b) => b.textContent === "Copilot"))));
+    await k.keys("\uE00C");
   } finally {
     writeFileSync(prs, was);
     rmSync(join(gh, "pulls-8-reviews.json"), { force: true });
+    rmSync(join(gh, "bots-8.json"), { force: true });
     await k.js(() => localStorage.removeItem("reviewer-lists"));
     await k.click("#pr-refresh");
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 1);
