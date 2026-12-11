@@ -1029,7 +1029,7 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
         break;
       // their review stays on the server; the card shows them asked again
       case "rerequest":
-        await ghApi(slug, "POST", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]);
+        await (isCopilot(arg) ? askCopilot(slug, n) : ghApi(slug, "POST", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]));
         break;
       case "add-reviewer":
         // the window's click closes menus: this one may open before the click gets there
@@ -1093,6 +1093,13 @@ export function reviewerLists(): ReviewerList[] {
 
 export const setReviewerLists = (lists: ReviewerList[]) => store(REVIEWER_LISTS, JSON.stringify(lists));
 
+// Copilot as the reviewer pickers and lists name it; its reviews may come as its app's bot
+export const COPILOT = "Copilot";
+const isCopilot = (login: string) => login === COPILOT || login.startsWith("copilot-pull-request-reviewer");
+
+/** Copilot asked for a code review of pull request `n` of GitHub repository `slug`: its own endpoint, not a review request. */
+const askCopilot = (slug: string, n: number | string) => ghApi(slug, "POST", `pulls/${n}/copilot-code-review`);
+
 // GitHub's owner names ignore case
 const sameOwner = (l: ReviewerList, host: string, owner: string) => l.host === host && l.owner.toLowerCase() === owner.toLowerCase();
 
@@ -1119,11 +1126,14 @@ export function membersOf(host: string, owner: string) {
 
 /** The picker of who `pr`'s repository `slug` lets be asked for a review, but its author and those asked already, at click `e`: the reviewer lists first, then GitHub's suggestions, filtered as typed; each one picked asked, the picker kept open for more, under them an item saving the reviewers on the card as a list. The `reviewed`, login to review state, are greyed and skipped by the lists. */
 async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>, e: MouseEvent) {
-  const [logins, suggested] = await busy(Promise.all([assignableOf(slug), suggestedOf(slug, pr.number)]));
+  const [assignable, suggested] = await busy(Promise.all([assignableOf(slug), suggestedOf(slug, pr.number)]));
+  // Copilot is no user of the repository: asked through its own endpoint
+  const logins = [...assignable, COPILOT];
   // asked once the picker asks them, not when GitHub answers: never asked twice
   const asked = new Set([pr.author?.login ?? "", ...(pr.reviewRequests ?? []).map((r) => r.login ?? "")]);
-  // asked again, a reviewer's approval or change request shows as a request only
-  const askable = (l: string) => !asked.has(l) && !reviewed.has(l);
+  // asked again, a person's approval or change request shows as a request only; Copilot only comments
+  const hasReviewed = (l: string) => reviewed.has(l) && !isCopilot(l);
+  const askable = (l: string) => !asked.has(l) && !hasReviewed(l);
   const first = suggested.filter((l) => logins.includes(l));
   const people = [...first, ...logins.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
   // a list's row by its label, which holds a colon and spaces: no login does
@@ -1139,7 +1149,7 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
   const why = (name: string) => {
     const members = lists.get(name);
     if (members) return members.some(askable) ? "" : "Everyone on it is asked or has reviewed already";
-    return reviewed.has(name) ? `Reviewed already: ${SAID[reviewed.get(name)!]?.[0] ?? "commented"}` : "";
+    return hasReviewed(name) ? `Reviewed already: ${SAID[reviewed.get(name)!]?.[0] ?? "commented"}` : "";
   };
   const left = () => [...lists.keys(), ...people.filter((l) => !asked.has(l))];
   // the card's reviewers, the author aside: asked, or reviewed and not asked again
@@ -1150,9 +1160,13 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
   };
   if (left().every(why) && !foot().length) return say("No one else to ask for a review", true);
   const ask = (name: string) => {
-    const who = (lists.get(name) ?? [name]).filter(askable);
+    const who = (lists.get(name) ?? [name]).filter(askable), users = who.filter((l) => !isCopilot(l));
     who.forEach((l) => asked.add(l));
-    return ghApi(slug, "POST", `pulls/${pr.number}/requested_reviewers`, who.flatMap((l) => ["-f", `reviewers[]=${l}`])).then(
+    const asks = [
+      ...(users.length ? [ghApi(slug, "POST", `pulls/${pr.number}/requested_reviewers`, users.flatMap((l) => ["-f", `reviewers[]=${l}`]))] : []),
+      ...(who.some(isCopilot) ? [askCopilot(slug, pr.number)] : []),
+    ];
+    return Promise.all(asks).then(
       () => refreshIfShown(slug, pr.number),
       (err) => (who.forEach((l) => asked.delete(l)), toast("Not asked", HELP[String(err)] ?? String(err), "err")),
     );

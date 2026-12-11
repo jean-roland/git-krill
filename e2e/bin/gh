@@ -76,6 +76,7 @@ else if (cmd === "api" && sub === "graphql") {
   const org = args.find((a) => a.startsWith("orgs/")).split("/")[1];
   console.log(JSON.parse(read(`members-${org}.json`, '["octo", "reef", "tester"]')).join("\n"));
 } else if (cmd === "api" && args.includes("user")) console.log("krill-e2e");
+else if (cmd === "api" && args.some((a) => a.endsWith("/copilot-code-review"))) console.log(JSON.stringify({ node_id: "CCR_1", state: "PENDING" }));
 else if (cmd === "api" && args.some((a) => a.endsWith("/requested_reviewers"))) {
   // reviewers asked (POST) or no longer (DELETE): the pull request's reviewRequests in prs.json
   const n = args.find((a) => a.startsWith("repos/")).split("/")[4];

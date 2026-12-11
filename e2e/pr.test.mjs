@@ -454,7 +454,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     writeFileSync(join(gh, "suggested-8.json"), JSON.stringify(["tester"]));
     const picker = () => k.until(() => !document.getElementById("menu").hidden && document.querySelector("#menu .menu-title")?.textContent === "Ask for a review" && [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join());
     await k.click("#pr-page .reviewers .act", "Add");
-    assert.equal(await picker(), "tester,reef");
+    assert.equal(await picker(), "tester,Copilot,reef");
     // typed into, the names narrow down; Enter asks the first left
     await k.until(() => document.activeElement === document.querySelector("#menu .menu-filter"));
     await k.type("#menu .menu-filter", "re");
@@ -463,7 +463,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.until(() => document.querySelector("#pr-page .reviewers li")?.textContent === "reef review requested ×");
     assert.deepEqual(acts().slice(-2), ["api --hostname github.invalid -X DELETE repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=krill-e2e", "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=reef"]);
     // the picker stays for the next one, through the page's refresh, its field emptied
-    assert.equal(await picker(), "tester");
+    assert.equal(await picker(), "tester,Copilot");
     assert.ok(await k.js(() => document.activeElement === document.querySelector("#menu .menu-filter") && !document.activeElement.value));
     await k.click("#menu .menu-list button", "tester");
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 2);
@@ -481,7 +481,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.until(() => !document.querySelector("#pr-page .reviewers li"));
     // the list comes first; picked, all its own are asked at once
     await k.click("#pr-page .reviewers .act", "Add");
-    assert.equal(await picker(), "krill/tide crew: reef, tester,tester,reef");
+    assert.equal(await picker(), "krill/tide crew: reef, tester,tester,Copilot,reef");
     await k.click("#menu .menu-list button", "krill/tide crew");
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 2);
     await k.keys("\uE00C");
@@ -526,25 +526,26 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
   writeFileSync(join(gh, "pulls-8-reviews.json"), JSON.stringify([{ id: 81, user: { login: "reef" }, body: "", state: "APPROVED", submitted_at: "2026-01-05T10:00:00Z" }]));
   try {
     // its logins the repository lacks left out, another organization's list not shown
-    const crew = { host: "github.invalid", owner: "krill", name: "crew", logins: ["reef", "nobody", "tester"] }, other = { host: "github.invalid", owner: "reef-co", name: "crew", logins: ["tester"] };
+    const crew = { host: "github.invalid", owner: "krill", name: "crew", logins: ["reef", "nobody", "tester", "Copilot"] }, other = { host: "github.invalid", owner: "reef-co", name: "crew", logins: ["tester"] };
     await k.js((lists) => localStorage.setItem("reviewer-lists", lists), JSON.stringify([crew, other]));
     await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef approved ↻"));
     await k.click("#pr-page .reviewers .act", "Add");
     const rows = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n"));
     await k.until(() => !document.getElementById("menu").hidden && document.querySelector("#menu .menu-list button"));
-    assert.equal(await rows(), "krill/crew: reef, tester\nreef (Reviewed already: approved)\ntester");
+    assert.equal(await rows(), "krill/crew: reef, tester, Copilot\nCopilot\nreef (Reviewed already: approved)\ntester");
     // the list asks tester alone; reef, greyed, is all that is left, and saving the card's reviewers
     await k.click("#menu .menu-list button", "krill/crew");
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 3);
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
+    assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("api --hostname github.invalid -X POST repos/krill/tides/pulls/8/copilot-code-review\n"));
     // everyone on it asked or reviewed: the list stays, greyed
-    assert.equal(await rows(), "krill/crew: reef, tester (Everyone on it is asked or has reviewed already)\nreef (Reviewed already: approved)");
+    assert.equal(await rows(), "krill/crew: reef, tester, Copilot (Everyone on it is asked or has reviewed already)\nreef (Reviewed already: approved)");
     // saved under the name of a list, it updates that one in its place
-    await k.click("#menu .menu-foot button", "Save the 3 reviewers as a list…");
+    await k.click("#menu .menu-foot button", "Save the 4 reviewers as a list…");
     await k.type("#menu input.ask", "crew");
     await k.keys("\uE007");
-    assert.deepEqual(JSON.parse(await k.until(() => localStorage.getItem("reviewer-lists").includes("krill-e2e") && localStorage.getItem("reviewer-lists"))), [{ ...crew, logins: ["krill-e2e", "tester", "reef"] }, other]);
+    assert.deepEqual(JSON.parse(await k.until(() => localStorage.getItem("reviewer-lists").includes("krill-e2e") && localStorage.getItem("reviewer-lists"))), [{ ...crew, logins: ["krill-e2e", "tester", "Copilot", "reef"] }, other]);
     // asked again from its row, as on GitHub: reef shows as asked
     await k.click('#pr-page .reviewers .act[data-act="rerequest"]');
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef review requested ×"));
@@ -576,10 +577,10 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
     await k.until(() => [...document.querySelectorAll("#settings-box .rl-head b")].some((b) => b.textContent === "tidal/crew"));
     await k.click("#settings-box .rl button", "Add reviewer");
     await k.until(() => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew");
-    assert.equal(await names(), "octo,reef,tester");
+    assert.equal(await names(), "octo,reef,tester,Copilot");
     await k.click("#menu .menu-list button", "reef");
     await k.click("#menu .menu-list button", "tester");
-    assert.equal(await names(), "octo");
+    assert.equal(await names(), "octo,Copilot");
     await k.click("#menu .menu-foot button", "Other login…");
     await k.type("#menu input.ask", "coral");
     await k.keys("");

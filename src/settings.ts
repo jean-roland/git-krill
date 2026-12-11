@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { busy, fetchMinutes, foldToOneGroup, oneGroupOpen, openSettings, repo, run } from "./repo";
-import { ReviewerList, membersOf, ownersOf, reviewerLists, setReviewerLists } from "./pr";
+import { COPILOT, ReviewerList, membersOf, ownersOf, reviewerLists, setReviewerLists } from "./pr";
 import { $, ICONS, MenuItem, ask, askName, dateTimeText, h, ico, pickDir, pickName, pickNames, say, showMenu, store, svg, toast } from "./ui";
 
 type Tools = { git: string; lfs: string; gh: string; lfsSetUp: boolean; lfsInUse: boolean; ghHosts: string[]; gitHelp: string };
@@ -201,10 +201,10 @@ async function newList(e: MouseEvent, paint: () => void) {
   pickName({ title: "New list for", icon: ICONS.user }, owners.map(label), e.clientX, e.clientY, pick);
 }
 
-/** The picker of the members of list `l`'s organization at click `e`, kept open, each one picked given to `add`; Other login… for anyone else. */
+/** The picker of the members of list `l`'s organization and Copilot at click `e`, kept open, each one picked given to `add`; Other login… for anyone else. */
 async function addReviewers(e: MouseEvent, l: ReviewerList, add: (login: string) => void) {
   e.stopPropagation();
-  const members = await busy(membersOf(l.host, l.owner)), added = new Set(l.logins);
+  const members = [...(await busy(membersOf(l.host, l.owner))), COPILOT], added = new Set(l.logins);
   const other: MenuItem = ["Other login…", () => askName("GitHub login", "", add), "Someone the organization does not list, or a user's own repositories"];
   const pick = (login: string) => (added.add(login), add(login));
   pickNames({ title: `Add to ${l.owner}/${l.name}`, icon: ICONS.user }, { names: () => members.filter((m) => !added.has(m)), why: () => "", foot: () => [other], pick }, e.clientX, e.clientY);
