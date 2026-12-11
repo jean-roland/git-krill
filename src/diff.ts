@@ -2364,7 +2364,7 @@ export async function showRev(i: number) {
   const m = hist;
   if (!m || i === m.at || !m.revs[i]) return;
   m.at = i;
-  $("hist-list").querySelectorAll(".hist-row").forEach((r, k) => r.classList.toggle("on", k === i));
+  markHistRow(i);
   $("hist-list").children[i].scrollIntoView({ block: "nearest" });
   const [c, f] = m.revs[i];
   // a submodule has no file to show: its card says what it pointed at
@@ -2424,7 +2424,10 @@ export async function showRev(i: number) {
   paintBlame();
 }
 
-/** Refresh the open history: its rows when a commit or the working tree changed them, the shown version when it is the working tree's. */
+// the history row `i` lit, the others not
+const markHistRow = (i: number) => $("hist-list").querySelectorAll(".hist-row").forEach((r, k) => r.classList.toggle("on", k === i));
+
+/** Refresh the open history: its rows when a commit or the working tree changed them, the shown version read again when it is the working tree's and changed; closed when no version is left. */
 export async function reloadHistory() {
   const m = hist;
   if (!m) return;
@@ -2432,12 +2435,23 @@ export async function reloadHistory() {
   if (hist !== m || !got) return;
   const [revs, wipId] = got, shown = m.revs[m.at]?.[0].hash;
   const rows = (x: [Commit, Change][]) => x.map(([r]) => r.hash).join();
-  if (rows(revs) === rows(m.revs) && (shown !== "WORKTREE" || wipId === m.wipId)) return;
-  Object.assign(m, { revs, wipId });
+  const reread = shown === "WORKTREE" && wipId !== m.wipId, moved = rows(revs) !== rows(m.revs);
+  // kept in step while another version shows: no read for nothing once it shows
+  m.wipId = wipId;
+  if (!moved && !reread) return;
+  // its only version gone, as a new file discarded
+  if (!revs.length) return closeHistory();
+  m.revs = revs;
   paintHistRows(revs);
-  // the same version shown again, read anew: the working tree's changed, the others moved row
+  const at = Math.max(0, revs.findIndex(([r]) => r.hash === shown));
+  // a commit's version that only moved row: lit again, not read again
+  if (!reread && revs[at][0].hash === shown) {
+    m.at = at;
+    return markHistRow(at);
+  }
   m.at = -1;
-  await showRev(Math.max(0, revs.findIndex(([r]) => r.hash === shown)));
+  // not waited for: the refresh goes on, the blame comes when it comes
+  void showRev(at);
 }
 
 /** The diff's pane holds the file view too: the bar stays, with the diff options dimmed. */
