@@ -2531,6 +2531,8 @@ fn git_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
     let fetching = op.contains("fetch") || op == "pull-branch" || op == "remote-add";
     let switching = op == "checkout" || op == "branch-create" || op == "pr-checkout";
     let concluding = op == "continue";
+    // the abort of a working set's merge: its first one leaves the working set
+    let leaving = op == "abort" && working_set::merging_in(&repo);
     let out = match run_op(repo.clone(), op.clone(), arg.clone(), arg2.clone()) {
         // a switch the changes in progress block, which made nothing: they are kept aside around it
         Err(e) if switching && e.contains("Your local changes to the following files would be overwritten") && op_state(&repo)?.is_empty() => {
@@ -2542,6 +2544,7 @@ fn git_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
     // a branch's merge into the working set concluded: one working set commit for all its branches
     let out = match out {
         Ok(o) if concluding => working_set::flatten(&repo).map(|_| o),
+        Ok(o) if leaving => working_set::abandon(&repo).map(|_| o),
         out => out,
     };
     // after this op or a later one (continue, abort): the changes come back when the tree is free again

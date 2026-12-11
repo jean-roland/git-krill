@@ -14,6 +14,8 @@ const BRANCH: &str = "krill/working-set";
 const PATCH: [&str; 11] = ["diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "-U3", "--submodule=short", "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/"];
 // the line a rewrite ends its output with: the branches it moved, for Undo, as JSON [[full name, before, after]]
 const MOVED: &str = "krill moved ";
+// the file in the git folder naming the branch, or the commit, the last working set started from
+const STARTED_FROM: &str = "krill-working-set-from";
 
 /// A temporary index and patch file in the git folder, removed with it: trees made without touching the real index.
 struct Scratch {
@@ -190,6 +192,8 @@ pub fn start(repo: &str, b: &str) -> Result<String, String> {
     }
     let head = rev(repo, "HEAD")?;
     let branch = git(repo, &["symbolic-ref", "-q", "HEAD"]).map(|b| b.trim().to_string()).ok();
+    // where it started: an abort of its first merge goes back there, see abandon
+    std::fs::write(git_dir(repo)?.join(STARTED_FROM), branch.as_deref().unwrap_or(&head)).map_err(|e| e.to_string())?;
     let tree = format!("{head}^{{tree}}");
     let w = commit_tree(repo, &tree, std::slice::from_ref(&head), SUBJECT.as_bytes(), "", &[])?;
     // the same tree: HEAD moves over without touching the index or the files
@@ -222,6 +226,26 @@ pub fn add(repo: &str, b: &str) -> Result<String, String> {
     let out = git_with_stderr(repo, &["merge", "--no-ff", "--no-edit", "--no-verify", "-m", SUBJECT, &name])?;
     flatten(repo)?;
     Ok(out)
+}
+
+/// \brief After the abort of a working set's first merge: HEAD back on the branch, or the commit, the working set started from, the working set gone. Any other working set stays.
+pub fn abandon(repo: &str) -> Result<(), String> {
+    let w = git(repo, &["log", "-1", "--format=%H%x00%P%x00%s", "HEAD"])?;
+    let [w, parents, subject] = w.trim().splitn(3, '\0').collect::<Vec<_>>()[..] else { return Ok(()) };
+    let from = std::fs::read_to_string(git_dir(repo)?.join(STARTED_FROM)).unwrap_or_default();
+    // its one parent the commit it started from: no branch merged yet
+    if subject != SUBJECT || parents.split_whitespace().count() != 1 || from.is_empty() {
+        return Ok(());
+    }
+    // the same tree: HEAD goes back without touching the index or the files
+    if from.starts_with("refs/") {
+        git(repo, &["symbolic-ref", "-m", "krill: back from the working set", "HEAD", &from])?;
+    } else {
+        git(repo, &["update-ref", "--no-deref", "-m", "krill: back from the working set", "HEAD", &from])?;
+    }
+    git(repo, &["update-ref", "-d", &format!("refs/heads/{BRANCH}"), w])?;
+    let _ = std::fs::remove_file(git_dir(repo)?.join(STARTED_FROM));
+    Ok(())
 }
 
 /// \brief Whether the merge in progress is a branch's into the working set, from its message.
@@ -746,6 +770,32 @@ mod tests {
                 // into one, the files' version goes in whole
                 amend_files_into(&repo, "one", "a.txt").unwrap();
                 assert_eq!(show(&repo, &["show", "one:a.txt"]), "a\nb\nc\nd\ne");
+                assert_eq!(show(&repo, &["status", "--porcelain"]), "");
+            }
+        });
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn an_aborted_first_merge_leaves_the_working_set() {
+        let repo = fixture("abort");
+        on_runtime({
+            let repo = repo.clone();
+            move || {
+                // two and one change a.txt's same line: the start stops on the conflict
+                show(&repo, &["switch", "-q", "two"]);
+                std::fs::write(format!("{repo}/a.txt"), "x\nb\nc\n").unwrap();
+                show(&repo, &["commit", "-qam", "two a"]);
+                show(&repo, &["switch", "-q", "one"]);
+                std::fs::write(format!("{repo}/a.txt"), "y\nb\nc\n").unwrap();
+                show(&repo, &["commit", "-qam", "one a"]);
+                let _ = start(&repo, "two");
+                assert_eq!(op_state(&repo).unwrap(), "merge");
+                assert!(merging_in(&repo));
+                show(&repo, &["merge", "--abort"]);
+                abandon(&repo).unwrap();
+                assert_eq!(show(&repo, &["branch", "--show-current"]), "one");
+                assert_eq!(show(&repo, &["branch", "--list", BRANCH]), "");
                 assert_eq!(show(&repo, &["status", "--porcelain"]), "");
             }
         });
