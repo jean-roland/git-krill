@@ -1147,6 +1147,9 @@ svg.blame-av { cursor: pointer; }
 /* its names keep their height and scroll: a column's items shrink to fit it otherwise */
 .menu-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
 .menu-list > * { flex: none; }
+/* a name just picked: its ✓, then it leaves the list */
+.menu-list button.picked { color: var(--add); background: color-mix(in srgb, var(--add) 18%, transparent); }
+.menu-list button.picked::after { content: " ✓"; }
 /* the picker's own actions under its names */
 .menu-foot { display: flex; flex-direction: column; }
 .menu-foot:not(:empty) { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }

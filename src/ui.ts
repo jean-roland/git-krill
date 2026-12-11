@@ -11,7 +11,7 @@ import { sprite, unwrapHints } from "./core.js";
 // [label, action or submenu (null: greyed), why, icon path, swatch color]
 export type MenuItem = [string, (() => unknown) | MenuItem[] | null, string?, string?, string?] | { title: string; icon: string } | null;
 // a picker's names, the reason to grey each ("" for none) and the menu items under them, all asked again at each paint; `pick` gets the one picked
-export type Picks = { names: () => string[]; why: (name: string) => string; foot: () => MenuItem[]; pick: (name: string) => unknown };
+export type Picks = { names: () => string[]; why: (name: string) => string; foot: () => MenuItem[]; pick: (name: string, row?: HTMLElement) => unknown };
 export const COLORS = ["#46b1ab", "#5d88d9", "#9c5dd9", "#5bc78e", "#d9ba5d", "#d95d96", "#d97d5d", "#d95d72"];
 export const ICONS: Record<string, string> = {
   external: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
@@ -429,6 +429,8 @@ function placeMenu(x: number, y: number) {
 
 // the most names a picker lists at once: typing narrows the rest down
 const PICK_MAX = 10;
+// how long a name picked shows its ✓ before it leaves the list
+const PICKED_MS = 350;
 
 /** A menu under `title` of `names` at (`x`, `y`), a field on top filtering them as typed: `pick` gets the one clicked, or the first left on Enter. */
 export function pickName(title: MenuItem, names: string[], x: number, y: number, pick: (name: string) => unknown) {
@@ -439,14 +441,20 @@ export function pickName(title: MenuItem, names: string[], x: number, y: number,
   openPicker(title, { names: () => names, why: () => "", foot: () => [], pick: choose }, x, y);
 }
 
-/** As pickName, the menu kept open for the next pick, its field emptied: closed once `p` has no name left to pick and no item under them. */
+/** As pickName, the menu kept open for the next pick, its field emptied, the name picked shown done a moment before it leaves: closed once `p` has no name left to pick and no item under them. */
 export function pickNames(title: MenuItem, p: Picks, x: number, y: number) {
-  const pick = (name: string) => {
+  const pick = (name: string, row?: HTMLElement) => {
+    if (row?.classList.contains("picked")) return;
     p.pick(name);
-    if (p.names().every(p.why) && !p.foot().length) return void ($("menu").hidden = true);
     field.value = "";
-    paint();
     field.focus();
+    row?.classList.add("picked");
+    setTimeout(() => {
+      // another menu took its place meanwhile
+      if (!list.isConnected) return;
+      if (p.names().every(p.why) && !p.foot().length) $("menu").hidden = true;
+      else paint();
+    }, PICKED_MS);
   };
   const { field, list, paint } = openPicker(title, { ...p, pick }, x, y);
   // a click on a name keeps the menu, as one in the field does
@@ -460,13 +468,13 @@ function openPicker(title: MenuItem, p: Picks, x: number, y: number) {
   const shown = () => p.names().filter((n) => n.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, PICK_MAX);
   const paint = () => {
     // greyed by a class, as in menus: a disabled button shows no tooltip
-    list.replaceChildren(...shown().map((n) => (p.why(n) ? h("button", { className: "off", textContent: n, title: p.why(n) }) : h("button", { textContent: n, onclick: () => p.pick(n) }))));
+    list.replaceChildren(...shown().map((n) => (p.why(n) ? h("button", { className: "off", textContent: n, title: p.why(n) }) : h("button", { textContent: n, onclick: (e: MouseEvent) => p.pick(n, e.currentTarget as HTMLElement) }))));
     fillMenu(foot, p.foot());
   };
   field.oninput = paint;
   field.onkeydown = (e) => {
-    const first = shown().find((n) => !p.why(n));
-    if (e.key === "Enter" && first) p.pick(first);
+    const first = list.querySelector<HTMLElement>("button:not(.off, .picked)");
+    if (e.key === "Enter" && first) p.pick(first.textContent!, first);
   };
   menuFrom = undefined;
   fillMenu($("menu"), [title]);

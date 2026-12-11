@@ -463,7 +463,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.until(() => document.querySelector("#pr-page .reviewers li")?.textContent === "reef review requested ×");
     assert.deepEqual(acts().slice(-2), ["api --hostname github.invalid -X DELETE repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=krill-e2e", "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=reef"]);
     // the picker stays for the next one, through the page's refresh, its field emptied
-    assert.equal(await picker(), "tester,Copilot");
+    await k.until(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join() === "tester,Copilot");
     assert.ok(await k.js(() => document.activeElement === document.querySelector("#menu .menu-filter") && !document.activeElement.value));
     await k.click("#menu .menu-list button", "tester");
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 2);
@@ -540,7 +540,8 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
     assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("api --hostname github.invalid -X POST repos/krill/tides/pulls/8/copilot-code-review\n"));
     // everyone on it asked or reviewed: the list stays, greyed
-    assert.equal(await rows(), "krill/crew: reef, tester, Copilot (Everyone on it is asked or has reviewed already)\nreef (Reviewed already: approved)");
+    const greyed = "krill/crew: reef, tester, Copilot (Everyone on it is asked or has reviewed already)\nreef (Reviewed already: approved)";
+    await k.until((greyed) => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n") === greyed, greyed);
     // saved under the name of a list, it updates that one in its place
     await k.click("#menu .menu-foot button", "Save the 4 reviewers as a list…");
     await k.type("#menu input.ask", "crew");
@@ -584,12 +585,18 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
     await k.until(() => document.querySelector("#dialog .rl-chip")?.textContent === "reef");
     await k.click("#dialog button.primary", "Create");
     await k.until(() => [...document.querySelectorAll("#settings-box .rl-head b")].some((b) => b.textContent === "tidal/crew"));
-    // in Settings, the list's own Add reviewer, kept open, and Other login… for someone else
+    // in Settings, the list's own Add reviewer
     await k.click("#settings-box .rl button", "Add reviewer");
-    await k.until(() => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew");
-    assert.equal(await names(), "octo,tester,Copilot");
+    const shows = (want) => k.until((want) => document.querySelector("#menu .menu-title")?.textContent === "Add to tidal/crew" && [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join() === want, want);
+    await shows("octo,tester,Copilot");
+    // a name picked shows its ✓ a moment, then leaves; the picker stays, and Other login… adds someone else
+    await k.js(() => {
+      window.picked = [];
+      new MutationObserver((changes) => changes.forEach((c) => c.target.classList?.contains("picked") && window.picked.push(c.target.textContent))).observe(document.getElementById("menu"), { attributes: true, subtree: true, attributeFilter: ["class"] });
+    });
     await k.click("#menu .menu-list button", "tester");
-    assert.equal(await names(), "octo,Copilot");
+    await k.until(() => window.picked.join() === "tester");
+    await shows("octo,Copilot");
     await k.click("#menu .menu-foot button", "Other login…");
     await k.type("#menu input.ask", "coral");
     await k.keys("\uE007");
