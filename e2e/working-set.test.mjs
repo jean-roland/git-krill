@@ -19,6 +19,8 @@ before(async () => {
       commit(branch);
     }
     git("switch", "-q", "one");
+    // main shared, as a clone's: its commits are no working set's to change
+    git("update-ref", "refs/remotes/origin/main", "main");
   });
   k = await launch(dir);
 });

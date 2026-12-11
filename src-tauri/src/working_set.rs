@@ -136,15 +136,20 @@ fn on_working_set(repo: &str) -> Result<bool, String> {
     Ok(git(repo, &["log", "-1", "--format=%s", "HEAD"])?.trim() == SUBJECT)
 }
 
-/// \brief The branch the others start from: origin's HEAD, another remote's, else main or master, origin's then the local one; None without any.
+/// \brief The shared branch the others start from: origin's HEAD, another remote's, else origin's main or master; None without a remote. A local main is no shared history: its commits may change.
 pub fn trunk(repo: &str) -> Option<String> {
-    let out = git(repo, &["for-each-ref", "--format=%(refname) %(symref)", "refs/remotes", "refs/heads/main", "refs/heads/master"]).ok()?;
+    let out = git(repo, &["for-each-ref", "--format=%(refname) %(symref)", "refs/remotes"]).ok()?;
     // a remote's HEAD is a symbolic ref: a branch named HEAD is none
     let names: Vec<&str> = out.lines().filter_map(|l| l.split_once(' ')).filter(|(n, s)| !n.ends_with("/HEAD") || !s.is_empty()).map(|(n, _)| n).collect();
     let remote_heads = names.iter().copied().filter(|n| n.ends_with("/HEAD"));
     // a clone has origin/HEAD; a repository pushed from here has none until `git remote set-head`
-    let fallbacks = ["refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"];
+    let fallbacks = ["refs/remotes/origin/main", "refs/remotes/origin/master"];
     std::iter::once("refs/remotes/origin/HEAD").chain(remote_heads).chain(fallbacks).find(|n| names.contains(n)).map(String::from)
+}
+
+/// \brief Where a new branch starts from: the trunk, else the local main or master; None without any.
+fn start_of_branches(repo: &str) -> Option<String> {
+    trunk(repo).or_else(|| ["refs/heads/main", "refs/heads/master"].into_iter().find(|b| rev(repo, b).is_ok()).map(String::from))
 }
 
 /// \brief The local branches a commit to the working set may go to: those in HEAD's history and not on the trunk, the working set's own aside; the ones it merges first.
@@ -298,8 +303,8 @@ pub fn commit_to(repo: &str, b: &str, message: &str) -> Result<String, String> {
         rewrite(repo, &name, Change::Commit(b, &message))
     } else {
         // a new branch starts where the working set leaves the trunk, and goes if its commit cannot be made
-        let trunk = trunk(repo).ok_or(format!("{b} does not exist, and no main branch says where to start it"))?;
-        let base = git(repo, &["merge-base", "HEAD", &trunk])?.trim().to_string();
+        let start = start_of_branches(repo).ok_or(format!("{b} does not exist, and no main branch says where to start it"))?;
+        let base = git(repo, &["merge-base", "HEAD", &start])?.trim().to_string();
         git(repo, &["branch", "--no-track", b, &base])?;
         rewrite(repo, &name, Change::Commit(b, &message)).inspect_err(|_| drop(git(repo, &["branch", "-D", b])))
     };
@@ -457,7 +462,7 @@ mod tests {
     use super::*;
     use std::process::Command;
 
-    /// A repository in a temporary folder: main with a.txt, branches one and two each changing their own file, three stacked on two.
+    /// A repository in a temporary folder: main with a.txt, as origin's too, branches one and two each changing their own file, three stacked on two.
     fn fixture(name: &str) -> String {
         let dir = std::env::temp_dir().join(format!("krill-set-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -468,7 +473,8 @@ mod tests {
             && printf 'a\\nb\\nc\\n' > a.txt && git add . && git commit -qm base \
             && git switch -qc one && echo 1 > one.txt && git add . && git commit -qm one \
             && git switch -q main && git switch -qc two && echo 2 > two.txt && git add . && git commit -qm two \
-            && git switch -qc three && echo 3 > three.txt && git add . && git commit -qm three && git switch -q one");
+            && git switch -qc three && echo 3 > three.txt && git add . && git commit -qm three && git switch -q one \
+            && git update-ref refs/remotes/origin/main main");
         repo
     }
 
@@ -684,6 +690,29 @@ mod tests {
                 show(&repo, &["add", "one.txt"]);
                 amend_into(&repo, "one", "").unwrap();
                 assert_eq!(show(&repo, &["rev-parse", "backup"]), show(&repo, &["rev-parse", "one"]));
+            }
+        });
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn a_local_main_is_no_shared_history() {
+        let repo = fixture("local");
+        on_runtime({
+            let repo = repo.clone();
+            move || {
+                // no remote: main's own commits may change, as on a branch
+                show(&repo, &["update-ref", "-d", "refs/remotes/origin/main"]);
+                show(&repo, &["switch", "-q", "main"]);
+                std::fs::write(format!("{repo}/a.txt"), "a\nb\nc\nd\n").unwrap();
+                show(&repo, &["add", "a.txt"]);
+                amend_into(&repo, "main", "").unwrap();
+                assert_eq!(show(&repo, &["show", "main:a.txt"]), "a\nb\nc\nd");
+                // with origin's main it is shared, refused
+                show(&repo, &["update-ref", "refs/remotes/origin/main", "main"]);
+                std::fs::write(format!("{repo}/a.txt"), "a\nb\nc\nd\ne\n").unwrap();
+                show(&repo, &["add", "a.txt"]);
+                assert!(amend_into(&repo, "main", "").unwrap_err().contains("shared history"));
             }
         });
         let _ = std::fs::remove_dir_all(&repo);
