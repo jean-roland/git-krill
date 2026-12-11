@@ -1135,18 +1135,27 @@ function saveList(host: string, owner: string, name: string, logins: string[]) {
 
 /** The logins kept under `key` across runs, at once, while `ask` asks gh again: `fresh` gets its answer when it differs from them; with none kept, its answer. A failed ask leaves the kept ones. */
 function keptLogins(key: string, ask: () => Promise<string[]>, fresh: (logins: string[]) => void): Promise<string[]> {
-  const kept = store(`gh-logins:${key}`);
+  const kept = keptAt(key);
   const asking = ask().then(
     (logins) => {
-      const json = JSON.stringify(logins);
-      if (json === kept) return logins;
-      store(`gh-logins:${key}`, json);
+      if (JSON.stringify(logins) === JSON.stringify(kept)) return logins;
+      store(`gh-logins:${key}`, JSON.stringify(logins));
       if (kept) fresh(logins);
       return logins;
     },
-    (): string[] => (kept ? JSON.parse(kept) : []),
+    (): string[] => kept ?? [],
   );
-  return kept ? Promise.resolve(JSON.parse(kept)) : asking;
+  return kept ? Promise.resolve(kept) : asking;
+}
+
+/** The logins kept under `key`; none when the store holds something else. */
+function keptAt(key: string): string[] | null {
+  try {
+    const kept = JSON.parse(store(`gh-logins:${key}`) ?? "null");
+    return Array.isArray(kept) ? kept : null;
+  } catch {
+    return null;
+  }
 }
 
 // gh's answer at `path` on `host`, one login a line as `jq` prints them
