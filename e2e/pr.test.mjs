@@ -514,6 +514,32 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
   }
 });
 
+test("the reviewer picker greys who reviewed already, saying why; a list skips them, and serves its organization's repositories only", async () => {
+  const prs = join(gh, "prs.json"), was = readFileSync(prs, "utf8");
+  const asks = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => l.includes(" -X POST ") && l.includes("/requested_reviewers"));
+  writeFileSync(join(gh, "pulls-8-reviews.json"), JSON.stringify([{ id: 81, user: { login: "reef" }, body: "", state: "APPROVED", submitted_at: "2026-01-05T10:00:00Z" }]));
+  try {
+    await k.js(() => localStorage.setItem("reviewer-lists", "krill/crew: reef tester\nreef-co/crew: tester"));
+    await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
+    await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "reef approved"));
+    await k.click("#pr-page .reviewers .act", "Add");
+    const rows = await k.until(() => !document.getElementById("menu").hidden && [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n"));
+    assert.equal(rows, "krill/crew: reef, tester\nreef (Reviewed already: approved)\ntester");
+    // the list asks tester alone; reef, greyed, is all that is left: the picker closes
+    await k.click("#menu .menu-list button", "krill/crew");
+    await k.until(() => document.getElementById("menu").hidden && document.querySelectorAll("#pr-page .reviewers li").length === 3);
+    assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
+  } finally {
+    writeFileSync(prs, was);
+    rmSync(join(gh, "pulls-8-reviews.json"), { force: true });
+    await k.js(() => localStorage.removeItem("reviewer-lists"));
+    await k.click("#pr-refresh");
+    await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 1);
+    await k.keys("\uE00C");
+    await k.until(() => document.getElementById("pr").hidden);
+  }
+});
+
 test("a pull request merges from its page, the way picked kept, its branch deleted if asked; another closes; a draft does not merge", async () => {
   const prs = join(gh, "prs.json"), was = readFileSync(prs, "utf8");
   const sent = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => / -X (PUT|PATCH|DELETE) /.test(l));

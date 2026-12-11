@@ -430,34 +430,37 @@ const PICK_MAX = 10;
 
 /** A menu under `title` of `names` at (`x`, `y`), a field on top filtering them as typed: `pick` gets the one clicked, or the first left on Enter. */
 export function pickName(title: MenuItem, names: string[], x: number, y: number, pick: (name: string) => unknown) {
-  openPicker(title, () => names, x, y, (name) => {
+  const choose = (name: string) => {
     $("menu").hidden = true;
     pick(name);
-  });
+  };
+  openPicker(title, () => names, x, y, choose, () => "");
 }
 
-/** As pickName, the menu kept open for the next pick: `names` asked again after each one, the menu closed once none is left. */
-export function pickNames(title: MenuItem, names: () => string[], x: number, y: number, pick: (name: string) => unknown) {
-  const { field, list, paint } = openPicker(title, names, x, y, (name) => {
+/** As pickName, the menu kept open for the next pick: `names` asked again after each one, a name `why` gives a reason for greyed with it, the menu closed once none is left to pick. */
+export function pickNames(title: MenuItem, names: () => string[], x: number, y: number, pick: (name: string) => unknown, why: (name: string) => string) {
+  const choose = (name: string) => {
     pick(name);
-    if (!names().length) return void ($("menu").hidden = true);
+    if (names().every(why)) return void ($("menu").hidden = true);
     field.value = "";
     paint();
     field.focus();
-  });
+  };
+  const { field, list, paint } = openPicker(title, names, x, y, choose, why);
   // a click on a name keeps the menu, as one in the field does
   list.onclick = (e) => e.stopPropagation();
 }
 
-/** The menu of pickName and pickNames: `choose` gets the name clicked, or the first shown on Enter. */
-function openPicker(title: MenuItem, names: () => string[], x: number, y: number, choose: (name: string) => void) {
+/** The menu of pickName and pickNames: `choose` gets the name clicked, or the first shown on Enter; a name `why` gives a reason for is greyed with it. */
+function openPicker(title: MenuItem, names: () => string[], x: number, y: number, choose: (name: string) => void, why: (name: string) => string) {
   const field = h("input", { className: "ask menu-filter", placeholder: `Filter ${names().length} names`, spellcheck: false, onclick: (e: Event) => e.stopPropagation() });
   const list = h("div", { className: "menu-list" });
   const shown = () => names().filter((n) => n.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, PICK_MAX);
-  const paint = () => list.replaceChildren(...shown().map((n) => h("button", { textContent: n, onclick: () => choose(n) })));
+  // greyed by a class, as in menus: a disabled button shows no tooltip
+  const paint = () => list.replaceChildren(...shown().map((n) => (why(n) ? h("button", { className: "off", textContent: n, title: why(n) }) : h("button", { textContent: n, onclick: () => choose(n) }))));
   field.oninput = paint;
   field.onkeydown = (e) => {
-    const first = shown()[0];
+    const first = shown().find((n) => !why(n));
     if (e.key === "Enter" && first) choose(first);
   };
   menuFrom = undefined;

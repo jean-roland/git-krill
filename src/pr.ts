@@ -712,15 +712,19 @@ function reviewersCard(pr: Pr, reviews: Review[]) {
     if (!login || login === pr.author?.login || rv.state === "PENDING" || (rv.state === "COMMENTED" && last.has(login))) continue;
     last.set(login, rv.state);
   }
+  // the reviews of those not asked again: their rows, and Add greys them
+  const reviewed = [...last].filter(([login]) => !asked.some((r) => r.login === login));
   const rows = [
     ...asked.map((r) =>
       r.login
         ? `<li><b>${esc(r.login)}</b> <span class="dim">review requested</span> <a class="act" data-act="unrequest" data-arg="${esc(r.login)}" title="No longer ask ${esc(r.login)}">×</a></li>`
         : `<li><b>${esc(r.name ?? "")}</b> <span class="dim">team, review requested</span></li>`,
     ),
-    ...[...last].filter(([login]) => !asked.some((r) => r.login === login)).map(([login, state]) => `<li><b>${esc(login)}</b> <span class="${SAID[state]?.[1] ?? ""}">${SAID[state]?.[0] ?? ""}</span></li>`),
+    ...reviewed.map(([login, state]) => `<li><b>${esc(login)}</b> <span class="${SAID[state]?.[1] ?? ""}">${SAID[state]?.[0] ?? ""}</span></li>`),
   ];
-  return `<div class="card reviewers"><div class="who">Reviewers <a class="act" data-act="add-reviewer">Add</a></div>${rows.length ? `<ul>${rows.join("")}</ul>` : ""}</div>`;
+  // Add's argument: login=state of each review shown, comma separated
+  const arg = reviewed.map(([login, state]) => `${login}=${state}`).join(",");
+  return `<div class="card reviewers"><div class="who">Reviewers <a class="act" data-act="add-reviewer" data-arg="${esc(arg)}">Add</a></div>${rows.length ? `<ul>${rows.join("")}</ul>` : ""}</div>`;
 }
 
 /** A Markdown renderer as the server's, its links made absolute from `base`. */
@@ -1026,7 +1030,7 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
       case "add-reviewer":
         // the window's click closes menus: this one may open before the click gets there
         e.stopPropagation();
-        return await pickReviewer(slug, pr, e);
+        return await pickReviewer(slug, pr, new Map(arg.split(",").filter(Boolean).map((x) => x.split("=") as [string, string])), e);
       case "stack":
         await stackOn(slug, arg.split(",").map(Number), pr);
         break;
@@ -1081,11 +1085,14 @@ function reviewerLists(owner: string) {
   });
 }
 
-/** The picker of who `pr`'s repository lets be asked for a review, but its author and those asked already, at click `e`: the reviewer lists first, then GitHub's suggestions, filtered as typed; each one picked asked, the picker kept open for more. */
-async function pickReviewer(slug: string, pr: Pr, e: MouseEvent) {
+/** The picker of who `pr`'s repository `slug` lets be asked for a review, but its author and those asked already, at click `e`: the reviewer lists first, then GitHub's suggestions, filtered as typed; each one picked asked, the picker kept open for more. The `reviewed`, login to review state, are greyed and skipped by the lists. */
+async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>, e: MouseEvent) {
   const [logins, suggested] = await busy(Promise.all([assignableOf(slug), suggestedOf(slug, pr.number)]));
   // asked once the picker asks them, not when GitHub answers: never asked twice
   const asked = new Set([pr.author?.login ?? "", ...(pr.reviewRequests ?? []).map((r) => r.login ?? "")]);
+  // asked again, a reviewer's approval or change request shows as a request only
+  const why = (name: string) => (reviewed.has(name) ? `Reviewed already: ${SAID[reviewed.get(name)!]?.[0] ?? "commented"}` : "");
+  const askable = (l: string) => !asked.has(l) && !reviewed.has(l);
   const first = suggested.filter((l) => logins.includes(l));
   const people = [...first, ...logins.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
   // a list's row by its label, which holds a colon and spaces: no login does
@@ -1095,17 +1102,17 @@ async function pickReviewer(slug: string, pr: Pr, e: MouseEvent) {
       return [`${name}: ${members.join(", ")}`, members];
     }),
   );
-  const left = () => [...[...lists].filter(([, members]) => members.some((l) => !asked.has(l))).map(([label]) => label), ...people.filter((l) => !asked.has(l))];
-  if (!left().length) return say("No one else to ask for a review", true);
+  const left = () => [...[...lists].filter(([, members]) => members.some(askable)).map(([label]) => label), ...people.filter((l) => !asked.has(l))];
+  if (left().every(why)) return say("No one else to ask for a review", true);
   const ask = (name: string) => {
-    const who = (lists.get(name) ?? [name]).filter((l) => !asked.has(l));
+    const who = (lists.get(name) ?? [name]).filter(askable);
     who.forEach((l) => asked.add(l));
     return ghApi(slug, "POST", `pulls/${pr.number}/requested_reviewers`, who.flatMap((l) => ["-f", `reviewers[]=${l}`])).then(
       () => refreshIfShown(slug, pr.number),
       (err) => (who.forEach((l) => asked.delete(l)), toast("Not asked", HELP[String(err)] ?? String(err), "err")),
     );
   };
-  pickNames({ title: "Ask for a review", icon: ICONS.user }, left, e.clientX, e.clientY, ask);
+  pickNames({ title: "Ask for a review", icon: ICONS.user }, left, e.clientX, e.clientY, ask, why);
 }
 
 /** The picker of the branches `pr` could merge into instead, at click `e`, filtered as typed: the one picked made its base. */
