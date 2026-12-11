@@ -655,9 +655,11 @@ export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistor
   diffFile = { kind, f, c, orig, mod, dirty: false, full: false, same: !sub && (!f.code || alike(orig, mod)), sub, ids };
   if (fresh) $("diff").classList.add("blank");
   $("diff").hidden = false;
-  // which version a WIP diff shows when the file has two: staged, or the working tree's
-  const range = c ? `  ·  ${c.parents[0] ? short(c.parents[0]) : "root"}..${short(c.hash)}` : kind === "staged" ? "  ·  staged" : "";
-  $("diff-path").replaceChildren(...(orig.lfs || mod.lfs ? [lfsChip()] : []), (f.old ? `${f.old} → ${f.path}` : f.path) + range);
+  // a commit's range, else the side of a WIP change: staged, or unstaged (an All files entry has no change)
+  let side = "";
+  if (c) side = `  ·  ${c.parents[0] ? short(c.parents[0]) : "root"}..${short(c.hash)}`;
+  else if (kind === "staged" || f.code) side = `  ·  ${kind}`;
+  $("diff-path").replaceChildren(...(orig.lfs || mod.lfs ? [lfsChip()] : []), (f.old ? `${f.old} → ${f.path}` : f.path) + side);
   // set again once the text is in the editor: an image, a binary file or a submodule has none
   $("diff-editable").hidden = $("diff-save").hidden = true;
   paintAlsoUnstaged();

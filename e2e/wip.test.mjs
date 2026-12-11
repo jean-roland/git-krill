@@ -171,7 +171,7 @@ test("a staged file's diff says it shows the staged version; changed in the work
     assert.ok(await k.js(() => !!document.activeElement?.closest("#diff")));
     await k.keys("\uE035");
     await k.click("#diff-also", "Show unstaged changes");
-    await k.until(() => document.getElementById("diff-path").textContent === "zs.txt" && document.querySelector('#unstaged .file.sel[data-path="zs.txt"]') && document.getElementById("diff-also").hidden);
+    await k.until(() => document.getElementById("diff-path").textContent === "zs.txt  ·  unstaged" && document.querySelector('#unstaged .file.sel[data-path="zs.txt"]') && document.getElementById("diff-also").hidden);
   } finally {
     git("rm", "-q", "-f", "--cached", "zs.txt");
     rmSync(file);
