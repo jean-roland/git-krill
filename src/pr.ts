@@ -1176,16 +1176,11 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
   const askable = (l: string) => !asked.has(l) && !hasReviewed(l);
   const first = suggested.filter((l) => logins.includes(l));
   const people = [...first, ...logins.filter((l) => !first.includes(l)).sort((a, b) => a.localeCompare(b))];
-  // a list's row by its label, which holds a colon and spaces: no login does
+  // a list's row by owner/name, which no login can be: its members are its tooltip
   const [host, owner] = slug.split("/");
-  const lists = new Map(
-    reviewerLists()
-      .filter((l) => sameOwner(l, host, owner))
-      .map((l): [string, string[]] => {
-        const members = l.logins.filter((x) => logins.includes(x));
-        return [`${l.owner}/${l.name}: ${members.join(", ")}`, members];
-      }),
-  );
+  const lists = new Map(reviewerLists().filter((l) => sameOwner(l, host, owner)).map((l): [string, string[]] => [`${l.owner}/${l.name}`, l.logins.filter((x) => logins.includes(x))]));
+  // people and Copilot under their organization's name: whose members they are
+  const group = (name: string) => (lists.has(name) ? "Lists" : owner);
   const why = (name: string) => {
     const members = lists.get(name);
     if (members) return members.some(askable) ? "" : "Everyone on it is asked or has reviewed already";
@@ -1211,7 +1206,7 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
       (err) => (who.forEach((l) => asked.delete(l)), toast("Not asked", HELP[String(err)] ?? String(err), "err")),
     );
   };
-  pickNames({ title: "Ask for a review", icon: ICONS.user }, { names: left, why, foot, pick: ask }, e.clientX, e.clientY);
+  pickNames({ title: "Ask for a review", icon: ICONS.user }, { names: left, why, foot, pick: ask, group, tip: (name) => lists.get(name)?.join(", ") ?? "" }, e.clientX, e.clientY);
 }
 
 /** The picker of the branches `pr` could merge into instead, at click `e`, filtered as typed: the one picked made its base. */

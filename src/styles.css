@@ -1148,6 +1148,8 @@ svg.blame-av { cursor: pointer; }
 /* its names keep their height and scroll: a column's items shrink to fit it otherwise */
 .menu-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
 .menu-list > * { flex: none; }
+/* a picker's group of names: lists, an organization's people; its case kept, an organization's name is as written */
+.menu-group { padding: 6px 14px 2px; font-size: 12px; font-weight: 600; color: var(--dim); }
 /* a name just picked: its ✓, then it leaves the list */
 .menu-list button.picked { color: var(--add); background: color-mix(in srgb, var(--add) 18%, transparent); }
 .menu-list button.picked::after { content: " ✓"; }

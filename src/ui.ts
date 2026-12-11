@@ -10,8 +10,9 @@ import { sprite, unwrapHints } from "./core.js";
 // an action, a submenu, or null for one greyed out, its tooltip saying why; an icon before its label, or where its label says {icon}
 // [label, action or submenu (null: greyed), why, icon path, swatch color]
 export type MenuItem = [string, (() => unknown) | MenuItem[] | null, string?, string?, string?] | { title: string; icon: string } | null;
-// a picker's names, the reason to grey each ("" for none) and the menu items under them, all asked again at each paint; `pick` gets the one picked
-export type Picks = { names: () => string[]; why: (name: string) => string; foot: () => MenuItem[]; pick: (name: string, row?: HTMLElement) => unknown };
+// a picker's names, the reason to grey each ("" for none) and the menu items under them, all asked again at each paint; `pick` gets the one picked.
+// group: the heading of the names a name sits with, in order ("" for none); tip: a name's tooltip, which the filter reads too
+export type Picks = { names: () => string[]; why: (name: string) => string; foot: () => MenuItem[]; pick: (name: string, row?: HTMLElement) => unknown; group?: (name: string) => string; tip?: (name: string) => string };
 export const COLORS = ["#46b1ab", "#5d88d9", "#9c5dd9", "#5bc78e", "#d9ba5d", "#d95d96", "#d97d5d", "#d95d72"];
 export const ICONS: Record<string, string> = {
   external: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
@@ -466,10 +467,15 @@ export function pickNames(title: MenuItem, p: Picks, x: number, y: number) {
 function openPicker(title: MenuItem, p: Picks, x: number, y: number) {
   const field = h("input", { className: "ask menu-filter", placeholder: `Filter ${p.names().length} names`, spellcheck: false, onclick: (e: Event) => e.stopPropagation() });
   const list = h("div", { className: "menu-list" }), foot = h("div", { className: "menu-foot" });
-  const shown = () => p.names().filter((n) => n.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, PICK_MAX);
+  const tip = p.tip ?? (() => ""), group = p.group ?? (() => "");
+  const shown = () => p.names().filter((n) => `${n} ${tip(n)}`.toLowerCase().includes(field.value.trim().toLowerCase())).slice(0, PICK_MAX);
+  // greyed by a class, as in menus: a disabled button shows no tooltip
+  const row = (n: string) => (p.why(n) ? h("button", { className: "off", textContent: n, title: p.why(n) }) : h("button", { textContent: n, title: tip(n), onclick: (e: MouseEvent) => p.pick(n, e.currentTarget as HTMLElement) }));
   const paint = () => {
-    // greyed by a class, as in menus: a disabled button shows no tooltip
-    list.replaceChildren(...shown().map((n) => (p.why(n) ? h("button", { className: "off", textContent: n, title: p.why(n) }) : h("button", { textContent: n, onclick: (e: MouseEvent) => p.pick(n, e.currentTarget as HTMLElement) }))));
+    // a heading over the first name and where the group changes
+    const heads = (n: string, i: number, all: string[]) => !!group(n) && (i === 0 || group(n) !== group(all[i - 1]));
+    const rows = shown().flatMap((n, i, all) => (heads(n, i, all) ? [h("div", { className: "menu-group", textContent: group(n) }), row(n)] : [row(n)]));
+    list.replaceChildren(...rows);
     fillMenu(foot, p.foot());
   };
   field.oninput = paint;

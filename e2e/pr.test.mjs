@@ -458,6 +458,8 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     // typed into, the names narrow down; Enter asks the first left
     await k.until(() => document.activeElement === document.querySelector("#menu .menu-filter"));
     await k.type("#menu .menu-filter", "re");
+    // under its organization's name, filtered and without lists too
+    await k.until(() => [...document.querySelectorAll("#menu .menu-list > *")].map((e) => e.textContent).join() === "krill,reef");
     assert.equal(await k.until(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join() === "reef" && "reef"), "reef");
     await k.keys("\uE007");
     await k.until(() => document.querySelector("#pr-page .reviewers li")?.textContent === "reef review requested ×");
@@ -481,7 +483,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.until(() => !document.querySelector("#pr-page .reviewers li"));
     // the list comes first; picked, all its own are asked at once
     await k.click("#pr-page .reviewers .act", "Add");
-    assert.equal(await picker(), "krill/tide crew: reef, tester,tester,Copilot,reef");
+    assert.equal(await picker(), "krill/tide crew,tester,Copilot,reef");
     await k.click("#menu .menu-list button", "krill/tide crew");
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 2);
     await k.keys("\uE00C");
@@ -533,14 +535,25 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     await k.click("#pr-page .reviewers .act", "Add");
     const rows = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n"));
     await k.until(() => !document.getElementById("menu").hidden && document.querySelector("#menu .menu-list button"));
-    assert.equal(await rows(), "krill/crew: reef, tester, Copilot\nCopilot\nreef (Reviewed already: approved)\ntester");
+    assert.equal(await rows(), "krill/crew\nCopilot\nreef (Reviewed already: approved)\ntester");
+    // lists apart from people, a list's members as its tooltip; a member's name finds the lists too
+    assert.equal(await k.js(() => [...document.querySelectorAll("#menu .menu-group")].map((g) => g.textContent).join()), "Lists,krill");
+    assert.equal(await k.js(() => document.querySelector("#menu .menu-list button").title), "reef, tester, Copilot");
+    await k.type("#menu .menu-filter", "tester");
+    await k.until(() => [...document.querySelectorAll("#menu .menu-list > *")].map((e) => e.textContent).join() === "Lists,krill/crew,krill,tester");
+    await k.js(() => {
+      const filter = document.querySelector("#menu .menu-filter");
+      filter.value = "";
+      filter.dispatchEvent(new Event("input"));
+    });
+    await k.until(() => document.querySelectorAll("#menu .menu-list button").length === 4);
     // the list asks tester, and Copilot through its own endpoint, then on the card; reef, who reviewed, is skipped
     await k.click("#menu .menu-list button", "krill/crew");
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].map((l) => l.textContent).join("\n") === "krill-e2e review requested ×\ntester review requested ×\nCopilot review requested\nreef approved ↻");
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
     assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("api --hostname github.invalid -X POST repos/krill/tides/pulls/8/copilot-code-review\n"));
     // everyone on it asked or reviewed: the list stays, greyed
-    const greyed = "krill/crew: reef, tester, Copilot (Everyone on it is asked or has reviewed already)\nreef (Reviewed already: approved)";
+    const greyed = "krill/crew (Everyone on it is asked or has reviewed already)\nreef (Reviewed already: approved)";
     await k.until((greyed) => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n") === greyed, greyed);
     // saved under the name of a list, it updates that one in its place
     await k.click("#menu .menu-foot button", "Save the 4 reviewers as a list…");
