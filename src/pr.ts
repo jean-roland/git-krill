@@ -1152,11 +1152,9 @@ function keptLogins(key: string, ask: () => Promise<string[]>, fresh: (logins: s
 // gh's answer at `path` on `host`, one login a line as `jq` prints them
 const loginsAt = (host: string, path: string, jq: string, more: string[] = []) => run<string>("gh", { args: ["api", ...more, "--hostname", host, path, "--jq", jq] }, true).then((out) => out.split("\n").filter(Boolean));
 
-/** The owners a reviewer list can serve on `host`: the account gh is signed in with, then its organizations; the ones kept at once, `fresh` getting gh's new answer. */
+/** The owners a reviewer list can serve on `host`: the organizations of the account gh is signed in with, the ones kept at once, `fresh` getting gh's new answer. The account itself has no members to list. */
 export function ownersOf(host: string, fresh: (owners: string[]) => void) {
-  // a token without the organizations' scope still has its own account
-  const ask = () => Promise.all([loginsAt(host, "user", ".login"), loginsAt(host, "user/orgs", ".[].login").catch((): string[] => [])]).then(([me, orgs]) => [...me, ...orgs]);
-  return keptLogins(`owners:${host}`, ask, fresh);
+  return keptLogins(`orgs:${host}`, () => loginsAt(host, "user/orgs", ".[].login"), fresh);
 }
 
 /** The members of organization `owner` on `host`, the ones kept at once, `fresh` getting gh's new answer; none for a user. */

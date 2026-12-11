@@ -588,9 +588,9 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
   try {
     await k.click("#settings-btn");
     await k.click("#settings-box button", "New list");
-    // a dialog: the account first, then its organizations; a name; reviewers from the organization's members and Copilot
+    // a dialog: the account's organizations, not the account itself; a name; reviewers from the organization's members and Copilot
     await k.until(() => document.querySelector("#dialog select"));
-    assert.equal(await k.js(() => [...document.querySelectorAll("#dialog option")].map((o) => o.textContent).join()), "krill-e2e,tidal");
+    assert.equal(await k.js(() => [...document.querySelectorAll("#dialog option")].map((o) => o.textContent).join()), "tidal");
     await k.js(() => {
       const org = document.querySelector("#dialog select");
       org.value = [...org.options].find((o) => o.textContent === "tidal").value;

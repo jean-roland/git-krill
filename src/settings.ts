@@ -190,7 +190,7 @@ function peopleOf(logins: string[], leave: (login: string) => void) {
   return h("div", { className: "rl-people" }, ...logins.map(chip));
 }
 
-/** The New list dialog: one of the owners the accounts gh is signed in with can pick, a name, and its reviewers; `paint` shows the list once made. */
+/** The New list dialog: one of the organizations of the accounts gh is signed in with, a name, and its reviewers; `paint` shows the list once made. */
 async function newList(paint: () => void) {
   const hosts = (checked?.tools ?? (await checkTools())).ghHosts.map((x) => x.split(" ")[0]);
   // each server's owners: the kept ones at once, gh's new answer redrawn in place
@@ -204,7 +204,7 @@ async function newList(paint: () => void) {
     org.replaceChildren(...owners().map((o, i) => h("option", { value: String(i), textContent: label(o), selected: label(o) === was })));
   };
   await busy(Promise.all(hosts.map(async (host) => byHost.set(host, await ownersOf(host, (fresh) => (byHost.set(host, fresh), paintOrgs()))))));
-  if (!owners().length) return say("No organization to pick: sign gh in first, with gh auth login", true);
+  if (!owners().length) return say("No organization to pick: gh lists none for the accounts it is signed in with", true);
   paintOrgs();
   const name = h("input", { spellcheck: false, placeholder: "The list's name" });
   const logins: string[] = [], people = h("div");
