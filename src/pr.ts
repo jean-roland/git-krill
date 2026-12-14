@@ -6,7 +6,7 @@ import { planOpen } from "./rebase";
 import { Change, Commit, busy, commits, fakeCommit, findRef, gitOp, pushBranch, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
 import { $, ICONS, MenuItem, ask as askYes, askName, copy, dateTimeText, dialog, esc, h, ico, keepingFocus, label, lineCounts, mod, openUrl, pickName, pickNames, plural, popup, sanitize, say, store, svg, toast } from "./ui";
 
-type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string };
+type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string; startedAt?: string; completedAt?: string };
 export type Pr = {
   number: number; title: string; body: string; author: User; createdAt: string; url: string; isDraft: boolean; isCrossRepository: boolean;
   headRefName: string; headRefOid: string; baseRefName: string; statusCheckRollup: Check[];
@@ -85,10 +85,11 @@ export async function mergedHeads() {
   return new Set((JSON.parse(out) as { headRefOid: string }[]).map((p) => p.headRefOid));
 }
 
-// checks running, beside a failed one too, or not listed yet: asked again while their page shows
+// checks running, beside a failed one too, or not listed yet: asked again while their page shows, their times moving on meanwhile
 setInterval(() => {
   const checks = onShow?.statusCheckRollup ?? [];
   if (!onShow || $("pr").hidden || document.hidden || (checks.length > 0 && !checks.some((c) => outcomeClass(outcome(c)) === "wait"))) return;
+  paintChecks(checks);
   loadPrs(true);
 }, 30_000);
 
@@ -859,13 +860,36 @@ function runsOf(pr: Pr, cls: string) {
   return [...new Set(ids.filter(Boolean))];
 }
 
+/** Time `iso` of a check in ms; 0 for none, which GitHub sends as year 1. */
+function checkTime(iso?: string) {
+  const t = Date.parse(iso ?? "");
+  return t > 0 ? t : 0;
+}
+
+/** Span `ms` in its largest units: "40 s", "5 min", "1 h 5 min". */
+function spanText(ms: number) {
+  const s = Math.round(ms / 1000), m = Math.round(s / 60);
+  if (s < 60) return `${s} s`;
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
+/** Check `c`'s word for its outcome `o`, with its time: how long a finished one took, when a running one started. */
+function checkText(c: Check, o: string) {
+  const word = o.toLowerCase().replace(/_/g, " "), start = checkTime(c.startedAt), end = checkTime(c.completedAt);
+  if (start && end) return `${word} in ${spanText(end - start)}`;
+  // a status from another service has a start and no end, done or not; the clock here may be behind GitHub's
+  if (start && c.status === "IN_PROGRESS") return `in progress, started ${spanText(Math.max(0, Date.now() - start))} ago`;
+  return word;
+}
+
 /** The card of `pr`'s checks, open when one failed; none without checks. */
 function checksCard(pr: Pr) {
   // GitHub re-runs a workflow run's failed jobs only once the whole run is over
   const [cls, , sum] = checksSum(pr), running = runsOf(pr, "wait"), failed = runsOf(pr, "fail").filter((id) => !running.includes(id));
   const checks = (pr.statusCheckRollup ?? []).map((c) => {
     const o = outcome(c), name = esc([c.workflowName, c.name ?? c.context].filter(Boolean).join(" / ")), url = c.detailsUrl ?? c.targetUrl;
-    return `<li class="${outcomeClass(o)}"><span class="mark">${MARKS[outcomeClass(o)]}</span>${url ? `<a href="${esc(url)}">${name}</a>` : name} <span class="dim">${esc(o.toLowerCase().replace(/_/g, " "))}</span></li>`;
+    return `<li class="${outcomeClass(o)}"><span class="mark">${MARKS[outcomeClass(o)]}</span>${url ? `<a href="${esc(url)}">${name}</a>` : name} <span class="dim">${esc(checkText(c, o))}</span></li>`;
   });
   // in the header: the page's link click keeps the card as it is
   const rerun = failed.length ? `<a class="act" data-act="rerun" data-arg="${failed.join(",")}">Re-run failed jobs</a>` : "";

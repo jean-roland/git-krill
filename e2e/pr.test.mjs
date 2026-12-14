@@ -661,18 +661,21 @@ test("Re-run failed jobs on the checks card runs each finished workflow run's fa
   }
 });
 
-test("Cancel workflow on the checks card cancels the running run, once", async () => {
-  const prs = join(gh, "prs.json"), was = readFileSync(prs, "utf8"), url = (run, id) => `https://github.invalid/krill/tides/actions/runs/${run}/job/${id}`;
+test("the checks card says how long a finished check took and when a running one started; Cancel workflow cancels the running run, once", async () => {
+  const prs = join(gh, "prs.json"), was = readFileSync(prs, "utf8"), url = (run, id) => `https://github.invalid/krill/tides/actions/runs/${run}/job/${id}`, none = "0001-01-01T00:00:00Z";
   const checks = [
-    { __typename: "CheckRun", name: "build", workflowName: "CI", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: url(321, 1) },
-    { __typename: "CheckRun", name: "test", workflowName: "CI", status: "IN_PROGRESS", conclusion: "", detailsUrl: url(555, 2) },
-    { __typename: "CheckRun", name: "lint", workflowName: "CI", status: "QUEUED", conclusion: "", detailsUrl: url(555, 3) },
+    { __typename: "CheckRun", name: "build", workflowName: "CI", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: url(321, 1), startedAt: "2026-01-01T10:00:00Z", completedAt: "2026-01-01T10:05:00Z" },
+    { __typename: "CheckRun", name: "test", workflowName: "CI", status: "IN_PROGRESS", conclusion: "", detailsUrl: url(555, 2), startedAt: new Date(Date.now() - 12 * 60_000).toISOString(), completedAt: none },
+    { __typename: "CheckRun", name: "lint", workflowName: "CI", status: "QUEUED", conclusion: "", detailsUrl: url(555, 3), startedAt: none, completedAt: none },
+    // gh gives a status its creation time as its start, and no end
+    { __typename: "StatusContext", context: "ci/elsewhere", state: "SUCCESS", targetUrl: "https://ci.invalid/1", startedAt: "2026-01-01T09:00:00Z" },
   ];
   try {
     await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
     writeFileSync(prs, JSON.stringify(JSON.parse(was).map((p) => (p.number === 7 ? { ...p, statusCheckRollup: checks } : p))));
     await k.click("#pr-refresh");
     await k.until(() => document.querySelector('#pr-page details.checks .act[data-act="cancel-runs"]'));
+    assert.deepEqual(await k.js(() => [...document.querySelectorAll("#pr-page details.checks li .dim")].map((d) => d.textContent)), ["success in 5 min", "in progress, started 12 min ago", "pending", "success"]);
     const before = ghCalls().length;
     await k.click("#pr-page details.checks summary .act", "Cancel workflow");
     await waitActed(before, "run cancel", 1);
