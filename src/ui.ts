@@ -415,6 +415,14 @@ export function popup(e: MouseEvent, items: MenuItem[]) {
 // the button whose menu is open
 let menuFrom: Element | undefined;
 
+/** The menu and its submenu closed. */
+export function closeMenus() {
+  $("menu").hidden = $("submenu").hidden = true;
+}
+
+/** Whether element `el` is in the menu or its submenu, or in the button that showed the menu: that button's own click shows or hides it. */
+export const isInMenu = (el: Element | null) => !!el && (!!el.closest("#menu, #submenu") || !!menuFrom?.contains(el));
+
 export function showMenu(items: MenuItem[], x: number, y: number, from?: Element) {
   const m = $("menu");
   // its button clicked again: the menu closes

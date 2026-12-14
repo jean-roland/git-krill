@@ -203,12 +203,23 @@ test("a stash applies from the sidebar, then is dropped", async () => {
   await k.until(() => document.querySelector('#sidebar [data-key="stashes"] .n').textContent === "0");
 });
 
-test("the Local, Tags and Stashes sections' + create a branch and a tag on the checked out commit, and stash the changes under a message", async () => {
+test("a menu's own button closes it on a second click", async () => {
+  await k.click("#pull-mode");
+  await k.until(() => !document.getElementById("menu").hidden);
+  await k.click("#pull-mode");
+  await k.until(() => document.getElementById("menu").hidden);
+});
+
+test("the Local, Tags and Stashes sections' + create a branch and a tag on the checked out commit, and stash the changes under a message, closing a menu left open", async () => {
   const here = join(dir, "tidepool"), head = git(here, "rev-parse", "HEAD").trim(), stashes = git(here, "stash", "list");
   const plus = (key) => k.js((key) => document.querySelector(`#sidebar [data-key="${key}"] > summary .add`).click(), key);
   const name = async (n) => (await k.type("#dialog input", n), await k.click("#dialog button.primary"));
   try {
+    // a branch's menu open: the + closes it, though it keeps its click from the fold
+    await k.menu('#sidebar [data-key="local"] .item', "main");
     await plus("local");
+    await k.until(() => !document.getElementById("dialog").hidden);
+    assert.ok(await k.js(() => document.getElementById("menu").hidden));
     await name("plus-branch");
     await k.until(() => document.getElementById("branch").textContent === "plus-branch");
     await plus("tags");

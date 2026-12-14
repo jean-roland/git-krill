@@ -4,7 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import { Mode, backToPage, closeDiff, confirmDiscard, closeMerge, diffEditor, diffFile, editor, findInText, fitImages, goConflict, hist, histEd, histView, leaveHistory, leavingHistory, loadMerge, loadMonaco, merging, nextChange, openDiff, openDiffFile, openHistory, paintBlame, paintBlameBtn, pickAll, relayout, save, saveMerge, setFileView, setFontSize, setMode, setWordWrap, setSvgView, showRev, warmDiff } from "./diff";
 import { rebaseKey } from "./rebase";
 import { SORTS, allFiles, amending, commit, commitOp, commitToMenu, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setAllFiles, setMsg, showInList, stepPick } from "./panel";
-import { $, ICONS, ask, closeDialog, copy, dismissToast, h, hideBanner, input, mod, onCtrlEnter, openUrl, pickDir, popup, say, store, svg, toast, warnNoGit } from "./ui";
+import { $, ICONS, ask, closeDialog, closeMenus, copy, dismissToast, h, hideBanner, input, isInMenu, mod, onCtrlEnter, openUrl, pickDir, popup, say, store, svg, toast, warnNoGit } from "./ui";
 import { closeFind, drawRows, findStep, findTyped, keepHeader, stepBack, laneBarScrolled, openFind, paintSelection, refsFit, scrollLanes, showRow, shown, trimReach, wheelLanes } from "./graph";
 import { Change, Tab, active, addTab, autoFetch, cloneDialog, closeTab, fetchMinutes, gitOp, opInfo, newTabMenu, nextTab, openPicked, openRepo, openSettings, paintPull, paintStash, pull, pullMenu, push, refresh, renderTabHits, reopenTab, repo, restoreTabs, run, selection, stash, stashMenu, status, switchTab, tabs, undoMenu, undoRedo } from "./repo";
 import { askIdentity, checkTools, checkUpdate, noIdentity } from "./settings";
@@ -419,12 +419,21 @@ addEventListener("focusout", paintKeysIn);
 let keysWatch = 0;
 addEventListener("blur", () => (paintKeysIn(), clearInterval(keysWatch), (keysWatch = setInterval(paintKeysIn, 200))));
 addEventListener("focus", () => (clearInterval(keysWatch), paintKeysIn()));
-// a text selection dragged out of a menu's name box keeps the menu
+// a click outside the menus closes them before any handler keeps the click to itself, as the sidebar's + does
+addEventListener(
+  "click",
+  (e) => {
+    const pressed = pressedOn;
+    // a later click from a key or a script has no press of its own: forgotten once this click is through, the dialog's backdrop read it
+    setTimeout(() => (pressedOn = null));
+    // a press in a menu, dragged out (a text selection in its name box), keeps it
+    if (!isInMenu(e.target as Element) && !isInMenu(pressed)) closeMenus();
+  },
+  true,
+);
+// a click in a menu closes it, unless its handler keeps the click: a picker stays open
 addEventListener("click", (e) => {
-  const dragOut = pressedOn?.closest("#menu") && !(e.target as Element).closest("#menu");
-  // a later click from a key or a script has no press of its own
-  pressedOn = null;
-  if (!dragOut) $("menu").hidden = $("submenu").hidden = true;
+  if ((e.target as Element).closest("#menu, #submenu")) closeMenus();
 });
 // any press outside closes the tab search, even one a button keeps to itself: its list would be stale
 addEventListener("pointerdown", (e) => !(e.target as HTMLElement).closest("#tab-search, #tab-find") && ($("tab-search").hidden = true), true);
@@ -474,7 +483,7 @@ addEventListener("keydown", (e) => {
     (e.preventDefault(), $(key === "n" ? "next-change" : "prev-change").click());
   else if (e.key === "Escape") {
     if (!$("zoom-pop").hidden) hideZoom();
-    else if (!$("menu").hidden) $("menu").hidden = $("submenu").hidden = true;
+    else if (!$("menu").hidden) closeMenus();
     else if (!$("banner").hidden) hideBanner();
     else if (!$("dialog").hidden) closeDialog();
     else if (!$("tab-search").hidden) $("tab-search").hidden = true;
