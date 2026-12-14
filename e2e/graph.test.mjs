@@ -34,7 +34,7 @@ test("a text selection dragged out of a dialog's field keeps the dialog; a click
 test("a text selection dragged out of a menu's name box keeps the box; a click beside it after closes it", async () => {
   await k.menu("#graph .row", "chore: release 0.2.0");
   await k.click("#menu button", "Create tag here");
-  const box = await k.until(() => document.querySelector("#menu input.ask"));
+  const box = await k.until(() => document.querySelector("#menu input.ask:not(.menu-filter)"));
   // the status bar: a click there does nothing else
   const [x, y] = await k.js(() => {
     const r = document.getElementById("status").getBoundingClientRect();

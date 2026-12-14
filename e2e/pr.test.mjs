@@ -471,7 +471,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.until(() => document.querySelectorAll("#pr-page .reviewers li").length === 2);
     // the reviewers on the card saved as a list of the repository's owner
     await k.click("#menu .menu-foot button", "Save the 2 reviewers as a list…");
-    await k.type("#menu input.ask", "tide crew");
+    await k.type("#menu input.ask:not(.menu-filter)", "tide crew");
     await k.keys("\uE007");
     assert.deepEqual(JSON.parse(await k.until(() => localStorage.getItem("reviewer-lists"))), [{ host: "github.invalid", owner: "krill", name: "tide crew", logins: ["reef", "tester"] }]);
     await k.until(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Reviewer list krill/tide crew saved")));
@@ -557,7 +557,7 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     await k.until((greyed) => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n") === greyed, greyed);
     // saved under the name of a list, it updates that one in its place
     await k.click("#menu .menu-foot button", "Save the 3 reviewers as a list…");
-    await k.type("#menu input.ask", "crew");
+    await k.type("#menu input.ask:not(.menu-filter)", "crew");
     await k.keys("\uE007");
     // only the names a list can ask: krill-e2e, asked but no user of the repository, is left out
     assert.deepEqual(JSON.parse(await k.until(() => localStorage.getItem("reviewer-lists").includes('"Copilot","reef"') && localStorage.getItem("reviewer-lists"))), [{ ...crew, logins: ["tester", "Copilot", "reef"] }, other]);

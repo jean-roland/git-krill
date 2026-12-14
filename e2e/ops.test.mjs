@@ -47,7 +47,7 @@ test("a branch's Create submenu starts a branch at its tip, checked out", async 
   await k.menu('#sidebar [data-key="local"] .item', "main");
   await k.click("#menu button", "Create");
   await k.click("#submenu button", "Branch here");
-  await k.type("#menu input.ask", "json-copy");
+  await k.type("#menu input.ask:not(.menu-filter)", "json-copy");
   await enter();
   await k.until((name) => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].some((e) => e.textContent.includes(name)), "json-copy");
   assert.equal(git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "main"));
@@ -74,7 +74,7 @@ test("the checked out branch's Delete local is greyed, saying why", async () => 
 test("a tag made on a commit is pushed to the remote, then deleted here", async () => {
   await k.menu("#graph .row", "chore: move to the 2024 edition");
   await k.click("#menu button", "Create tag here");
-  await k.type("#menu input.ask", "v0.2.1");
+  await k.type("#menu input.ask:not(.menu-filter)", "v0.2.1");
   await enter();
   // its label is under main's on that row: the sidebar has it in sight
   await k.click('#sidebar details[data-key="tags"] > summary');
