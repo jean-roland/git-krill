@@ -1322,6 +1322,9 @@ fn gh_output(dir: &str, args: &[&str], wait: Option<std::time::Duration>) -> Res
 // a gh question that is not answered by then never will be: the network or the server is down
 const GH_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
+// krill's own fetches leave FETCH_HEAD alone: git pull reads it, and a fetch writing it at the same time (the 5-minute fetch, a pull request's) leaves it naming several branches, which pull refuses to rebase onto
+const NO_FETCH_HEAD: &str = "--no-write-fetch-head";
+
 /// \brief Where pull request `number` starts: the merge base of its `head` commit and its base branch `base` on `remote`, from `base_sha`, where the server last saw that branch, when given: the local one may be behind. Both fetched first when missing.
 #[tauri::command(async)]
 fn pr_base(repo: String, remote: String, number: u64, head: String, base: String, base_sha: Option<String>) -> Result<String, String> {
@@ -1331,7 +1334,7 @@ fn pr_base(repo: String, remote: String, number: u64, head: String, base: String
     if !have(&head) || !have(&from) {
         // a fork's head is on the base repository too, under its number
         let (pull, into) = (format!("refs/pull/{number}/head"), format!("+refs/heads/{base}:{base_ref}"));
-        report(git_cmd(&repo, &["fetch", "--no-tags", &remote, &pull, &into], None, true)?)?;
+        report(git_cmd(&repo, &["fetch", "--no-tags", NO_FETCH_HEAD, &remote, &pull, &into], None, true)?)?;
     }
     // the branch moved on since the server's answer: its tip, fetched
     let from = if have(&from) { from } else { base_ref };
@@ -2636,7 +2639,7 @@ fn push_branch(repo: &str, b: &str, flags: &[&str]) -> Result<String, String> {
 fn pull_branch(repo: &str, b: &str) -> Result<String, String> {
     let b = branch_name(repo, b)?;
     let (remote, there) = upstream_target(repo, b).ok_or(format!("{b} has no upstream to pull from"))?;
-    git_with_stderr(repo, &["fetch", not_option(&remote)?, &format!("{there}:refs/heads/{b}")])
+    git_with_stderr(repo, &["fetch", NO_FETCH_HEAD, not_option(&remote)?, &format!("{there}:refs/heads/{b}")])
 }
 
 /// Push branch `b` to `remote` as `there` (`spec` is "b:there"), `flags` first: the branch named, whichever is checked out.
@@ -2739,7 +2742,7 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         // a big fetch may take long: no limit
         "pr-checkout" => return gh_run(&repo, &["pr", "checkout", not_option(&arg)?, "-R", not_option(&arg2)?], None),
         // in the background: a key that needs its passphrase fails quietly instead of asking
-        "auto-fetch" => return report(git_cmd(&repo, &["fetch", "--all", "--prune"], None, false)?),
+        "auto-fetch" => return report(git_cmd(&repo, &["fetch", "--all", "--prune", NO_FETCH_HEAD], None, false)?),
         "discard-all" => {
             git(&repo, &["reset", "-q", "--hard"])?;
             return git_with_stderr(&repo, &["clean", "-fd"]);
@@ -2755,7 +2758,7 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         _ => {}
     }
     let args: Vec<&str> = match op.as_str() {
-        "fetch" => vec!["fetch", "--all", "--prune"],
+        "fetch" => vec!["fetch", "--all", "--prune", NO_FETCH_HEAD],
         "pull" => match arg.as_str() {
             "ff-only" => vec!["pull", "--ff-only"],
             "rebase" => vec!["pull", "--rebase"],
@@ -2809,7 +2812,7 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
             Some(lease) => vec!["push", not_option(&arg)?, lease, "--delete", not_option(doomed)?],
             None => vec!["push", not_option(&arg)?, "--delete", not_option(doomed)?],
         },
-        "fetch-remote" => vec!["fetch", "--prune", not_option(&arg)?],
+        "fetch-remote" => vec!["fetch", "--prune", NO_FETCH_HEAD, not_option(&arg)?],
         // added even when its fetch fails: the sidebar lists it to edit the URL
         "remote-add" => vec!["remote", "add", "-f", not_option(&arg)?, not_option(&arg2)?],
         "remote-remove" => vec!["remote", "remove", not_option(&arg)?],
@@ -2985,6 +2988,22 @@ mod tests {
         assert_eq!(dest(".", "", ".", true), None);
         // a remote's push refspec decides, as refs/for/<branch> on a review server
         assert_eq!(push_dest("origin", "", "origin", "topic", &PushConfig { simple: true, decided: vec!["origin".into()] }), None);
+    }
+
+    #[test]
+    fn krills_fetches_leave_fetch_head_to_pull() {
+        let dir = std::env::temp_dir().join(format!("krill-fetch-head-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = "git init -q --bare -b main origin.git && git init -q -b main repo && cd repo && git -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q --allow-empty -m a && git remote add origin ../origin.git && git push -q origin main";
+        assert!(std::process::Command::new("sh").current_dir(&dir).args(["-c", script]).env("HOME", &dir).status().unwrap().success());
+        let repo = dir.join("repo").to_string_lossy().to_string();
+        for (op, arg) in [("fetch", ""), ("auto-fetch", ""), ("fetch-remote", "origin")] {
+            let (repo, op_name) = (repo.clone(), op.to_string());
+            tauri::async_runtime::block_on(tauri::async_runtime::spawn(async move { git_op(repo, op_name, arg.into(), None) })).unwrap().unwrap();
+            assert!(!dir.join("repo/.git/FETCH_HEAD").exists(), "{op} wrote FETCH_HEAD");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
