@@ -331,7 +331,7 @@ test("a comment goes to the pull request from the box at its page's end, to a li
     await k.click('#pr-page [data-edit="pulls/7"]');
     await k.until((box, long) => document.querySelector(box)?.value === long, editBox, long);
     // as tall as its text; its Preview as the server shows it
-    assert.ok(await k.js((box) => { const t = document.querySelector(box); return t.scrollHeight <= t.clientHeight + 1 && t.clientHeight > 300; }, editBox));
+    await k.until((box) => { const t = document.querySelector(box); return t.scrollHeight <= t.clientHeight + 1 && t.clientHeight > 300; }, editBox);
     await k.click("#pr-page .card:not(.new-comment) .composer button", "Preview");
     assert.equal(await k.until(() => document.querySelector("#pr-page .composer .dlg-preview:not([hidden]) strong")?.textContent), "it");
     await k.click("#pr-page .card:not(.new-comment) .composer button", "Write");
