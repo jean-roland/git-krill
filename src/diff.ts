@@ -1298,8 +1298,8 @@ function pageSide(at: string, path: string, cls = "") {
 const MD_STYLE =
   ":root { color-scheme: dark; } body { max-width: 860px; margin: 0 auto; padding: 24px 32px; font: 15px/1.6 system-ui, sans-serif; color: #e4e8ef; background: #1b1f27; } h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid #374050; } a { color: #58a6ff; } img { max-width: 100%; } code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #232832; border-radius: 6px; } code { padding: 0.2em 0.4em; font-size: 85%; } pre { padding: 16px; overflow: auto; } pre code { padding: 0; background: none; } blockquote { margin: 0; padding: 0 1em; color: #8c95a6; border-left: 0.25em solid #374050; } table { border-collapse: collapse; } th, td { padding: 6px 13px; border: 1px solid #374050; } hr { border: 0; border-top: 1px solid #374050; }";
 
-// what a page's link does when followed: a file of the repository opens, a web page opens in the browser, any other says it can't open
-type PageLink = { kind: "file"; path: string } | { kind: "web"; url: string } | { kind: "out" };
+// what a page's link does when followed: a file of the repository opens, a web page opens in the browser, a folder or any other says it can't open
+type PageLink = { kind: "file"; path: string } | { kind: "folder" } | { kind: "web"; url: string } | { kind: "out" };
 // a frame's links out of its page, each one's href the tag then its index in targets: the tag is drawn per frame, so no page can write one
 type PageLinks = { tag: string; targets: PageLink[] };
 const KRILL_LINK = "#krill-";
@@ -1350,6 +1350,8 @@ function scrubPage(doc: Document, path: string, links: PageLinks) {
 /** What link `href` of page `path` does when followed. */
 function linkTarget(href: string, path: string): PageLink {
   const to = repoPath(href, path);
+  // a folder has no diff; the repository's own path is empty
+  if (to !== null && (to === "" || to.endsWith("/"))) return { kind: "folder" };
   if (to) return { kind: "file", path: to };
   // web links open in the browser from a Markdown page only, as on its forge
   const url = MD.test(path) ? httpUrl(href) : null;
@@ -1383,12 +1385,14 @@ function watchLinks(frame: HTMLIFrameElement, links: PageLinks) {
   requestAnimationFrame(tick);
 }
 
-/** Link `target` of page `frame`, `hash` its fragment, followed: a file of the repository opens its entry, except in the history, which lists commits; a web page opens in the browser; any other pops up that it can't open. */
+/** Link `target` of page `frame`, `hash` its fragment, followed: a file of the repository opens its entry, except in the history, which lists commits; a web page opens in the browser; a folder or any other pops up that it can't open. */
 function followLink(frame: HTMLIFrameElement, hash: string, target: PageLink) {
   switch (target.kind) {
     case "file":
       if (hist) return popAtLink(frame, hash, "Can't open file links in the history");
       return void openLinked(target.path);
+    case "folder":
+      return popAtLink(frame, hash, "Can't open folder links");
     case "web":
       return void openUrl(target.url);
     case "out":
@@ -1420,8 +1424,8 @@ function listedEntry(kind: DiffSource, path: string) {
 /** File `path` of the repository, linked from the open page: its entry in the same lists, All files turned on for one they lack; the page kept for Back. */
 async function openLinked(path: string) {
   const page = diffFile;
-  // the open file again would close it; a folder has no diff
-  if (linking || !page || path === page.f.path || path.endsWith("/")) return;
+  // the open file again would close it
+  if (linking || !page || path === page.f.path) return;
   linking = true;
   try {
     const spot = readingAt(), wasAll = allFiles();

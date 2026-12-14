@@ -390,12 +390,12 @@ test("a Markdown page's own HTML keeps the tags and attributes its forge allows:
   }
 });
 
-test("an HTML page's link to the web pops up, each time, that it can't open, a forged krill link and one its markup brings back on a second parse too", async () => {
+test("an HTML page's link to the web pops up, each time, that it can't open, a forged krill link and one its markup brings back on a second parse too; a folder link says it can't open folders", async () => {
   const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
   // the last link is text in a style on a first parse, a live link over the whole page on the second
   const forged = (name) => `#krill-web:https%3A%2F%2Fexample.com%2F${name}`;
   const revived = `<form><math><mtext></form><form><mglyph><style></math><a href="${forged("revived")}" style="position:fixed;inset:0">Revived</a>`;
-  writeFileSync(join(repository, "PAGE.html"), `<!doctype html><p><a href="https://example.com/tides">Away</a> <a href="${forged("forged")}">Forged</a></p>${revived}`);
+  writeFileSync(join(repository, "PAGE.html"), `<!doctype html><p><a href="https://example.com/tides">Away</a> <a href="${forged("forged")}">Forged</a> <a href="./">Here</a> <a href="docs/">Docs</a></p>${revived}`);
   git("add", "PAGE.html");
   git("commit", "-q", "-m", "docs: a page");
   try {
@@ -405,13 +405,14 @@ test("an HTML page's link to the web pops up, each time, that it can't open, a f
     await k.click('#commit-files .file[data-path="PAGE.html"]');
     await k.click('[data-svg="image"]');
     await k.until(() => !![...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("a"));
-    const popped = () => [...document.querySelectorAll(".pop")].some((p) => p.textContent === "Can't open external links");
+    const popped = (said) => [...document.querySelectorAll(".pop")].some((p) => p.textContent === said);
     const opened = join(k.home, "run/opened");
     const openedText = () => (existsSync(opened) ? readFileSync(opened, "utf8") : "");
     const before = openedText();
-    for (const [text, time] of [["Away", 1], ["Away", 2], ["Forged", 1], ["Revived", 1]]) {
+    const away = "Can't open external links", folder = "Can't open folder links";
+    for (const [text, time, said] of [["Away", 1, away], ["Away", 2, away], ["Forged", 1, away], ["Revived", 1, away], ["Here", 1, folder], ["Docs", 1, folder]]) {
       await k.js((text) => [...[...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelectorAll("a")].find((a) => a.textContent === text).click(), text);
-      await k.until(popped);
+      await k.until(popped, said);
       await k.until(() => !document.querySelector(".pop"));
       assert.ok(await k.js(() => document.getElementById("diff-path").textContent.includes("PAGE.html") && !!document.querySelector("#diff-binary iframe")), `left the page: ${text}, time ${time}`);
     }
