@@ -738,7 +738,7 @@ function reviewersCard(pr: Pr, reviews: Review[], bots: string[], me: string) {
   // Add's argument: the reviews shown, [login, state], and the bots asked
   const arg = JSON.stringify({ reviewed, bots });
   // GitHub refuses an approval from the author or on a draft; one already standing needs none
-  const canApprove = me && me !== pr.author?.login && !pr.isDraft && !reviewed.some(([login, state]) => login === me && state === "APPROVED");
+  const canApprove = !!me && me !== pr.author?.login && !pr.isDraft && !reviewed.some(([login, state]) => login === me && state === "APPROVED");
   const approve = canApprove ? ` <a class="act" data-act="approve">Approve</a>` : "";
   return `<div class="card reviewers"><div class="who">Reviewers <a class="act" data-act="add-reviewer" data-arg="${esc(arg)}">Add</a>${approve}</div>${rows.length ? `<ul>${rows.join("")}</ul>` : ""}</div>`;
 }
@@ -1044,10 +1044,10 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
       case "unrequest":
         await ghApi(slug, "DELETE", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]);
         break;
-      // their review stays on the server; the card shows them asked again
       case "approve":
         await run("gh", { args: ["pr", "review", n, "--approve", "-R", slug] });
         break;
+      // their review stays on the server; the card shows them asked again
       case "rerequest":
         await (isCopilot(arg) ? askCopilot(slug, n) : ghApi(slug, "POST", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]));
         break;

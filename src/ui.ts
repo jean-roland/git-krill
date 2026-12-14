@@ -246,14 +246,14 @@ export function hint(msg: string) {
   return "";
 }
 
-// what warnOnce said this run
-const warned = new Set<string>();
-/** A toast for `key`, once a run: a missing tool is said once, not on every refresh. */
 // the Christmas eggs' season
 export const isDecember = () => new Date().getMonth() === 11;
 // the Christmas eggs' Santa hat, its brim at the bottom, its tip flopping right
 export const SANTA_HAT = '<svg class="hat" viewBox="0 0 24 20" aria-hidden="true"><path d="M3 14C5 6 11 2 19 5l1 9z" fill="#d93a3a"/><rect x="1" y="13" width="20" height="5" rx="2.5" fill="#f4f4f4"/><circle cx="20" cy="5" r="3" fill="#f4f4f4"/></svg>';
 
+// what warnOnce said this run
+const warned = new Set<string>();
+/** A toast for `key`, once a run: a missing tool is said once, not on every refresh. */
 export const warnOnce = (key: string, title: string, body: string, kind: "err" | "info" | "egg") => warned.has(key) || (warned.add(key), toast(title, body, kind));
 
 /** Git missing, said once a run; on Windows its toast installs it with winget, then the window starts over. */

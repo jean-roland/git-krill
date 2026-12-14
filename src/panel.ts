@@ -1,6 +1,6 @@
 // The right panel: work in progress or a commit's details, the file lists, the commit box.
 import { Blob, Change, Commit, commits, fakeCommit, gitOp, headHash, isHead, lfsChip, menuUnder, onWorkingSet, opInfo, WORKING_SET, refresh, refs, repo, run, runFixed, selection, status, setBranches } from "./repo";
-import { $, ICONS, MenuItem, ask, askName, avatar, basename, copy, dateTimeText, h, ico, input, isDecember, lineCounts, mod, onCtrlEnter, label, plural, popup, SANTA_HAT, say, shaLink, short, store, svg, warnOnce } from "./ui";
+import { $, ICONS, MenuItem, SANTA_HAT, ask, askName, avatar, basename, copy, dateTimeText, h, ico, input, isDecember, lineCounts, mod, onCtrlEnter, label, plural, popup, say, shaLink, short, store, svg, warnOnce } from "./ui";
 import { DiffSource, cancelOpen, closeDiff, confirmDiscard, diffFile, hist, merging, openDiff, openHistory, openInEditor } from "./diff";
 import { discardSubmodule, dragToCommit, inHistory, linkRemote, openSubmodule, webUrl } from "./graph";
 import { planOpen, rebaseRange } from "./rebase";

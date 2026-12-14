@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { repoName } from "./core.js";
-import { $, COLORS, ICONS, MenuItem, ask, basename, colorIndex, copy, dialog, h, hideBanner, hideDialog, hint, ico, input, mod, noGit, isDecember, pickDir, pickDirs, plural, popup, SANTA_HAT, say, short, showBanner, showDialog, showMenu, store, svg, toast, warnOnce } from "./ui";
+import { $, COLORS, ICONS, MenuItem, SANTA_HAT, ask, basename, colorIndex, copy, dialog, h, hideBanner, hideDialog, hint, ico, input, isDecember, mod, noGit, pickDir, pickDirs, plural, popup, say, short, showBanner, showDialog, showMenu, store, svg, toast, warnOnce } from "./ui";
 import { cancelOpen, closeHistory, closeMerge, closeResolvedMerge, confirmDrop, diffFile, hist, openRow, reloadDiff, reloadHistory } from "./diff";
 import { conflictCount, getMsg, panelData, renderPanel, setMsg } from "./panel";
 import { loadProjects, offerGone, offerMove, offerUncommit, stepBack, paintSelection, paintWipRow, renderGraph, renderSide, resetGraph, showRow } from "./graph";
