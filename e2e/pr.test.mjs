@@ -626,6 +626,65 @@ test("an approval stands until withdrawn from its row, every one of them dismiss
   }
 });
 
+// the fake gh's calls, one a line
+const ghCalls = () => readFileSync(join(gh, "calls"), "utf8").split("\n");
+
+/** Wait until `count` gh calls starting with `verb` came after call `from`, then pull request 7's page asked for its reviews: the action and its refresh are through. */
+async function waitActed(from, verb, count) {
+  const through = () => {
+    const after = ghCalls().slice(from), acts = after.filter((l) => l.startsWith(verb)).length, last = after.findLastIndex((l) => l.startsWith(verb));
+    return acts >= count && after.slice(last + 1).some((l) => l.includes("pulls/7/reviews"));
+  };
+  for (let i = 0; i < 100 && !through(); i++) await new Promise((r) => setTimeout(r, 100));
+}
+
+test("Re-run failed jobs on the checks card runs each finished workflow run's failed jobs again, once a run; a run still going and a check from another service are left out", async () => {
+  const prs = join(gh, "prs.json"), was = readFileSync(prs, "utf8");
+  const job = (name, conclusion, run, id, status = "COMPLETED") => ({ __typename: "CheckRun", name, workflowName: "CI", status, conclusion, detailsUrl: `https://github.invalid/krill/tides/actions/runs/${run}/job/${id}` });
+  const checks = [job("build", "FAILURE", 123, 1), job("test", "TIMED_OUT", 123, 2), job("lint", "FAILURE", 789, 3), job("docs", "SUCCESS", 999, 4), job("e2e", "FAILURE", 555, 5), job("e2e mac", "", 555, 6, "IN_PROGRESS"), { __typename: "StatusContext", context: "ci/elsewhere", state: "FAILURE", targetUrl: "https://ci.invalid/1" }];
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    writeFileSync(prs, JSON.stringify(JSON.parse(was).map((p) => (p.number === 7 ? { ...p, statusCheckRollup: checks } : p))));
+    await k.click("#pr-refresh");
+    await k.until(() => document.querySelector('#pr-page details.checks .act[data-act="rerun"]'));
+    const before = ghCalls().length;
+    await k.click("#pr-page details.checks summary .act", "Re-run failed jobs");
+    // in the card's header, it leaves the card open
+    assert.ok(await k.js(() => document.querySelector("#pr-page details.checks").open));
+    await waitActed(before, "run rerun", 2);
+    assert.deepEqual(ghCalls().slice(before).filter((l) => l.startsWith("run rerun")), ["run rerun 123 --failed -R github.invalid/krill/tides", "run rerun 789 --failed -R github.invalid/krill/tides"]);
+  } finally {
+    writeFileSync(prs, was);
+    await k.click("#pr-refresh");
+    await k.until(() => !document.querySelector('#pr-page details.checks .act[data-act="rerun"]'));
+    await k.keys("");
+  }
+});
+
+test("Cancel workflow on the checks card cancels the running run, once", async () => {
+  const prs = join(gh, "prs.json"), was = readFileSync(prs, "utf8"), url = (run, id) => `https://github.invalid/krill/tides/actions/runs/${run}/job/${id}`;
+  const checks = [
+    { __typename: "CheckRun", name: "build", workflowName: "CI", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: url(321, 1) },
+    { __typename: "CheckRun", name: "test", workflowName: "CI", status: "IN_PROGRESS", conclusion: "", detailsUrl: url(555, 2) },
+    { __typename: "CheckRun", name: "lint", workflowName: "CI", status: "QUEUED", conclusion: "", detailsUrl: url(555, 3) },
+  ];
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    writeFileSync(prs, JSON.stringify(JSON.parse(was).map((p) => (p.number === 7 ? { ...p, statusCheckRollup: checks } : p))));
+    await k.click("#pr-refresh");
+    await k.until(() => document.querySelector('#pr-page details.checks .act[data-act="cancel-runs"]'));
+    const before = ghCalls().length;
+    await k.click("#pr-page details.checks summary .act", "Cancel workflow");
+    await waitActed(before, "run cancel", 1);
+    assert.deepEqual(ghCalls().slice(before).filter((l) => l.startsWith("run cancel")), ["run cancel 555 -R github.invalid/krill/tides"]);
+  } finally {
+    writeFileSync(prs, was);
+    await k.click("#pr-refresh");
+    await k.until(() => !document.querySelector('#pr-page details.checks .act[data-act="cancel-runs"]'));
+    await k.keys("");
+  }
+});
+
 test("Settings make a reviewer list for an organization of gh's account, its members added from a picker kept open, one taken off, the list deleted", async () => {
   const names = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => b.textContent).join());
   const chips = () => k.js(() => [...document.querySelectorAll("#settings-box .rl-chip")].map((c) => c.textContent).join());
@@ -892,11 +951,17 @@ test("a pull request checks out from its page, its button then greyed with why",
   await k.until(() => document.getElementById("pr-checkout").disabled && document.getElementById("pr-checkout").title === "docs/tides is checked out already");
 });
 
-test("a running check's page asks again on its own, its card redrawn unfolded as it was", async () => {
-  await k.click("#pr-page details.checks summary");
-  const prs = JSON.parse(readFileSync(join(gh, "prs.json"), "utf8"));
-  Object.assign(prs.find((p) => p.number === 8).statusCheckRollup[0], { status: "COMPLETED", conclusion: "SUCCESS" });
-  writeFileSync(join(gh, "prs.json"), JSON.stringify(prs));
+test("a running check's page asks again on its own, a failed check beside it too, its card redrawn unfolded as it was", async () => {
+  const path = join(gh, "prs.json"), prs = JSON.parse(readFileSync(path, "utf8")), pr = prs.find((p) => p.number === 8), build = pr.statusCheckRollup[0];
+  pr.statusCheckRollup.push({ __typename: "CheckRun", name: "lint", workflowName: "CI", status: "COMPLETED", conclusion: "FAILURE" });
+  writeFileSync(path, JSON.stringify(prs));
+  // the refresh's page drawn in place of the marked one: drawn later, it would fold the card again
+  await k.js(() => (document.querySelector("#pr-page .pr-in").dataset.old = "1"));
+  await k.click("#pr-refresh");
+  // a failed check unfolds the card
+  await k.until(() => document.querySelector("#pr-page .pr-in:not([data-old]) details.checks summary.fail")?.parentElement.open);
+  pr.statusCheckRollup = [{ ...build, status: "COMPLETED", conclusion: "SUCCESS" }];
+  writeFileSync(path, JSON.stringify(prs));
   // asked every 30 s
   await new Promise((r) => setTimeout(r, 20_000));
   await k.until(() => document.querySelector("#pr-page details.checks summary.pass")?.parentElement.open);

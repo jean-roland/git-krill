@@ -806,7 +806,7 @@ textarea.msg-in { height: 104px; resize: vertical; }
 #pr-page .merge-btns .button.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 #pr-page .merge-btns .button.off { opacity: 0.45; cursor: default; }
 /* a card's action at the end of its header line */
-#pr-page :is(.reviewers, .stack-on) .who .act, #pr-page .st-head .act { float: right; margin-left: 14px; font-weight: normal; }
+#pr-page :is(.reviewers, .stack-on, .checks) .who .act, #pr-page .st-head .act { float: right; margin-left: 14px; font-weight: normal; }
 /* the stack box, as GitHub draws it: a summary, then its pull requests on a line down to the base branch */
 #pr-page .stack { --pass: var(--add); --wait: var(--mod); --fail: var(--del); --merged: #a371f7; }
 #pr-page .stack .pass { --kind: var(--pass); }

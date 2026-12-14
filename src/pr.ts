@@ -85,8 +85,12 @@ export async function mergedHeads() {
   return new Set((JSON.parse(out) as { headRefOid: string }[]).map((p) => p.headRefOid));
 }
 
-// checks running or not listed yet: asked again while their page shows
-setInterval(() => onShow && !$("pr").hidden && !document.hidden && !["pass", "fail"].includes(checksSum(onShow)[0]) && loadPrs(true), 30_000);
+// checks running, beside a failed one too, or not listed yet: asked again while their page shows
+setInterval(() => {
+  const checks = onShow?.statusCheckRollup ?? [];
+  if (!onShow || $("pr").hidden || document.hidden || (checks.length > 0 && !checks.some((c) => outcomeClass(outcome(c)) === "wait"))) return;
+  loadPrs(true);
+}, 30_000);
 
 const FAILED = /FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED|STARTUP_FAILURE/;
 /** A check's outcome: a status's state, else a run's conclusion once it completed. */
@@ -846,14 +850,27 @@ function clean(html: string, base: string, classes: boolean) {
   return body;
 }
 
+// a GitHub Actions job's address, its workflow run's id in it
+const JOB_URL = /\/actions\/runs\/(\d+)\/job\/\d+/;
+
+/** The workflow runs of `pr`'s GitHub Actions jobs whose outcome class is `cls` ("fail", "wait"), each once: a check from another service has none. */
+function runsOf(pr: Pr, cls: string) {
+  const ids = (pr.statusCheckRollup ?? []).filter((c) => outcomeClass(outcome(c)) === cls).map((c) => JOB_URL.exec(c.detailsUrl ?? "")?.[1] ?? "");
+  return [...new Set(ids.filter(Boolean))];
+}
+
 /** The card of `pr`'s checks, open when one failed; none without checks. */
 function checksCard(pr: Pr) {
-  const [cls, , sum] = checksSum(pr);
+  // GitHub re-runs a workflow run's failed jobs only once the whole run is over
+  const [cls, , sum] = checksSum(pr), running = runsOf(pr, "wait"), failed = runsOf(pr, "fail").filter((id) => !running.includes(id));
   const checks = (pr.statusCheckRollup ?? []).map((c) => {
     const o = outcome(c), name = esc([c.workflowName, c.name ?? c.context].filter(Boolean).join(" / ")), url = c.detailsUrl ?? c.targetUrl;
     return `<li class="${outcomeClass(o)}"><span class="mark">${MARKS[outcomeClass(o)]}</span>${url ? `<a href="${esc(url)}">${name}</a>` : name} <span class="dim">${esc(o.toLowerCase().replace(/_/g, " "))}</span></li>`;
   });
-  return checks.length ? `<details class="card checks"${cls === "fail" ? " open" : ""}><summary class="who ${cls}">${sum}</summary><ul>${checks.join("")}</ul></details>` : "";
+  // in the header: the page's link click keeps the card as it is
+  const rerun = failed.length ? `<a class="act" data-act="rerun" data-arg="${failed.join(",")}">Re-run failed jobs</a>` : "";
+  const cancel = running.length ? `<a class="act" data-act="cancel-runs" data-arg="${running.join(",")}">${running.length > 1 ? "Cancel workflows" : "Cancel workflow"}</a>` : "";
+  return checks.length ? `<details class="card checks"${cls === "fail" ? " open" : ""}><summary class="who ${cls}">${sum}${rerun}${cancel}</summary><ul>${checks.join("")}</ul></details>` : "";
 }
 
 /** The page's checks card drawn again from `checks`, unfolded if it was; the page loading meanwhile draws them itself. */
@@ -1073,6 +1090,13 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
         break;
       case "unrequest":
         await ghApi(slug, "DELETE", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]);
+        break;
+      // each workflow run's failed jobs, cancelled ones included, as GitHub's own button
+      case "rerun":
+        for (const id of arg.split(",")) await run("gh", { args: ["run", "rerun", id, "--failed", "-R", slug] });
+        break;
+      case "cancel-runs":
+        for (const id of arg.split(",")) await run("gh", { args: ["run", "cancel", id, "-R", slug] });
         break;
       // GitHub asks a message of a dismissal: it shows on the pull request's page
       case "withdraw":
