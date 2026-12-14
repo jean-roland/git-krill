@@ -846,7 +846,6 @@ function clean(html: string, base: string, classes: boolean) {
   return body;
 }
 
-/** `html`, the page's own markup around comments cleaned on their own, on the page. */
 /** The card of `pr`'s checks, open when one failed; none without checks. */
 function checksCard(pr: Pr) {
   const [cls, , sum] = checksSum(pr);
@@ -874,6 +873,7 @@ let shownPage: { pr: Pr; html: string } | null = null;
 // that markup cleaned once for the diff's threads, which every diff redraw reads
 let parsedPage: { html: string; body: HTMLElement } | null = null;
 
+/** `html`, the page's own markup around comments cleaned on their own, on the page. */
 function showPage(pr: Pr, html: string) {
   shownPage = { pr, html };
   keepingFocus(() => {
