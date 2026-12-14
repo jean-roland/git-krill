@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { repoName } from "./core.js";
-import { $, COLORS, ICONS, MenuItem, ask, basename, colorIndex, copy, dialog, h, hideBanner, hideDialog, hint, ico, input, mod, noGit, pickDir, pickDirs, plural, popup, say, short, showBanner, showDialog, showMenu, store, svg, toast, warnOnce } from "./ui";
+import { $, COLORS, ICONS, MenuItem, ask, basename, colorIndex, copy, dialog, h, hideBanner, hideDialog, hint, ico, input, mod, noGit, isDecember, pickDir, pickDirs, plural, popup, SANTA_HAT, say, short, showBanner, showDialog, showMenu, store, svg, toast, warnOnce } from "./ui";
 import { cancelOpen, closeHistory, closeMerge, closeResolvedMerge, confirmDrop, diffFile, hist, openRow, reloadDiff, reloadHistory } from "./diff";
 import { conflictCount, getMsg, panelData, renderPanel, setMsg } from "./panel";
 import { loadProjects, offerGone, offerMove, offerUncommit, stepBack, paintSelection, paintWipRow, renderGraph, renderSide, resetGraph, showRow } from "./graph";
@@ -656,8 +656,10 @@ function renderToolbar() {
   $("branch").title = odd ? `A branch named ${b}. ${odd}` : b || "detached HEAD";
   if (odd) warnOnce(`odd\0${repo}\0${b}`, `A branch named ${b}`, odd, "egg");
   $("repo-ico").innerHTML = svg(refs.superproject ? ICONS.submodule : tabs[active].worktree ? ICONS.worktree : ICONS.repo);
+  // in December the krill wears a Santa hat, turning with it
+  const krillIco = isDecember() ? `<span class="hatted"><img src="${krill}" alt="">${SANTA_HAT}</span>` : `<img src="${krill}" alt="">`;
   // a whale about: the krill shakes instead
-  const ico = WHALE.test(b) ? `<img class="fear" src="${krill}" alt="">` : SHRIMP.test(b) ? `<span class="shrimp">🦐</span>` : KRILL.test(b) ? `<img src="${krill}" alt="">` : svg(ICONS.branch);
+  const ico = WHALE.test(b) ? `<img class="fear" src="${krill}" alt="">` : SHRIMP.test(b) ? `<span class="shrimp">🦐</span>` : KRILL.test(b) ? krillIco : svg(ICONS.branch);
   // set on a change only: a refresh would restart the logo's turn
   if ($("branch-ico").dataset.ico !== ico) $("branch-ico").innerHTML = $("branch-ico").dataset.ico = ico;
   $("behind").textContent = status.behind ? String(status.behind) : "";
