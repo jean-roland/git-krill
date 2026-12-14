@@ -22,7 +22,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
 .menu a { color: var(--dim); text-decoration: none; }
 .menu a:hover { color: var(--text); }
 .menu .sections { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; }
-.menu .home { justify-self: start; display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
+.menu .home { justify-self: start; display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; white-space: nowrap; }
 .menu .home img { width: 24px; height: 24px; }
 .menu .get { justify-self: end; color: var(--accent); font-weight: 600; }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 8px; }
@@ -61,14 +61,17 @@ td:first-child { white-space: nowrap; }
 code { padding: 1px 6px; border-radius: 5px; background: var(--raised); font: 14px "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }
 kbd { padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--panel); font: 14px system-ui, sans-serif; }
 footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--border); text-align: center; color: var(--dim); font-size: 14px; }
+/* too narrow for the links on one line: they scroll sideways, their right end fading to say there are more */
+@media (max-width: 800px) {
+  .menu { grid-template-columns: auto 1fr auto; gap: 12px; }
+  .menu .sections { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; white-space: nowrap; mask-image: linear-gradient(to right, #000 75%, transparent); }
+}
 @media (max-width: 600px) {
   h1 { font-size: 32px; }
   .tour .num { width: 22px; height: 22px; margin: -11px 0 0 -11px; font-size: 13px; }
   /* too narrow beside its number: under the screenshot */
   .tour .tip { left: 0; top: calc(100% + 8px); width: 100%; }
   td:first-child { white-space: normal; }
-  .menu { grid-template-columns: auto 1fr auto; gap: 12px; }
-  .menu .sections { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; white-space: nowrap; }
 }
 </style>
 </head>

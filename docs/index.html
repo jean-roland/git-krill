@@ -46,7 +46,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
 .menu a { color: var(--dim); text-decoration: none; }
 .menu a:hover { color: var(--text); }
 .menu .sections { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; }
-.menu .home { justify-self: start; display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
+.menu .home { justify-self: start; display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; white-space: nowrap; }
 .menu .home img { width: 24px; height: 24px; }
 .menu .get { justify-self: end; color: var(--accent); font-weight: 600; }
 .tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 20px; }
@@ -87,14 +87,17 @@ figure { margin: 0; }
 .install li { margin-bottom: 14px; }
 code { padding: 1px 6px; border-radius: 5px; background: var(--raised); font: 14px "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }
 footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--border); text-align: center; color: var(--dim); font-size: 14px; }
+/* too narrow for the links on one line: they scroll sideways, their right end fading to say there are more */
+@media (max-width: 800px) {
+  .menu { grid-template-columns: auto 1fr auto; gap: 12px; }
+  .menu .sections { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; white-space: nowrap; mask-image: linear-gradient(to right, #000 75%, transparent); }
+}
 @media (max-width: 600px) {
   .hero { padding-top: 40px; }
   .brand { font-size: 38px; gap: 14px; }
   .brand img { width: 60px; height: 60px; }
   .pitch { font-size: 18px; }
   .dl a { flex: 1 1 100%; }
-  .menu { grid-template-columns: auto 1fr auto; gap: 12px; }
-  .menu .sections { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; white-space: nowrap; }
 }
 </style>
 </head>
