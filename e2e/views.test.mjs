@@ -395,8 +395,10 @@ test("an HTML page's link to the web pops up, each time, that it can't open, a f
   // the last link is text in a style on a first parse, a live link over the whole page on the second
   const forged = (name) => `#krill-web:https%3A%2F%2Fexample.com%2F${name}`;
   const revived = `<form><math><mtext></form><form><mglyph><style></math><a href="${forged("revived")}" style="position:fixed;inset:0">Revived</a>`;
-  writeFileSync(join(repository, "PAGE.html"), `<!doctype html><p><a href="https://example.com/tides">Away</a> <a href="${forged("forged")}">Forged</a> <a href="./">Here</a> <a href="docs/">Docs</a></p>${revived}`);
-  git("add", "PAGE.html");
+  writeFileSync(join(repository, "PAGE.html"), `<!doctype html><p><a href="https://example.com/tides">Away</a> <a href="${forged("forged")}">Forged</a> <a href="./">Here</a> <a href="docs/">Docs</a> <a href="sub">Sub</a></p>${revived}`);
+  mkdirSync(join(repository, "sub"), { recursive: true });
+  writeFileSync(join(repository, "sub", "tide.txt"), "high\n");
+  git("add", "PAGE.html", "sub/tide.txt");
   git("commit", "-q", "-m", "docs: a page");
   try {
     await k.keys("\uE00C");
@@ -410,7 +412,7 @@ test("an HTML page's link to the web pops up, each time, that it can't open, a f
     const openedText = () => (existsSync(opened) ? readFileSync(opened, "utf8") : "");
     const before = openedText();
     const away = "Can't open external links", folder = "Can't open folder links";
-    for (const [text, time, said] of [["Away", 1, away], ["Away", 2, away], ["Forged", 1, away], ["Revived", 1, away], ["Here", 1, folder], ["Docs", 1, folder]]) {
+    for (const [text, time, said] of [["Away", 1, away], ["Away", 2, away], ["Forged", 1, away], ["Revived", 1, away], ["Here", 1, folder], ["Docs", 1, folder], ["Sub", 1, folder]]) {
       await k.js((text) => [...[...document.querySelectorAll("#diff-binary iframe")].pop().contentDocument.querySelectorAll("a")].find((a) => a.textContent === text).click(), text);
       await k.until(popped, said);
       await k.until(() => !document.querySelector(".pop"));

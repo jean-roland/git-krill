@@ -1385,14 +1385,16 @@ function watchLinks(frame: HTMLIFrameElement, links: PageLinks) {
   requestAnimationFrame(tick);
 }
 
+const CANT_OPEN_FOLDER = "Can't open folder links";
+
 /** Link `target` of page `frame`, `hash` its fragment, followed: a file of the repository opens its entry, except in the history, which lists commits; a web page opens in the browser; a folder or any other pops up that it can't open. */
 function followLink(frame: HTMLIFrameElement, hash: string, target: PageLink) {
   switch (target.kind) {
     case "file":
       if (hist) return popAtLink(frame, hash, "Can't open file links in the history");
-      return void openLinked(target.path);
+      return void openLinked(target.path, () => popAtLink(frame, hash, CANT_OPEN_FOLDER));
     case "folder":
-      return popAtLink(frame, hash, "Can't open folder links");
+      return popAtLink(frame, hash, CANT_OPEN_FOLDER);
     case "web":
       return void openUrl(target.url);
     case "out":
@@ -1411,18 +1413,23 @@ const followed: { page: { kind: DiffSource; f: Change; c?: Commit }; spot: Spot 
 // a link followed while the file of the one before is still opening waits its turn: one All files toggle, one entry
 let linking = false;
 
-/** The entry for `path` in the lists of the open diff's side (the commit's, else the WIP's), with the diff source it opens as. */
+// the file lists of the open diff's side: the commit's, else the WIP's
+const sideLists = (kind: DiffSource) => (kind === "commit" ? ["commit-files"] : ["unstaged", "staged"]);
+
+/** The entry for `path` in the lists of the open diff's side, with the diff source it opens as. */
 function listedEntry(kind: DiffSource, path: string) {
-  const ids = kind === "commit" ? ["commit-files"] : ["unstaged", "staged"];
-  for (const id of ids) {
+  for (const id of sideLists(kind)) {
     const f = fileLists.get($(id))?.order.find((x) => x.path === path);
     if (f) return { kind: id === "commit-files" ? ("commit" as const) : (id as DiffSource), f };
   }
   return null;
 }
 
-/** File `path` of the repository, linked from the open page: its entry in the same lists, All files turned on for one they lack; the page kept for Back. */
-async function openLinked(path: string) {
+/** Whether a file of the lists of the open diff's side lies under folder `path`. */
+const isListedFolder = (kind: DiffSource, path: string) => sideLists(kind).some((id) => fileLists.get($(id))?.order.some((x) => x.path.startsWith(`${path}/`)));
+
+/** File `path` of the repository, linked from the open page: its entry in the same lists, All files turned on for one they lack; the page kept for Back. `onFolder` runs for a folder named without its slash. */
+async function openLinked(path: string, onFolder: () => void) {
   const page = diffFile;
   // the open file again would close it
   if (linking || !page || path === page.f.path) return;
@@ -1435,9 +1442,11 @@ async function openLinked(path: string) {
       entry = listedEntry(page.kind, path);
     }
     if (!entry) {
-      // a broken link: the lists as they were
+      // read while All files lists the whole tree
+      const isFolder = isListedFolder(page.kind, path);
+      // a broken link or a folder: the lists as they were
       if (!wasAll) await setAllFiles(false);
-      return say(`${path} is not in this version`);
+      return isFolder ? onFolder() : say(`${path} is not in this version`);
     }
     await openDiff(entry.kind, entry.f, page.c);
     if (diffFile?.f.path !== path) return;
