@@ -582,20 +582,28 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
   }
 });
 
-test("Approve approves another's pull request from its reviewers card, then leaves it; a draft has none", async () => {
-  const was = readFileSync(join(gh, "pulls-7-reviews.json"), "utf8");
+test("Approve approves another's pull request from its reviewers card, then leaves it; a draft and one's own have none", async () => {
+  const prs = join(gh, "prs.json"), prsWas = readFileSync(prs, "utf8"), was = readFileSync(join(gh, "pulls-7-reviews.json"), "utf8");
   const approve = () => k.js(() => [...document.querySelectorAll("#pr-page .reviewers .act")].some((a) => a.textContent === "Approve"));
   try {
     await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
     await k.until(() => document.querySelector("#pr-page .reviewers"));
     assert.ok(!(await approve()));
+    // one's own: GitHub refuses its author's approval
+    writeFileSync(prs, JSON.stringify(JSON.parse(prsWas).map((p) => (p.number === 7 ? { ...p, author: { login: "krill-e2e" } } : p))));
+    await k.click("#pr-refresh");
     await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    await k.until(() => document.querySelector("#pr-page p")?.textContent.includes("krill-e2e wants to merge"));
+    assert.ok(!(await approve()));
+    writeFileSync(prs, prsWas);
+    await k.click("#pr-refresh");
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers .act")].some((a) => a.textContent === "Approve"));
     await k.click("#pr-page .reviewers .act", "Approve");
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "krill-e2e approved ↻"));
     assert.ok(!(await approve()));
     assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("pr review 7 --approve -R github.invalid/krill/tides\n"));
   } finally {
+    writeFileSync(prs, prsWas);
     writeFileSync(join(gh, "pulls-7-reviews.json"), was);
     await k.click("#pr-refresh");
     await k.until(() => ![...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent.startsWith("krill-e2e")));
@@ -689,6 +697,8 @@ test("a pull request merges from its page, the way picked kept, its branch delet
     await k.until(() => document.querySelector("#pr-page .merge-box .who")?.textContent === "Ready to merge");
     await k.click("#pr-page .merge-box .act", "Merge…");
     await k.until(() => document.querySelector("#dialog .dlg-head b")?.textContent === "Merge #7 into main");
+    // no merge here yet: plain Merge is Enter's
+    assert.equal(await k.js(() => document.querySelector("#dialog button.primary").textContent), "Merge");
     // the repository's methods only, merge commits first as GitHub has them
     assert.equal(await k.js(() => [...document.querySelectorAll("#dialog select option")].map((o) => o.textContent).join()), "Create a merge commit,Squash and merge");
     await k.js(() => (document.querySelector("#dialog select").value = "squash"));
@@ -756,10 +766,12 @@ test("a stacked pull request merges with the ones under it through GitHub's asyn
     await k.click("#pr-refresh");
     await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
     await k.until(() => document.querySelector("#pr-page .st-head .act")?.textContent === "Merge stack…");
+    // the last merge here deleted its branch
+    await k.js(() => localStorage.setItem("merge-drop:github.invalid/krill/tides", "1"));
     await k.click("#pr-page .merge-box .act", "Merge…");
     await k.until(() => document.querySelector("#dialog .dlg-head b")?.textContent === "Merge #7, #8 into main");
     assert.equal(await k.js(() => document.querySelector("#dialog .dlg-note").textContent), "The stack up to #8 merges as one");
-    // the last merge here deleted its branch: Enter's button deletes them again
+    // Enter's button deletes them again
     assert.equal(await k.js(() => document.querySelector("#dialog button.primary").textContent), "Merge, delete branches");
     await k.click("#dialog .dlg-actions button", "Merge, delete branches");
     await k.until(() => document.getElementById("pr").hidden && [...document.querySelectorAll("#toasts .toast")].some((t) => t.textContent.includes("Merged #7, #8")));
