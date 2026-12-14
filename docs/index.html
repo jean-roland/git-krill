@@ -34,10 +34,25 @@
 <style>
 :root { --bg: #1b1f27; --panel: #232832; --raised: #2c323d; --border: #374050; --text: #e4e8ef; --dim: #8c95a6; --accent: #1a9ea6; }
 * { box-sizing: border-box; }
-html { background: var(--bg); }
+/* an anchor's jump lands under the section menu */
+html { background: var(--bg); scroll-padding-top: 64px; }
+/* a jump glides, unless the system asks for no motion */
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 body { margin: 0; color: var(--text); background: var(--bg); font: 17px/1.6 system-ui, sans-serif; }
 a { color: var(--accent); }
 main { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+/* the home link and Download at the edges of the page column, the sections centred between them */
+.menu { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 8px max(16px, calc((100% - 1080px) / 2 + 16px)); border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); font-size: 15px; }
+.menu a { color: var(--dim); text-decoration: none; }
+.menu a:hover { color: var(--text); }
+.menu .sections { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; }
+.menu .home { justify-self: start; display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
+.menu .home img { width: 24px; height: 24px; }
+.menu .get { justify-self: end; color: var(--accent); font-weight: 600; }
+.tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 20px; }
+.tabs button { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; color: var(--dim); background: var(--panel); font: inherit; font-size: 15px; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--text); background: var(--raised); }
 .hero { padding: 72px 0 40px; text-align: center; }
 .brand { display: inline-flex; align-items: center; gap: 20px; margin: 0; font-size: 52px; font-weight: 650; letter-spacing: -0.5px; }
 .brand img { width: 84px; height: 84px; }
@@ -67,8 +82,7 @@ h2 { margin: 72px 0 20px; font-size: 28px; text-align: center; }
 .features b { display: block; margin-bottom: 2px; font-size: 17px; color: var(--text); }
 /* the app's own icons, in its accent */
 .features svg { display: block; width: 26px; height: 26px; margin-bottom: 10px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-figure { margin: 0 0 40px; }
-figcaption { margin-top: 10px; text-align: center; color: var(--dim); font-size: 15px; }
+figure { margin: 0; }
 .install { max-width: 760px; margin: 0 auto; padding: 0; list-style: none; }
 .install li { margin-bottom: 14px; }
 code { padding: 1px 6px; border-radius: 5px; background: var(--raised); font: 14px "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }
@@ -79,12 +93,15 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   .brand img { width: 60px; height: 60px; }
   .pitch { font-size: 18px; }
   .dl a { flex: 1 1 100%; }
+  .menu { grid-template-columns: auto 1fr auto; gap: 12px; }
+  .menu .sections { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; white-space: nowrap; }
 }
 </style>
 </head>
 <body>
+<nav class="menu"><a class="home" href="#download"><img src="logo.png" alt="" width="24" height="24">Git Krill</a><div class="sections"><a href="#start">Getting started</a><a href="#features">Features</a><a href="#screenshots">Screenshots</a><a href="#install">Install</a></div><a class="get" href="#download">Download</a></nav>
 <main>
-  <header class="hero">
+  <header class="hero" id="download">
     <h1 class="brand"><img src="logo.png" alt="Git Krill logo" width="84" height="84">Git Krill</h1>
     <p class="pitch">A lean desktop git client for Linux, Windows and macOS: a clean interface, power features included, from interactive rebase to pull requests.</p>
     <p class="sub">Free and open source. It runs the <code>git</code> you already have, so your config, hooks, keys and credentials apply as usual.</p>
@@ -98,7 +115,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
 
   <video class="shot" src="screenshots/demo.mp4" poster="screenshots/demo.jpg" width="1600" height="1000" autoplay muted loop playsinline aria-label="Staging a hunk and an SVG compared as text then as pictures, committing, squashing three commits in an interactive rebase, then undoing it all"></video>
 
-  <h2>Getting started</h2>
+  <h2 id="start">Getting started</h2>
   <p class="sub">New to git, or coming from the command line or another git client: the guide shows each everyday task in a short clip.</p>
   <div class="start" style="margin-top: 24px">
     <a href="guide.html#commit"><img src="guide/commit.jpg" alt="Staging a single line" width="1280" height="800" loading="lazy"><span>Save your work</span></a>
@@ -107,7 +124,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   </div>
   <p class="more"><a href="guide.html">Read the guide →</a></p>
 
-  <h2>What it does</h2>
+  <h2 id="features">What it does</h2>
   <ul class="features">
     <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v6M12 16v6"/></svg><b>Git Workflow</b>Explore the commit graph, manage branches, stashes and rebases in a click. Stage down to a single line.</li>
     <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM12 4v16"/></svg><b>Diffs</b>Inspect changes by hunk, inline or side by side, or the whole file alone, and edit uncommitted ones in place.</li>
@@ -120,14 +137,21 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
     <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19a4 4 0 0 1-2.24-7.32A3.5 3.5 0 0 1 9 6.03V6a3 3 0 1 1 6 0v.04a3.5 3.5 0 0 1 3.24 5.65A4 4 0 0 1 16 19zM12 19v3"/></svg><b>Advanced Git</b>Manage worktrees, submodules, LFS files and repo tool checkouts right from the interface.</li>
   </ul>
 
-  <h2>A closer look</h2>
-  <figure><img class="shot" src="screenshots/graph.png" alt="The commit graph with its worktrees, submodule and pull requests, a commit's picture stored with Git LFS" width="1600" height="1000" loading="lazy"><figcaption>Commit graph</figcaption></figure>
-  <figure><img class="shot" src="screenshots/pull-request.png" alt="A pull request with its checks, description, review thread and changed files" width="1600" height="1000" loading="lazy"><figcaption>Pull requests</figcaption></figure>
-  <figure><img class="shot" src="screenshots/preview.png" alt="Two versions of a Markdown file side by side, their mermaid diagrams drawn" width="1600" height="1000" loading="lazy"><figcaption>Markdown preview</figcaption></figure>
-  <figure><img class="shot" src="screenshots/merge.png" alt="The three-pane merge tool" width="1600" height="1000" loading="lazy"><figcaption>Merge tool</figcaption></figure>
-  <figure><img class="shot" src="screenshots/history.png" alt="A file's history with blame" width="1600" height="1000" loading="lazy"><figcaption>File history and blame</figcaption></figure>
+  <h2 id="screenshots">A closer look</h2>
+  <div class="tabs" role="tablist" aria-label="Screenshots">
+    <button role="tab" aria-controls="shot-graph">Commit graph</button>
+    <button role="tab" aria-controls="shot-pr">Pull requests</button>
+    <button role="tab" aria-controls="shot-preview">Markdown preview</button>
+    <button role="tab" aria-controls="shot-merge">Merge tool</button>
+    <button role="tab" aria-controls="shot-history">File history and blame</button>
+  </div>
+  <figure id="shot-graph" role="tabpanel"><img class="shot" src="screenshots/graph.png" alt="The commit graph with its worktrees, submodule and pull requests, a commit's picture stored with Git LFS" width="1600" height="1000" loading="lazy"></figure>
+  <figure id="shot-pr" role="tabpanel"><img class="shot" src="screenshots/pull-request.png" alt="A pull request with its checks, description, review thread and changed files" width="1600" height="1000" loading="lazy"></figure>
+  <figure id="shot-preview" role="tabpanel"><img class="shot" src="screenshots/preview.png" alt="Two versions of a Markdown file side by side, their mermaid diagrams drawn" width="1600" height="1000" loading="lazy"></figure>
+  <figure id="shot-merge" role="tabpanel"><img class="shot" src="screenshots/merge.png" alt="The three-pane merge tool" width="1600" height="1000" loading="lazy"></figure>
+  <figure id="shot-history" role="tabpanel"><img class="shot" src="screenshots/history.png" alt="A file's history with blame" width="1600" height="1000" loading="lazy"></figure>
 
-  <h2>Install</h2>
+  <h2 id="install">Install</h2>
   <ul class="install">
     <li><b>Linux:</b> <code>sudo apt install ./git-krill_0.12.0_linux.deb</code>, then run <code>git-krill</code>.</li>
     <li><b>Windows:</b> run the installer. It is not signed yet: SmartScreen asks first, “More info” then “Run anyway”. Needs <a href="https://git-scm.com/download/win">Git for Windows</a>.</li>
@@ -135,6 +159,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   </ul>
 </main>
 <footer>Git Krill is free software under the MIT licence · <a href="https://github.com/jean-roland/git-krill">GitHub</a> · <a href="https://github.com/jean-roland/git-krill/issues">Report an issue</a></footer>
+<script src="tabs.js"></script>
 <script>
   // the visitor's system first
   const ua = navigator.userAgent, os = /Windows/.test(ua) ? "windows" : /Mac/.test(ua) ? "mac" : /Linux|X11/.test(ua) ? "linux" : "";
