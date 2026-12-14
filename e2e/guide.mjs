@@ -1,6 +1,9 @@
 // The getting started guide's clips, docs/guide/<scene>.{mp4,jpg}, recorded from the demo repositories: node e2e/guide.mjs [scene...]
 // Needs what the e2e tests need, its display one ffmpeg can grab (Xvfb), and ffmpeg. Each scene ends where it started: its clip loops.
-import { mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { demo } from "./driver.mjs";
 import { REST, click, dblclick, drawPointer, encode, glide, k, menu, record, shiftClick, sleep, start, to, type } from "./record.mjs";
 
@@ -112,6 +115,37 @@ async function stash() {
   await home();
 }
 
+/** git fetch, git pull --rebase, git push: a colleague's commit fetched, main rebased onto it, then pushed. */
+async function sync() {
+  await k.js(() => localStorage.setItem("pull-mode", "rebase"));
+  await sleep(600);
+  await click('[data-op="fetch"]');
+  await k.until(() => document.getElementById("behind").textContent === "1");
+  await sleep(1500);
+  await click("#pull");
+  await k.until(() => document.getElementById("behind").textContent === "");
+  await sleep(1500);
+  await click("#push");
+  await k.until(() => document.getElementById("ahead").textContent === "");
+  await sleep(1500);
+  await glide(REST.x, REST.y);
+  await k.settle();
+}
+// a colleague's commit on `repo`'s origin, for Fetch to find: a push cannot be taken back, the scene runs once
+async function colleaguePushes(repo) {
+  // upstream is a made-up server: fetching all remotes skips it
+  execFileSync("git", ["-C", repo, "config", "remote.upstream.skipFetchAll", "true"]);
+  const origin = execFileSync("git", ["-C", repo, "remote", "get-url", "origin"]).toString().trim();
+  const clone = mkdtempSync(join(tmpdir(), "krill-colleague-"));
+  const git = (...args) => execFileSync("git", ["-C", clone, "-c", "user.name=Chloé Martin", "-c", "user.email=chloe@example.com", "-c", "commit.gpgSign=false", ...args], { stdio: "ignore" });
+  execFileSync("git", ["clone", "-q", origin, clone], { stdio: "ignore" });
+  appendFileSync(join(clone, "README.md"), "\nSaint-Malo has the largest tides in Europe.\n");
+  git("commit", "-q", "-am", "docs: Saint-Malo in the README");
+  git("push", "-q", "origin", "main");
+  await glide(REST.x, REST.y);
+  await k.settle();
+}
+
 /** git rebase -i: the two newest commits squashed into the one under them, the rebase undone. */
 async function rebase() {
   await sleep(600);
@@ -196,6 +230,7 @@ const SCENES = {
   history: { repo: "tidepool", scene: history, poster: 4.5 },
   branches: { repo: "tidepool", scene: branches, poster: 7.5 },
   stash: { repo: "tidepool", scene: stash, poster: 3.5 },
+  sync: { repo: "tidepool", scene: sync, poster: 3, warm: colleaguePushes },
   rebase: { repo: "tidepool", scene: rebase, poster: 7 },
   conflict: { repo: "conflict/tidepool", scene: conflict, poster: 4, warm: openMerge },
   blame: { repo: "tidepool", scene: blame, poster: 11 },
@@ -204,11 +239,12 @@ const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys
 mkdirSync(out, { recursive: true });
 for (const name of names) {
   const { repo, scene, poster, warm } = SCENES[name];
-  await start(`${demo()}/${repo}`);
+  const path = `${demo()}/${repo}`;
+  await start(path);
   let raw;
   try {
     await drawPointer();
-    raw = await record(`guide-${name}`, scene, warm);
+    raw = await record(`guide-${name}`, scene, warm && (() => warm(path)));
   } finally {
     await k.quit();
   }
