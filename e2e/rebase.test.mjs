@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { demo, launch, repo } from "./driver.mjs";
@@ -150,8 +150,9 @@ test("an interactive rebase onto a branch drops the oldest commits it already ho
   const rows = await k.js(() => [...document.querySelectorAll("#rebase-rows .rb-row")].map((r) => [r.querySelector(".rb-subject").textContent, r.classList.contains("drop"), r.querySelector(".rb-already")?.textContent ?? ""]));
   assert.deepEqual(rows, [["new: todo", false, ""], ["pr: B", true, "already in main"], ["pr: X", true, "already in main"]]);
   await k.click("#rebase-start");
-  // new: todo was the head already: the files tell when the rebase is through
-  for (let i = 0; i < 50 && readFileSync(join(dir, "notes.md"), "utf8") !== "a\nB\nC\nD\ne\n"; i++) await new Promise((r) => setTimeout(r, 100));
+  // the files tell when the rebase is through: notes.md is main's from the start, todo.md comes with the last pick
+  const through = () => existsSync(join(dir, "todo.md")) && readFileSync(join(dir, "notes.md"), "utf8") === "a\nB\nC\nD\ne\n";
+  for (let i = 0; i < 50 && !through(); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(readFileSync(join(dir, "notes.md"), "utf8"), "a\nB\nC\nD\ne\n");
   assert.equal(readFileSync(join(dir, "todo.md"), "utf8"), "x\n");
 });
