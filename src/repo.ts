@@ -638,6 +638,8 @@ const ODD: [(b: string) => boolean, string][] = [
   [(b) => /^stash$/i.test(b), "This is not how stashing works!"],
   [(b) => /^refs\/(heads|tags|remotes)\//.test(b), "refs/heads/refs/heads/... it's refs all the way down."],
   [(b) => /^v?\d+\.\d+\.\d+$/.test(b), "That's a tag wearing a branch costume."],
+  [(b) => /(^|[/_-])santa($|[/_-])/i.test(b), "Force-pushing to main is an automatic spot on the naughty list."],
+  [(b) => /(^|[/_-])(x-?mas|christmas)($|[/_-])/i.test(b), "All I want for Christmas is a clean rebase."],
   // whales eat krill: checked first
   [(b) => WHALE.test(b), "Krill is very much NOT thrilled."],
   // and taken for shrimp: before krill too
