@@ -725,7 +725,7 @@ function lastReviews(pr: Pr, reviews: Review[]) {
 }
 
 /** Whether account `me` may approve `pr`: GitHub refuses its author's approval and one on a draft; an approval standing needs none, unless they were asked again since. */
-function isApprovable(pr: Pr, reviews: Review[], me: string) {
+function isApprovableBy(pr: Pr, reviews: Review[], me: string) {
   if (!me || me === pr.author?.login || pr.isDraft) return false;
   return !!pr.reviewRequests?.some((r) => r.login === me) || lastReviews(pr, reviews).get(me) !== "APPROVED";
 }
@@ -827,7 +827,7 @@ async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, un
     ...items.map(([, x]) => x),
     mergeCard(pr, mergeState, stack),
     // the comment box's place: a page loading or failed has none; approvable, it gets Approve
-    `<div class="card new-comment${isApprovable(pr, reviews, me) ? " approvable" : ""}"></div>`,
+    `<div class="card new-comment${isApprovableBy(pr, reviews, me) ? " approvable" : ""}"></div>`,
   ].join("");
 }
 
