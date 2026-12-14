@@ -582,9 +582,10 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
   }
 });
 
-test("Approve in the comment box approves another's pull request, its text as the approval's comment, then leaves until the approval is withdrawn; a draft and one's own have none", async () => {
+test("an approval stands until withdrawn from its row, every one of them dismissed; Approve in the comment box then approves, its text as the approval's comment; a draft and one's own have none", async () => {
   const prs = join(gh, "prs.json"), prsWas = readFileSync(prs, "utf8"), was = readFileSync(join(gh, "pulls-7-reviews.json"), "utf8");
   const approve = () => k.js(() => { const b = document.querySelector("#pr-page .new-comment button.approve"); return b && !b.hidden ? b.textContent : ""; });
+  const row = (text) => k.until((text) => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === text), text);
   try {
     await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
     await k.until(() => document.querySelector("#pr-page .new-comment textarea"));
@@ -595,23 +596,27 @@ test("Approve in the comment box approves another's pull request, its text as th
     await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
     await k.until(() => document.querySelector("#pr-page p")?.textContent.includes("krill-e2e wants to merge"));
     assert.equal(await approve(), "");
+    // another's, approved twice already, a reply after: the approval stands, no Approve
     writeFileSync(prs, prsWas);
+    const mine = (id, state) => ({ id, user: { login: "krill-e2e" }, body: "", state, submitted_at: `2026-01-0${id - 66}T10:00:00Z` });
+    writeFileSync(join(gh, "pulls-7-reviews.json"), JSON.stringify([...JSON.parse(was), mine(70, "APPROVED"), mine(71, "APPROVED"), mine(72, "COMMENTED")]));
     await k.click("#pr-refresh");
-    await k.until(() => document.querySelector("#pr-page p")?.textContent.includes("octo wants to merge"));
+    await row("krill-e2e approved ×");
+    assert.equal(await approve(), "");
+    // withdrawn: each approval dismissed, Approve back
+    await k.click('#pr-page .reviewers .act[data-act="withdraw"]');
+    await row("krill-e2e dismissed ↻");
     assert.equal(await approve(), "Approve");
+    const calls = readFileSync(join(gh, "calls"), "utf8");
+    for (const id of [70, 71]) assert.ok(calls.includes(`api --hostname github.invalid -X PUT repos/krill/tides/pulls/7/reviews/${id}/dismissals -f message=Approval withdrawn -f event=DISMISS\n`), `review ${id} dismissed`);
     // with text: the text and the approval as one review
     await k.type("#pr-page .new-comment textarea", "LGTM");
     assert.equal(await approve(), "Comment and approve");
     await k.click("#pr-page .new-comment button.approve");
-    await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "krill-e2e approved ×"));
+    await row("krill-e2e approved ×");
     assert.equal(await approve(), "");
     assert.equal(await k.js(() => document.querySelector("#pr-page .new-comment textarea").value), "");
     assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("pr review 7 --approve --body LGTM -R github.invalid/krill/tides\n"));
-    // withdrawn from its row: dismissed on the server, Approve back
-    await k.click('#pr-page .reviewers .act[data-act="withdraw"]');
-    await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "krill-e2e dismissed ↻"));
-    assert.equal(await approve(), "Approve");
-    assert.match(readFileSync(join(gh, "calls"), "utf8"), /api --hostname github\.invalid -X PUT repos\/krill\/tides\/pulls\/7\/reviews\/\d+\/dismissals -f message=Approval withdrawn -f event=DISMISS\n/);
   } finally {
     writeFileSync(prs, prsWas);
     writeFileSync(join(gh, "pulls-7-reviews.json"), was);

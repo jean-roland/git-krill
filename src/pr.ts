@@ -730,11 +730,10 @@ function isApprovableBy(pr: Pr, reviews: Review[], me: string) {
   return !!pr.reviewRequests?.some((r) => r.login === me) || lastReviews(pr, reviews).get(me) !== "APPROVED";
 }
 
-/** The × taking back account `me`'s standing approval among `reviews`: GitHub keeps every review, so it dismisses the last approval. */
+/** The × taking back account `me`'s approval among `reviews`: GitHub keeps every review, so it dismisses each of their approvals, an older one under a newer included. */
 function withdrawLink(reviews: Review[], me: string) {
-  const approvals = reviews.filter((rv) => rv.user?.login === me && rv.state === "APPROVED");
-  const id = approvals[approvals.length - 1]?.id;
-  return `<a class="act" data-act="withdraw" data-arg="${id}" title="Withdraw your approval">×</a>`;
+  const ids = reviews.filter((rv) => rv.user?.login === me && rv.state === "APPROVED").map((rv) => rv.id);
+  return `<a class="act" data-act="withdraw" data-arg="${ids.join(",")}" title="Withdraw your approval">×</a>`;
 }
 
 /** The reviewers card of `pr`: the ones still asked, a user's request removable, the `bots` asked, then the others' last review, each one askable again, account `me`'s approval withdrawn instead; Add asks one more. */
@@ -1075,7 +1074,7 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
         break;
       // GitHub asks a message of a dismissal: it shows on the pull request's page
       case "withdraw":
-        await ghApi(slug, "PUT", `pulls/${n}/reviews/${arg}/dismissals`, ["-f", "message=Approval withdrawn", "-f", "event=DISMISS"]);
+        for (const id of arg.split(",")) await ghApi(slug, "PUT", `pulls/${n}/reviews/${id}/dismissals`, ["-f", "message=Approval withdrawn", "-f", "event=DISMISS"]);
         break;
       // their review stays on the server; the card shows them asked again
       case "rerequest":
