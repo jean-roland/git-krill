@@ -971,21 +971,23 @@ function composer(slug: string, key: string, text: string, action: string, send:
     drafts.delete(key);
     if (shownPage) showPage(shownPage.pr, shownPage.html);
   };
-  // the text sent by `fn` from `button`: the box gone once it is in, kept with its text when not
-  const submit = async (button: HTMLButtonElement, fn: (body: string) => Promise<unknown>, failed: string) => {
+  // the text sent by `fn`: the box gone once it is in, kept with its text when not
+  const submit = async (fn: (body: string) => Promise<unknown>, failed: string) => {
     const body = area.value.trim(), pr = onShow;
     if (!pr) return;
-    button.disabled = true;
+    // every button off meanwhile: a second send would post the text twice, Cancel would drop it while it goes
+    const buttons = [...box.querySelectorAll("button")];
+    buttons.forEach((b) => (b.disabled = true));
     try {
       await fn(body);
     } catch (e) {
-      button.disabled = false;
+      buttons.forEach((b) => (b.disabled = false));
       return toast(failed, HELP[String(e)] ?? String(e), "err");
     }
     done();
     refreshIfShown(slug, pr.number);
   };
-  go.onclick = () => (area.value.trim() ? submit(go, send, "Comment not sent") : say("The comment is empty", true));
+  go.onclick = () => (area.value.trim() ? submit(send, "Comment not sent") : say("The comment is empty", true));
   // its keys stay in the box: Monaco's and the window's shortcuts would act on the diff behind it; Ctrl+Enter sends
   area.onkeydown = (e) => {
     e.stopPropagation();
@@ -1002,7 +1004,7 @@ function composer(slug: string, key: string, text: string, action: string, send:
     const label = () => (ok.textContent = area.value.trim() ? "Comment and approve" : "Approve");
     label();
     area.addEventListener("input", label);
-    ok.onclick = () => submit(ok, approve, "Not approved");
+    ok.onclick = () => submit(approve, "Not approved");
     go.before(ok);
   }
   box.append(btns);
@@ -1289,7 +1291,11 @@ async function stackOn(slug: string, under: number[], pr: Pr) {
 /** The text box for a comment on the whole of `pr`, at its page's end as on the server: a draft like the others, a new one once it is sent or cancelled. With `isApprovable`, its Approve shows: the text, if any, goes as the approval's comment. */
 function newCommentBox(pr: Pr, isApprovable: boolean) {
   const slug = pulls.get(repo)!.slug, key = `${prKey()} comment`, n = String(pr.number);
-  const approve = (body: string) => run("gh", { args: ["pr", "review", n, "--approve", ...(body ? ["--body", body] : []), "-R", slug] });
+  const approve = async (body: string) => {
+    await run("gh", { args: ["pr", "review", n, "--approve", ...(body ? ["--body", body] : []), "-R", slug] });
+    // the page drawn again before the refresh answers: no Approve on it meanwhile
+    if (shownPage) shownPage.html = shownPage.html.replace("new-comment approvable", "new-comment");
+  };
   if (!drafts.has(key)) drafts.set(key, { pr: prKey(), place: "page", box: composer(slug, key, "", "Comment", (body) => sendComment(slug, "POST", `issues/${pr.number}/comments`, body, []), approve) });
   const box = drafts.get(key)!.box;
   // kept across redraws: an approval sent or asked again shows on the next one
