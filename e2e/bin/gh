@@ -110,6 +110,10 @@ else if (cmd === "api" && args.some((a) => a.endsWith("/requested_reviewers"))) 
   const base = prs.find((x) => x.number === nums[0])?.baseRefName;
   for (const n of nums) writeFileSync(join(dir, `stack-${n}.json`), JSON.stringify({ data: { repository: { pullRequest: { stack: { number: +number, baseRefName: base, entries: { nodes } } } } } }));
   writeFileSync(join(dir, "stacks.json"), JSON.stringify(nums.length ? [{ number: +number, pull_requests: nums.map((n) => ({ number: n })) }] : []));
+} else if (cmd === "api" && args.includes("PUT") && args.some((a) => /\/pulls\/\d+\/reviews\/\d+\/dismissals$/.test(a))) {
+  // a review dismissed: its state in pulls-<n>-reviews.json
+  const [, , , , n, , id] = args.find((a) => a.startsWith("repos/")).split("/"), path = `pulls-${n}-reviews.json`;
+  writeFileSync(join(dir, path), JSON.stringify(JSON.parse(read(path, "[]")).map((rv) => (String(rv.id) === id ? { ...rv, state: "DISMISSED" } : rv))));
 } else if (cmd === "api" && args.includes("PUT") && args.some((a) => /\/pulls\/\d+\/merge$/.test(a))) {
   // merged: out of the open ones
   const n = args.find((a) => a.startsWith("repos/")).split("/")[4];

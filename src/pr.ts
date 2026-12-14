@@ -730,8 +730,15 @@ function isApprovable(pr: Pr, reviews: Review[], me: string) {
   return !!pr.reviewRequests?.some((r) => r.login === me) || lastReviews(pr, reviews).get(me) !== "APPROVED";
 }
 
-/** The reviewers card of `pr`: the ones still asked, a user's request removable, the `bots` asked, then the others' last review, each one askable again; Add asks one more. */
-function reviewersCard(pr: Pr, reviews: Review[], bots: string[]) {
+/** The × taking back account `me`'s standing approval among `reviews`: GitHub keeps every review, so it dismisses the last approval. */
+function withdrawLink(reviews: Review[], me: string) {
+  const approvals = reviews.filter((rv) => rv.user?.login === me && rv.state === "APPROVED");
+  const id = approvals[approvals.length - 1]?.id;
+  return `<a class="act" data-act="withdraw" data-arg="${id}" title="Withdraw your approval">×</a>`;
+}
+
+/** The reviewers card of `pr`: the ones still asked, a user's request removable, the `bots` asked, then the others' last review, each one askable again, account `me`'s approval withdrawn instead; Add asks one more. */
+function reviewersCard(pr: Pr, reviews: Review[], bots: string[], me: string) {
   // gh lists an asked bot with no name, or as its app: the bots' own rows say it
   const asked = (pr.reviewRequests ?? []).filter((r) => (r.login || r.name) && !isCopilot(r.login ?? "")), last = lastReviews(pr, reviews);
   // the reviews of those not asked again: their rows, and Add greys them
@@ -745,7 +752,7 @@ function reviewersCard(pr: Pr, reviews: Review[], bots: string[]) {
     ),
     // GitHub takes no request off a bot: no ×
     ...bots.map((b) => `<li><b>${esc(nameOf(b))}</b> <span class="dim">review requested</span></li>`),
-    ...reviewed.map(([login, state]) => `<li><b>${esc(nameOf(login))}</b> <span class="${SAID[state]?.[1] ?? ""}">${SAID[state]?.[0] ?? ""}</span> <a class="act" data-act="rerequest" data-arg="${esc(login)}" title="Ask ${esc(nameOf(login))} for a review again">↻</a></li>`),
+    ...reviewed.map(([login, state]) => `<li><b>${esc(nameOf(login))}</b> <span class="${SAID[state]?.[1] ?? ""}">${SAID[state]?.[0] ?? ""}</span> ${login === me && state === "APPROVED" ? withdrawLink(reviews, me) : `<a class="act" data-act="rerequest" data-arg="${esc(login)}" title="Ask ${esc(nameOf(login))} for a review again">↻</a>`}</li>`),
   ];
   // Add's argument: the reviews shown, [login, state], and the bots asked
   const arg = JSON.stringify({ reviewed, bots });
@@ -815,7 +822,7 @@ async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, un
     checksCard(pr),
     stackCard(pr, stack),
     stackOnCard(stack, under),
-    reviewersCard(pr, reviews, bots),
+    reviewersCard(pr, reviews, bots, me),
     `<div class="card"><div class="who">${who(pr.author)} opened · ${when(pr.createdAt)}${edit(pr.author, pr.body, `pulls/${pr.number}`)}</div>${md(pr.body || "*No description provided.*")}</div>`,
     ...items.map(([, x]) => x),
     mergeCard(pr, mergeState, stack),
@@ -1065,6 +1072,10 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
         break;
       case "unrequest":
         await ghApi(slug, "DELETE", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]);
+        break;
+      // GitHub asks a message of a dismissal: it shows on the pull request's page
+      case "withdraw":
+        await ghApi(slug, "PUT", `pulls/${n}/reviews/${arg}/dismissals`, ["-f", "message=Approval withdrawn", "-f", "event=DISMISS"]);
         break;
       // their review stays on the server; the card shows them asked again
       case "rerequest":
