@@ -306,13 +306,13 @@ test("a comment goes to the pull request from the box at its page's end, to a li
     }, newBox);
     await k.type(newBox, "Neap tides too?");
     writeFileSync(join(gh, "signed-out"), "");
-    await k.click("#pr-page .new-comment button", "Comment");
+    await k.click("#pr-page .new-comment button.primary", "Comment");
     await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Comment not sent")));
     rmSync(join(gh, "signed-out"));
     // out of the way of the page's links under it
     await k.js(() => [...document.querySelectorAll("#toasts .toast")].find((t) => t.textContent.includes("Comment not sent")).querySelector(".x").click());
     assert.equal(await k.js((box) => document.querySelector(box).value, newBox), "Neap tides too?");
-    await k.click("#pr-page .new-comment button", "Comment");
+    await k.click("#pr-page .new-comment button.primary", "Comment");
     await k.until((box) => document.getElementById("pr-page").textContent.includes("Neap tides too?") && document.querySelector(box)?.value === "", newBox);
     assert.equal(sent().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/issues/7/comments -f body=Neap tides too?");
     // edited on the page, in place of its text
@@ -582,26 +582,31 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
   }
 });
 
-test("Approve approves another's pull request from its reviewers card, then leaves it; a draft and one's own have none", async () => {
+test("Approve in the comment box approves another's pull request, its text as the approval's comment, then leaves; a draft and one's own have none", async () => {
   const prs = join(gh, "prs.json"), prsWas = readFileSync(prs, "utf8"), was = readFileSync(join(gh, "pulls-7-reviews.json"), "utf8");
-  const approve = () => k.js(() => [...document.querySelectorAll("#pr-page .reviewers .act")].some((a) => a.textContent === "Approve"));
+  const approve = () => k.js(() => { const b = document.querySelector("#pr-page .new-comment button.approve"); return b && !b.hidden ? b.textContent : ""; });
   try {
     await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
-    await k.until(() => document.querySelector("#pr-page .reviewers"));
-    assert.ok(!(await approve()));
+    await k.until(() => document.querySelector("#pr-page .new-comment textarea"));
+    assert.equal(await approve(), "");
     // one's own: GitHub refuses its author's approval
     writeFileSync(prs, JSON.stringify(JSON.parse(prsWas).map((p) => (p.number === 7 ? { ...p, author: { login: "krill-e2e" } } : p))));
     await k.click("#pr-refresh");
     await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
     await k.until(() => document.querySelector("#pr-page p")?.textContent.includes("krill-e2e wants to merge"));
-    assert.ok(!(await approve()));
+    assert.equal(await approve(), "");
     writeFileSync(prs, prsWas);
     await k.click("#pr-refresh");
-    await k.until(() => [...document.querySelectorAll("#pr-page .reviewers .act")].some((a) => a.textContent === "Approve"));
-    await k.click("#pr-page .reviewers .act", "Approve");
+    await k.until(() => document.querySelector("#pr-page p")?.textContent.includes("octo wants to merge"));
+    assert.equal(await approve(), "Approve");
+    // with text: the text and the approval as one review
+    await k.type("#pr-page .new-comment textarea", "LGTM");
+    assert.equal(await approve(), "Comment and approve");
+    await k.click("#pr-page .new-comment button.approve");
     await k.until(() => [...document.querySelectorAll("#pr-page .reviewers li")].some((l) => l.textContent === "krill-e2e approved ↻"));
-    assert.ok(!(await approve()));
-    assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("pr review 7 --approve -R github.invalid/krill/tides\n"));
+    assert.equal(await approve(), "");
+    assert.equal(await k.js(() => document.querySelector("#pr-page .new-comment textarea").value), "");
+    assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("pr review 7 --approve --body LGTM -R github.invalid/krill/tides\n"));
   } finally {
     writeFileSync(prs, prsWas);
     writeFileSync(join(gh, "pulls-7-reviews.json"), was);

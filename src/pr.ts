@@ -712,16 +712,28 @@ async function underOf(pr: Pr, p: Pulls) {
 // a review's word on the reviewers card, and its class
 const SAID: Record<string, [string, string]> = { APPROVED: ["approved", "good"], CHANGES_REQUESTED: ["requested changes", "bad"], COMMENTED: ["commented", "dim"], DISMISSED: ["dismissed", "dim"] };
 
-/** The reviewers card of `pr`: the ones still asked, a user's request removable, the `bots` asked, then the others' last review, each one askable again; Add asks one more, Approve approves as account `me`. */
-function reviewersCard(pr: Pr, reviews: Review[], bots: string[], me: string) {
-  // gh lists an asked bot with no name, or as its app: the bots' own rows say it
-  const asked = (pr.reviewRequests ?? []).filter((r) => (r.login || r.name) && !isCopilot(r.login ?? "")), last = new Map<string, string>();
+/** Each reviewer's last review state on `pr`, its author's left out. */
+function lastReviews(pr: Pr, reviews: Review[]) {
+  const last = new Map<string, string>();
   // a reply is a COMMENTED review: it keeps the approval or change request before it, as on the server
   for (const rv of reviews) {
     const login = rv.user?.login;
     if (!login || login === pr.author?.login || rv.state === "PENDING" || (rv.state === "COMMENTED" && last.has(login))) continue;
     last.set(login, rv.state);
   }
+  return last;
+}
+
+/** Whether account `me` may approve `pr`: GitHub refuses its author's approval and one on a draft; an approval standing needs none, unless they were asked again since. */
+function isApprovable(pr: Pr, reviews: Review[], me: string) {
+  if (!me || me === pr.author?.login || pr.isDraft) return false;
+  return !!pr.reviewRequests?.some((r) => r.login === me) || lastReviews(pr, reviews).get(me) !== "APPROVED";
+}
+
+/** The reviewers card of `pr`: the ones still asked, a user's request removable, the `bots` asked, then the others' last review, each one askable again; Add asks one more. */
+function reviewersCard(pr: Pr, reviews: Review[], bots: string[]) {
+  // gh lists an asked bot with no name, or as its app: the bots' own rows say it
+  const asked = (pr.reviewRequests ?? []).filter((r) => (r.login || r.name) && !isCopilot(r.login ?? "")), last = lastReviews(pr, reviews);
   // the reviews of those not asked again: their rows, and Add greys them
   const askedAgain = (login: string) => asked.some((r) => r.login === login) || (isCopilot(login) && bots.some(isCopilot));
   const reviewed = [...last].filter(([login]) => !askedAgain(login));
@@ -737,10 +749,7 @@ function reviewersCard(pr: Pr, reviews: Review[], bots: string[], me: string) {
   ];
   // Add's argument: the reviews shown, [login, state], and the bots asked
   const arg = JSON.stringify({ reviewed, bots });
-  // GitHub refuses an approval from the author or on a draft; one already standing needs none
-  const canApprove = !!me && me !== pr.author?.login && !pr.isDraft && !reviewed.some(([login, state]) => login === me && state === "APPROVED");
-  const approve = canApprove ? ` <a class="act" data-act="approve">Approve</a>` : "";
-  return `<div class="card reviewers"><div class="who">Reviewers <a class="act" data-act="add-reviewer" data-arg="${esc(arg)}">Add</a>${approve}</div>${rows.length ? `<ul>${rows.join("")}</ul>` : ""}</div>`;
+  return `<div class="card reviewers"><div class="who">Reviewers <a class="act" data-act="add-reviewer" data-arg="${esc(arg)}">Add</a></div>${rows.length ? `<ul>${rows.join("")}</ul>` : ""}</div>`;
 }
 
 /** A Markdown renderer as the server's, its links made absolute from `base`. */
@@ -806,12 +815,12 @@ async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, un
     checksCard(pr),
     stackCard(pr, stack),
     stackOnCard(stack, under),
-    reviewersCard(pr, reviews, bots, me),
+    reviewersCard(pr, reviews, bots),
     `<div class="card"><div class="who">${who(pr.author)} opened · ${when(pr.createdAt)}${edit(pr.author, pr.body, `pulls/${pr.number}`)}</div>${md(pr.body || "*No description provided.*")}</div>`,
     ...items.map(([, x]) => x),
     mergeCard(pr, mergeState, stack),
-    // the comment box's place: a page loading or failed has none
-    `<div class="card new-comment"></div>`,
+    // the comment box's place: a page loading or failed has none; approvable, it gets Approve
+    `<div class="card new-comment${isApprovable(pr, reviews, me) ? " approvable" : ""}"></div>`,
   ].join("");
 }
 
@@ -863,7 +872,8 @@ function showPage(pr: Pr, html: string) {
   shownPage = { pr, html };
   keepingFocus(() => {
     $("pr-page").replaceChildren(h("div", { className: "pr-in" }, ...clean(html, pr.url, true).childNodes));
-    $("pr-page").querySelector(".new-comment")?.append(newCommentBox(pr));
+    const slot = $("pr-page").querySelector(".new-comment");
+    slot?.append(newCommentBox(pr, slot.classList.contains("approvable")));
     placeDrafts($("pr-page"), "page");
     // an open file of it gets its threads
     paintThreads();
@@ -942,7 +952,7 @@ function focusDraft(key: string) {
 }
 
 /** Draft `key`'s text box for a pull request of GitHub repository `slug`, with Cancel and `action`: `send` its text, the box gone once it is in, kept with the text when not. */
-function composer(slug: string, key: string, text: string, action: string, send: (body: string) => Promise<unknown>) {
+function composer(slug: string, key: string, text: string, action: string, send: (body: string) => Promise<unknown>, approve?: (body: string) => Promise<unknown>) {
   const area = h("textarea", { className: "msg-in", value: text, placeholder: "Leave a comment" });
   const go = h("button", { className: "primary", textContent: action });
   // as tall as its text, from its least height up: a long description is edited without growing the box by hand
@@ -955,19 +965,21 @@ function composer(slug: string, key: string, text: string, action: string, send:
     drafts.delete(key);
     if (shownPage) showPage(shownPage.pr, shownPage.html);
   };
-  go.onclick = async () => {
+  // the text sent by `fn` from `button`: the box gone once it is in, kept with its text when not
+  const submit = async (button: HTMLButtonElement, fn: (body: string) => Promise<unknown>, failed: string) => {
     const body = area.value.trim(), pr = onShow;
-    if (!body || !pr) return say("The comment is empty", true);
-    go.disabled = true;
+    if (!pr) return;
+    button.disabled = true;
     try {
-      await send(body);
+      await fn(body);
     } catch (e) {
-      go.disabled = false;
-      return toast("Comment not sent", HELP[String(e)] ?? String(e), "err");
+      button.disabled = false;
+      return toast(failed, HELP[String(e)] ?? String(e), "err");
     }
     done();
     refreshIfShown(slug, pr.number);
   };
+  go.onclick = () => (area.value.trim() ? submit(go, send, "Comment not sent") : say("The comment is empty", true));
   // its keys stay in the box: Monaco's and the window's shortcuts would act on the diff behind it; Ctrl+Enter sends
   area.onkeydown = (e) => {
     e.stopPropagation();
@@ -977,7 +989,17 @@ function composer(slug: string, key: string, text: string, action: string, send:
   // laid out: shown, moved by a redraw, or of a new width; a hidden box has no height to read
   new ResizeObserver(fit).observe(box);
   box.prepend(h("div", { className: "composer-head" }, previewButton(area, pulls.get(repo)!.remote)));
-  box.append(h("div", { className: "composer-btns" }, h("button", { textContent: "Cancel", onclick: done }), go));
+  const btns = h("div", { className: "composer-btns" }, h("button", { textContent: "Cancel", onclick: done }), go);
+  if (approve) {
+    // empty, an approval alone; with text, the text and the approval as one review
+    const ok = h("button", { className: "approve good" });
+    const label = () => (ok.textContent = area.value.trim() ? "Comment and approve" : "Approve");
+    label();
+    area.addEventListener("input", label);
+    ok.onclick = () => submit(ok, approve, "Not approved");
+    go.before(ok);
+  }
+  box.append(btns);
   return box;
 }
 
@@ -1043,9 +1065,6 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
         break;
       case "unrequest":
         await ghApi(slug, "DELETE", `pulls/${n}/requested_reviewers`, ["-f", `reviewers[]=${arg}`]);
-        break;
-      case "approve":
-        await run("gh", { args: ["pr", "review", n, "--approve", "-R", slug] });
         break;
       // their review stays on the server; the card shows them asked again
       case "rerequest":
@@ -1257,11 +1276,15 @@ async function stackOn(slug: string, under: number[], pr: Pr) {
   return ghApi(slug, "POST", "stacks", [...numbers(0), ...STACKS_API]);
 }
 
-/** The text box for a comment on the whole of `pr`, at its page's end as on the server: a draft like the others, a new one once it is sent or cancelled. */
-function newCommentBox(pr: Pr) {
-  const slug = pulls.get(repo)!.slug, key = `${prKey()} comment`;
-  if (!drafts.has(key)) drafts.set(key, { pr: prKey(), place: "page", box: composer(slug, key, "", "Comment", (body) => sendComment(slug, "POST", `issues/${pr.number}/comments`, body, [])) });
-  return drafts.get(key)!.box;
+/** The text box for a comment on the whole of `pr`, at its page's end as on the server: a draft like the others, a new one once it is sent or cancelled. With `isApprovable`, its Approve shows: the text, if any, goes as the approval's comment. */
+function newCommentBox(pr: Pr, isApprovable: boolean) {
+  const slug = pulls.get(repo)!.slug, key = `${prKey()} comment`, n = String(pr.number);
+  const approve = (body: string) => run("gh", { args: ["pr", "review", n, "--approve", ...(body ? ["--body", body] : []), "-R", slug] });
+  if (!drafts.has(key)) drafts.set(key, { pr: prKey(), place: "page", box: composer(slug, key, "", "Comment", (body) => sendComment(slug, "POST", `issues/${pr.number}/comments`, body, []), approve) });
+  const box = drafts.get(key)!.box;
+  // kept across redraws: an approval sent or asked again shows on the next one
+  box.querySelector<HTMLElement>(".approve")!.hidden = !isApprovable;
+  return box;
 }
 
 /** The page scrolled to its comment box, focused. */
