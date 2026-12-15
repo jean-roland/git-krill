@@ -303,7 +303,7 @@ function fileList(
     const row = h(
       "div",
       {
-        className: `file${f.code ? "" : " same"}`,
+        className: `file${f.code ? "" : " same"}${f.ofEditStop ? " of-edit-stop" : ""}`,
         onclick: (e: MouseEvent) => open(f, e),
         oncontextmenu: (e: MouseEvent) => popup(e, menu(f)),
         title: f.old ? `${f.old} → ${f.path}` : f.path,
@@ -714,7 +714,7 @@ async function renderWip(seq: number) {
   picked.paths = new Set([...picked.paths].filter((p) => status![picked.list].some((f) => f.path === p)));
   // a rename's old path is part of its change
   const listed = new Set([...status.unstaged, ...status.staged].flatMap((f) => [f.path, f.old ?? ""]));
-  const same = [...new Set([...all, ...stopped])].filter((p) => !listed.has(p)).map((path): Change => ({ path, old: null, code: "" }));
+  const same = [...new Set([...all, ...stopped])].filter((p) => !listed.has(p)).map((path): Change => ({ path, old: null, code: "", ofEditStop: stopped.includes(path) }));
   const rest = [...status.unstaged.filter(clean), ...same].sort((a, b) => (same.length ? a.path.localeCompare(b.path) : 0));
   // an unchanged file only opens: nothing to stage, pick or discard
   fileList($("unstaged"), [...conflicts, ...rest], (f, e) => (f.code ? clickFile("unstaged", f, e) : openDiff("unstaged", f)), [

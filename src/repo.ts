@@ -14,7 +14,8 @@ import krill from "../src-tauri/icons/32x32.png";
 
 // lfs: git-lfs stores it
 // sub: in a commit, whether git recorded a submodule there; the work tree asks today's list
-export type Change = { path: string; old: string | null; code: string; conflict?: string; lfs?: boolean; sub?: boolean };
+// ofEditStop: listed unchanged as a file of the commit a rebase stopped at to edit (see renderWip)
+export type Change = { path: string; old: string | null; code: string; conflict?: string; lfs?: boolean; sub?: boolean; ofEditStop?: boolean };
 type OpInfo = { state: string; current: string; incoming: string; currentCommit: string; incomingCommit: string; step: string; message: string; editing: boolean };
 export type Commit = { hash: string; parents: string[]; author: string; time: number; refs: string[]; subject: string; body: string };
 export type Status = { branch: string; state: string; ahead: number | null; behind: number | null; staged: Change[]; unstaged: Change[] };
