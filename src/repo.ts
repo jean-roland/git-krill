@@ -200,7 +200,8 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
   // the index a stash applies over: undoing a conflicted apply puts it back
   const stash = record && (name === "stash-apply" || name === "stash-pop") ? refs.stashes.find((s) => s.name === (arg1 || "stash@{0}")) : undefined;
   const tree = stash ? await run<string>("index_tree").catch(() => "") : "";
-  let ok = true;
+  // stopped: a rebase that stopped at an edit step, not over yet
+  let ok = true, stopped = false;
   try {
     let out = await run<string>("git_op", { op: name, arg: arg1, arg2 });
     const movedLine = out.split("\n").find((l) => l.startsWith(MOVED));
@@ -217,11 +218,14 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
     if (done) toast(done, remote.length ? remote.join("\n") : out.trim() ? last : "", "info");
     else if (remote.length) toast("Message from the remote", remote.join("\n"), "info");
     if (out.includes(KEPT)) toast("Changes kept in the stash", 'Your changes would have conflicted: they are now in the stash "krill autostash".', "info");
-    // an edit step, git's "Stopped at <hash>...  <subject>": the rebase waits in WIP, whose Continue amends the commit
-    const stop = /^Stopped at [0-9a-f]+\.*\s+(.*)$/m.exec(out);
+    // an edit step, git's "Stopped at <hash>...": krill's todo gives no subject, the graph before the rebase does; the rebase waits in WIP, whose Continue amends the commit
+    const stop = /^Stopped at ([0-9a-f]+)/m.exec(out);
     if (stop) {
+      stopped = true;
+      const what = `Stopped to edit "${commits.find((c) => c.hash.startsWith(stop[1]))?.subject ?? stop[1]}"`;
       if (tab === tabs[active]) pickWip();
-      toast(`Stopped to edit ${stop[1]}`, "Change and stage its files, or its message: Continue amends it, then the rebase goes on.", "info");
+      say(what);
+      toast(what, "Change and stage its files, or its message: Continue amends it, then the rebase goes on.", "info");
     }
   } catch (e) {
     const msg = String(e);
@@ -261,7 +265,8 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
   await refresh();
   trace(`${ms(started)} op ${name}, its refresh included`);
   if (ok && NET_OPS.has(name)) (loadRemoteTags(), loadPrs(true));
-  if (ok && record && UNDOABLE.has(name) && tab === tabs[active]) {
+  // a stopped rebase is not over: its Undo would check out in its middle
+  if (ok && !stopped && record && UNDOABLE.has(name) && tab === tabs[active]) {
     const what = MAKE_COMMIT.has(name) ? `"${commits.find(isHead)?.subject ?? ""}"` : name === "pull" ? "" : short(arg1).replace(/^refs\/(heads|remotes|tags)\//, "");
     const step: UndoStep = { op: name, what, branch: [branch, status?.branch ?? ""], head: [head, headHash()] };
     if (REWRITES.has(name)) step.refs = moved;

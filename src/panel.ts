@@ -863,8 +863,10 @@ export function renderCommitBtn() {
   if (opInfo) {
     const left = conflictCount(), c = $("op-continue");
     label(c, ICONS.check, opInfo.state === "merge" ? "Commit and merge" : "Continue");
-    c.classList.toggle("off", committing || left > 0);
-    c.title = left ? `Resolve the ${plural(left, "conflicted file")} first` : emptyStep() ? "Nothing left to commit in this step: Continue skips it" : opInfo.editing ? "Amend this commit with the staged changes and the message, then go on with the rebase" : "";
+    // git goes on from an edit step only with its changes staged
+    const unstaged = opInfo.editing && !left && !!status?.unstaged.length;
+    c.classList.toggle("off", committing || left > 0 || unstaged);
+    c.title = left ? `Resolve the ${plural(left, "conflicted file")} first` : unstaged ? "Stage or discard the unstaged changes first" : emptyStep() ? "Nothing left to commit in this step: Continue skips it" : opInfo.editing ? "Amend this commit with the staged changes and the message, then go on with the rebase" : "";
     $("op-skip").hidden = opInfo.state === "merge" || opInfo.editing;
   }
   b.disabled = committing || !input("summary").value.trim() || (!staged && !amend) || (onSet && !to);

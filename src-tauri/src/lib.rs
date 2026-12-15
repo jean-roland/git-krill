@@ -2473,9 +2473,11 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-/// \brief Whether the rebase in `repo` stopped at an edit step: git leaves the commit to amend in rebase-merge/amend.
+/// \brief Whether the rebase in `repo` stopped at an edit step, its commit still HEAD: git leaves that commit in rebase-merge/amend.
+/// Uncommitted since, as to split it, it is no longer the one to amend.
 fn at_edit_step(repo: &str) -> Result<bool, String> {
-    Ok(git_dir(repo)?.join("rebase-merge").join("amend").exists())
+    let amend = std::fs::read_to_string(git_dir(repo)?.join("rebase-merge").join("amend")).unwrap_or_default();
+    Ok(!amend.trim().is_empty() && git(repo, &["rev-parse", "HEAD"])?.trim() == amend.trim())
 }
 
 /// \brief `git rebase -i` onto `base` following krill's plan: `steps` is JSON [verb, hash, message?] oldest first,

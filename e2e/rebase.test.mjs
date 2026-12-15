@@ -209,10 +209,19 @@ test("Edit stops the rebase after its commit: Continue amends it with a new mess
     await k.click("#rebase-rows .rb-row", n);
     await k.keys("e");
   }
+  // a squash into an edited commit: its message would come after the stop, over the one typed there
+  await k.click("#rebase-rows .rb-row", "three");
+  await k.keys("s");
   await k.click("#rebase-start");
-  // stopped after one: nothing to skip, Continue amends
+  await k.settle();
+  assert.ok(await k.js(() => !document.getElementById("rebase").hidden && document.getElementById("op-btns").hidden));
+  await k.keys("p");
+  await k.click("#rebase-start");
+  // stopped after one: nothing to skip, Continue amends, nothing to undo halfway
   await stoppedAt("one");
   assert.ok(await k.js(() => document.getElementById("op-skip").hidden));
+  await k.until(() => [...document.querySelectorAll(".toast b")].some((b) => b.textContent === 'Stopped to edit "one"'));
+  assert.ok(await k.js(() => document.getElementById("undo").disabled));
   // a new message alone: the commit takes it, the rebase goes on to the next stop
   await k.js(() => {
     const s = document.getElementById("summary");

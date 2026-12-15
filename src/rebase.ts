@@ -311,6 +311,8 @@ async function start() {
     closeRebase();
     return say("Interactive rebase: the branch moved since the plan was made, open it again", true);
   }
+  // the message a squash brings is set after its fixup, past the stop: it would replace the one typed there
+  if (rows.some((r, i) => r.action === "squash" && rows[target(i)]?.action === "edit")) return say("A squash folds into a commit marked Edit: pick that commit, or squash after the rebase", true);
   // by hash: a refresh brings new commit objects
   const at = new Map(commits.map((c, k) => [c.hash, k])), index = (r: Row) => at.get(r.c.hash) ?? -1;
   const steps: string[][] = [];
