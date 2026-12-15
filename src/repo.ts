@@ -545,12 +545,15 @@ async function reload() {
   let show = reveal;
   reveal = false;
   try {
-    const [s, log, rf] = await Promise.all([run<Status>("status"), run<Commit[]>("log", { limit: tabs[active].limit, ...graphFilter() }), run<Refs>("refs")]);
+    const filter = graphFilter();
+    const [s, log, rf] = await Promise.all([run<Status>("status"), run<Commit[]>("log", { limit: tabs[active].limit, ...filter }), run<Refs>("refs")]);
     const info = s.state ? await run<OpInfo>("op_info").catch(() => null) : null;
     const loaded = performance.now();
     if (r !== repo) return;
     status = s;
     refs = rf;
+    // branches the filter did not know yet, as an auto-fetch brings: the log again with them
+    if (JSON.stringify(graphFilter()) !== JSON.stringify(filter)) void refresh();
     offerGone();
     loadProjects();
     if (rf.lfs && rf.lfsProblem) warnOnce(`lfs:${r}`, `${basename(r)} uses Git LFS`, LFS_PROBLEMS[rf.lfsProblem], "err");
@@ -1746,19 +1749,39 @@ export function splitRemote(full: string): [string, string] {
 }
 const remoteOf = (ref: string) => (ref.startsWith("refs/remotes/") ? splitRemote(ref.slice("refs/remotes/".length))[0] : "");
 
+// whether the graph leaves out the remote branches no local branch has: see notLocal
+const localOnlyKey = () => `remote-local-only:${repo}`;
+export const isLocalOnly = () => store(localOnlyKey()) === "on";
+/** The remote branches no local branch has, under the same name or as its upstream. */
+function notLocal() {
+  const heads = refs.refs.filter((r) => r.name.startsWith("refs/heads/"));
+  const names = new Set(heads.map((r) => r.name.slice("refs/heads/".length))), upstreams = new Set(heads.map((r) => r.upstream));
+  return new Set(
+    refs.refs
+      .filter((r) => remoteOf(r.name) && !r.name.endsWith("/HEAD"))
+      .map((r) => r.name)
+      .filter((k) => {
+        const full = k.slice("refs/remotes/".length);
+        return !names.has(splitRemote(full)[1]) && !upstreams.has(full);
+      }),
+  );
+}
+
 // what the graph leaves out, as of its last paint: refs, stash hashes and hidden remotes' names
 export let hiddenSet = new Set<string>();
 export function updateHidden() {
-  const remotes = hiddenRemotes(), flipped = new Set(flippedRefs());
+  const remotes = hiddenRemotes(), flipped = new Set(flippedRefs()), off = isLocalOnly() ? notLocal() : new Set<string>();
   hiddenSet = new Set([...remotes, ...[...flipped].filter((k) => !remoteOf(k))]);
-  for (const r of refs.refs) if (remoteOf(r.name) && remotes.includes(remoteOf(r.name)) !== flipped.has(r.name)) hiddenSet.add(r.name);
+  for (const r of refs.refs) if (remoteOf(r.name) && (remotes.includes(remoteOf(r.name)) || off.has(r.name)) !== flipped.has(r.name)) hiddenSet.add(r.name);
 }
 
 /** The log's ref patterns to leave out, and the branches of hidden remotes shown again. */
 function graphFilter() {
-  const remotes = hiddenRemotes(), flipped = flippedRefs().filter((k) => k.startsWith("refs/"));
+  const remotes = hiddenRemotes(), flipped = new Set(flippedRefs().filter((k) => k.startsWith("refs/"))), off = isLocalOnly() ? notLocal() : new Set<string>();
   const ofHidden = (k: string) => remotes.includes(remoteOf(k));
-  return { hide: [...remotes.map((r) => `refs/remotes/${r}/*`), ...flipped.filter((k) => !ofHidden(k))], show: flipped.filter((k) => ofHidden(k) && findRef(k)) };
+  // one --exclude per Local only branch: a pattern file if a repository's thousands outgrow the command line
+  const refsOut = [...new Set([...flipped, ...off])].filter((k) => !ofHidden(k) && off.has(k) !== flipped.has(k));
+  return { hide: [...remotes.map((r) => `refs/remotes/${r}/*`), ...refsOut], show: [...flipped].filter((k) => ofHidden(k) && findRef(k)) };
 }
 
 /** Show or hide `key` in the menus that offer it. */
@@ -1767,6 +1790,14 @@ export const hideItem = (key: string): MenuItem => [hiddenSet.has(key) ? "Show" 
 export function toggleHidden(key: string) {
   const list = flippedRefs();
   store(`hidden-refs:${repo}`, JSON.stringify(list.includes(key) ? list.filter((x) => x !== key) : [...list, key]));
+  redraw();
+}
+
+/** Hide or show the remote branches no local branch has: the ones flipped one by one follow it again. */
+export function toggleLocalOnly() {
+  const off = notLocal();
+  store(localOnlyKey(), isLocalOnly() ? "off" : "on");
+  store(`hidden-refs:${repo}`, JSON.stringify(flippedRefs().filter((k) => !off.has(k))));
   redraw();
 }
 

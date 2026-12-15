@@ -353,9 +353,11 @@ test("a remote branch checks out as the local branch following it, as a repo too
   }
 });
 
-test("Local only on the Remote header lists a remote's branches that a local branch has, under its name or as its upstream", async () => {
+test("Local only on the Remote header hides from the graph a remote's branches that no local branch has, under its name or as its upstream", async () => {
   const git = (...args) => execFileSync("git", args, { cwd: join(dir, "tidepool") }).toString().trim();
-  const names = () => k.js(() => [...document.querySelectorAll('#sidebar [data-key="remote/origin"] .item')].map((i) => i.title).sort().join());
+  const row = (name) => `#sidebar [data-key="remote/origin"] .item[title="${name}"]`;
+  const hidden = (name) => k.js((css) => document.querySelector(css).classList.contains("hidden-ref"), row(name));
+  const inGraph = () => k.js(() => [...document.querySelectorAll("#graph .ref")].some((r) => r.textContent.includes("old-survey")));
   const toggle = () => k.js(() => document.querySelector('#sidebar [data-key="remote"] > summary .add.local').click());
   // one on the remote alone, one that a local branch of another name follows
   git("update-ref", "refs/remotes/origin/old-survey", "HEAD");
@@ -364,21 +366,31 @@ test("Local only on the Remote header lists a remote's branches that a local bra
   try {
     await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
     await k.js(() => document.querySelectorAll('#sidebar details[data-key="remote"], #sidebar details[data-key="remote"] details').forEach((d) => (d.open = true)));
-    await k.until(() => document.querySelector('#sidebar [data-key="remote/origin"] .item[title="old-survey"]'));
+    await k.until((css) => document.querySelector(css), row("old-survey"));
+    assert.ok(await inGraph());
     await toggle();
-    await k.until(() => !document.querySelector('#sidebar [data-key="remote/origin"] .item[title="old-survey"]'));
-    // main under its name, far-survey as survey's upstream; the demo's other branches as the tests before left them
-    const shown = (await names()).split(",");
-    assert.ok(shown.includes("main") && shown.includes("far-survey"), shown.join());
-    assert.equal(await k.js(() => document.querySelector('#sidebar [data-key="remote/origin"] > summary .n').textContent), String(shown.length));
+    await k.until((css) => document.querySelector(css)?.classList.contains("hidden-ref"), row("old-survey"));
+    assert.ok(!(await inGraph()));
+    // main under its name, far-survey as survey's upstream: still in the graph, every row still listed
+    assert.ok(!(await hidden("main")) && !(await hidden("far-survey")));
     assert.ok(await k.js(() => document.querySelector('#sidebar [data-key="remote"] > summary .add.local').classList.contains("on")));
+    // one a fetch brings, on a commit no other branch has: that commit leaves the graph on the same refresh
+    git("update-ref", "refs/remotes/origin/new-survey", git("-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "lone survey"));
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.until((css) => document.querySelector(css)?.classList.contains("hidden-ref"), row("new-survey"));
+    await k.until(() => ![...document.querySelectorAll("#graph .row")].some((r) => r.textContent.includes("lone survey")));
+    // its eye shows it again; Local only off drops that flip, so it stays shown
+    await k.js((css) => document.querySelector(`${css} .eye`).click(), row("old-survey"));
+    await k.until((css) => !document.querySelector(css)?.classList.contains("hidden-ref"), row("old-survey"));
     await toggle();
-    await k.until(() => document.querySelector('#sidebar [data-key="remote/origin"] .item[title="old-survey"]'));
+    await k.until(() => !document.querySelector('#sidebar [data-key="remote"] > summary .add.local.on'));
+    assert.ok(!(await hidden("old-survey")) && (await inGraph()));
   } finally {
-    await k.js(() => localStorage.removeItem("remote-local-only"));
+    await k.js(() => Object.keys(localStorage).filter((key) => key.startsWith("remote-local-only")).forEach((key) => localStorage.removeItem(key)));
     git("branch", "-q", "-D", "survey");
     git("update-ref", "-d", "refs/remotes/origin/old-survey");
     git("update-ref", "-d", "refs/remotes/origin/far-survey");
+    git("update-ref", "-d", "refs/remotes/origin/new-survey");
     await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   }
 });
