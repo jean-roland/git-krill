@@ -225,7 +225,7 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
       const what = `Stopped to edit "${commits.find((c) => c.hash.startsWith(stop[1]))?.subject ?? stop[1]}"`;
       if (tab === tabs[active]) pickWip();
       say(what);
-      toast(what, "Change and stage its files, or its message: Continue amends it, then the rebase goes on.", "info");
+      toast(what, "Its files are listed in WIP: open one, edit and Save it, then stage it. Continue amends the commit with them, or with a new message, then the rebase goes on.", "info");
     }
   } catch (e) {
     const msg = String(e);

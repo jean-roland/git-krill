@@ -698,12 +698,15 @@ async function renderWip(seq: number) {
   if (!status) return;
   // all files: HEAD's tree, the files changed since listed as such
   const head = headHash(), all = allFiles() && head ? await runFixed<string[]>("tree_files", { at: head }).catch(() => []) : [];
+  // an edit step: the stopped commit's files too, a deleted one aside, each opening to be edited, then staged into it
+  const stoppedAt = opInfo?.editing ? commits.find(isHead) : undefined;
+  const stopped = stoppedAt ? await runFixed<{ files: Change[] }>("commit_info", { hash: stoppedAt.hash, parent: stoppedAt.parents[0] ?? "" }).then((c) => c.files.filter((f) => !f.code.startsWith("D")).map((f) => f.path), () => []) : [];
   if (seq !== panelSeq || !status) return;
   const n = new Set([...status.unstaged, ...status.staged].map((f) => f.path)).size;
   const conflicts = status.unstaged.filter(isConflict), clean = (f: Change) => !isConflict(f);
   $("wip-title").replaceChildren(...(opInfo ? opTitle() : [`${plural(n, "file change")} on `, h("b", { textContent: status.branch || "detached HEAD" })]));
   $("unstaged-label").textContent = conflicts.length ? "Conflicted Files" : "Unstaged Files";
-  $("staged-label").textContent = opInfo ? "Resolved Files" : "Staged Files";
+  $("staged-label").textContent = opInfo && !opInfo.editing ? "Resolved Files" : "Staged Files";
   $("unstaged-n").textContent = `(${status.unstaged.length})`;
   $("staged-n").textContent = `(${status.staged.length})`;
   renderCommitBtn();
@@ -711,7 +714,7 @@ async function renderWip(seq: number) {
   picked.paths = new Set([...picked.paths].filter((p) => status![picked.list].some((f) => f.path === p)));
   // a rename's old path is part of its change
   const listed = new Set([...status.unstaged, ...status.staged].flatMap((f) => [f.path, f.old ?? ""]));
-  const same = all.filter((p) => !listed.has(p)).map((path): Change => ({ path, old: null, code: "" }));
+  const same = [...new Set([...all, ...stopped])].filter((p) => !listed.has(p)).map((path): Change => ({ path, old: null, code: "" }));
   const rest = [...status.unstaged.filter(clean), ...same].sort((a, b) => (same.length ? a.path.localeCompare(b.path) : 0));
   // an unchanged file only opens: nothing to stage, pick or discard
   fileList($("unstaged"), [...conflicts, ...rest], (f, e) => (f.code ? clickFile("unstaged", f, e) : openDiff("unstaged", f)), [
