@@ -91,7 +91,8 @@ test("Ctrl+= and Ctrl+wheel zoom a diff's text a step each, Reset back to its si
 });
 
 test("YAML's indent shows a guide line per level, coloured as bracket pair guides, in its text and in a Markdown page's code blocks", async () => {
-  const yaml = "jobs:\n  test:\n    steps:\n      - run: cargo test\n";
+  // a stray 1-space comment does not make each space a level
+  const yaml = "jobs:\n  test:\n    steps:\n      - run: cargo test\n # tide note\n";
   writeFileSync(join(repository, "deploy.yml"), yaml);
   writeFileSync(join(repository, "deploy.md"), `# Deploy\n\n\`\`\`yaml\n${yaml}\`\`\`\n`);
   // on screen: the guides of a hidden editor do not count

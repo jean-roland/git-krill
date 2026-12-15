@@ -139,12 +139,13 @@ export const GUIDE_COLORS = ["#FFD700", "#DA70D6", "#179FFF"];
 export const INDENT_GUIDE_CSS = `${GUIDE_COLORS.map((c, k) => `.indent-guide${k} { box-shadow: inset 1px 0 0 ${c}80; }`).join(" ")} ${GUIDE_COLORS.map((c, k) => `.indent-guide-on${k} { box-shadow: inset 1px 0 0 ${c}; }`).join(" ")} .indent-guide { display: inline-block; } pre > code.guided { display: block; }`;
 document.head.append(h("style", { textContent: INDENT_GUIDE_CSS }));
 
-/** The indent unit of `lines`: their smallest indent in spaces, blank lines aside; 0 for none. */
+/** The indent unit of `lines`: their smallest indent of 2 spaces or more, blank lines aside; 0 for none. */
 export function indentUnit(lines: string[]) {
   // ponytail: spaces only, as YAML's; a tab-indented block gets no guides
   return lines.reduce((unit, line) => {
     const n = /^ */.exec(line)![0].length;
-    return n && line.trim() && (!unit || n < unit) ? n : unit;
+    // a lone 1-space indent, as a stray comment's, would make every space a level
+    return n >= 2 && line.trim() && (!unit || n < unit) ? n : unit;
   }, 0);
 }
 
@@ -156,9 +157,11 @@ export const indentGuides = (line: string, unit: number) => Array.from({ length:
 
 /** Each code block under `root`, mermaid's aside, with a guide line per indent level of its lines. */
 export function guideCodeBlocks(root: ParentNode) {
-  for (const code of root.querySelectorAll<HTMLElement>("pre > code:not(.language-mermaid)")) {
+  // a diff's lines start with its +, - or space: their indent is the code's, shifted a column
+  for (const code of root.querySelectorAll<HTMLElement>("pre > code:not(.language-mermaid, .language-diff)")) {
     const lines = (code.textContent ?? "").split("\n"), unit = indentUnit(lines);
-    if (!unit) continue;
+    // raw HTML's code with links or marks in it: those stay
+    if (!unit || code.children.length) continue;
     code.classList.add("guided");
     code.replaceChildren(
       ...lines.flatMap((line, i) => {
