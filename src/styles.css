@@ -177,6 +177,8 @@ header {
 /* a shade under the toolbar; the active tab takes the toolbar's colour and opens into it */
 /* min-width: the window's width bounds the tabs, they never push + and search out */
 #tabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; padding: 6px 8px 0; background: var(--bg); }
+/* macOS's three window buttons, from 14 px in, 20 px apart, then a margin; ponytail: kept in full screen too, where macOS hides them */
+body.mac-title #tabs { padding-left: 80px; }
 #tablist { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 #tablist::-webkit-scrollbar { display: none; }
 .tab {

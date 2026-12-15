@@ -88,6 +88,11 @@ document.querySelectorAll<HTMLElement>("[data-dview]").forEach((b) => (b.onclick
 document.querySelectorAll<HTMLElement>("[data-svg]").forEach((b) => (b.onclick = () => setSvgView(b.dataset.svg!)));
 $("new-tab").onclick = addTab;
 $("new-tab").oncontextmenu = (e) => popup(e, newTabMenu());
+// macOS draws its window buttons over the tab bar (titleBarStyle Overlay, in tauri.conf.json): room kept for them, the bar's empty space drags the window
+if (navigator.userAgent.includes("Mac")) {
+  document.body.classList.add("mac-title");
+  $("tabs").dataset.tauriDragRegion = "";
+}
 // past their narrowest, tabs scroll sideways under the wheel
 $("tablist").onwheel = (e) => ($("tablist").scrollLeft += e.deltaY + e.deltaX);
 $("graph").addEventListener("scroll", () => drawRows(), { passive: true });
