@@ -287,7 +287,7 @@ const GH_HELP: &str = if cfg!(windows) {
 #[cfg(windows)]
 #[tauri::command(async)]
 fn install_gh() -> Result<(), String> {
-    winget_install("GitHub.cli", &[("ProgramFiles", "GitHub CLI")], "gh.exe", GH_HELP)
+    winget_install("GitHub.cli", &[("ProgramFiles", "GitHub CLI")], "gh.exe", "Install it with the GitHub CLI's own installer, then Refresh.")
 }
 
 /// \brief Install the GitHub CLI with Homebrew; blocks until it is done. Homebrew's bin is on the login shell's PATH, which krill took at startup.
@@ -298,7 +298,7 @@ fn install_gh() -> Result<(), String> {
         .args(["install", "gh"])
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "Homebrew is not installed: install it first, or get gh from the GitHub CLI's own installer.".to_string() } else { e.to_string() })?;
+        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "Homebrew is not on the login shell's PATH: install it, or set its PATH in ~/.zprofile, or get gh from the GitHub CLI's own installer.".to_string() } else { e.to_string() })?;
     if out.status.success() { Ok(()) } else { Err(output_text(&out)) }
 }
 
