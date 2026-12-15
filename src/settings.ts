@@ -2,9 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { busy, fetchMinutes, foldToOneGroup, oneGroupOpen, openSettings, repo, run } from "./repo";
 import { COPILOT, ReviewerList, membersOf, ownersOf, reviewerLists, sameOwner, setReviewerLists } from "./pr";
-import { $, ICONS, ask, dateTimeText, h, hideDialog, ico, pickDir, pickNames, say, showDialog, showMenu, store, svg, toast } from "./ui";
+import { $, ICONS, ask, dateTimeText, h, hideDialog, ico, installButton, pickDir, pickNames, say, showDialog, showMenu, store, svg, toast } from "./ui";
 
-type Tools = { git: string; lfs: string; gh: string; lfsSetUp: boolean; lfsInUse: boolean; ghHosts: string[]; gitHelp: string };
+type Tools = { git: string; lfs: string; gh: string; lfsSetUp: boolean; lfsInUse: boolean; ghHosts: string[]; gitHelp: string; ghHelp: string };
 // the last answer, asked again on the background fetch's rhythm: once a run while it is off
 let checked: { at: number; tools: Tools } | null = null;
 // the order global_config answers in, lib.rs GLOBAL_KEYS: these, then commit.gpgsign, rerere.enabled, rerere.autoUpdate, fetch.writeCommitGraph
@@ -110,8 +110,10 @@ async function paintTools(box: HTMLElement, force = false) {
       : !t.lfsInUse
         ? [state(false, version(t.lfs)), note("Installed after Git Krill started: restart it")]
         : [state(true, version(t.lfs))];
+  // winget or Homebrew installs it from here; a Linux package manager needs root
+  const install = /Windows|Mac/.test(navigator.userAgent) ? [installButton("gh", "install_gh", () => paintTools(box, true), "set-again")] : [];
   const gh = !t.gh
-    ? [state(false, "Not installed"), note("Optional: lets the server verify commit signatures")]
+    ? [state(false, "Not installed"), ...install, note(`Optional: pull requests, and the server's signature checks. ${t.ghHelp}`)]
     : !t.ghHosts.length
       ? [state(false, `${version(t.gh)}, signed in nowhere`), note("Run `gh auth login` for each server you push to")]
       : [state(true, version(t.gh)), note(`signed in to ${t.ghHosts.join(", ")}`)];

@@ -272,6 +272,41 @@ fn install_git() -> Result<(), String> {
     Err(GIT_HELP.to_string())
 }
 
+/// \brief How to get gh here, for when it is missing.
+const GH_HELP: &str = if cfg!(windows) {
+    "Or run `winget install --id GitHub.cli`."
+} else if cfg!(target_os = "macos") {
+    "Or run `brew install gh`."
+} else {
+    "Install it with your package manager, as `sudo apt install gh`."
+};
+
+/// \brief Install the GitHub CLI with winget, behind its installer's admin prompt; blocks until it is done, then puts gh on this run's PATH.
+#[cfg(windows)]
+#[tauri::command(async)]
+fn install_gh() -> Result<(), String> {
+    winget_install("GitHub.cli", &[("ProgramFiles", "GitHub CLI")], "gh.exe", GH_HELP)
+}
+
+/// \brief Install the GitHub CLI with Homebrew; blocks until it is done. Homebrew's bin is on the login shell's PATH, which krill took at startup.
+#[cfg(target_os = "macos")]
+#[tauri::command(async)]
+fn install_gh() -> Result<(), String> {
+    let out = command("brew")
+        .args(["install", "gh"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "Homebrew is not installed: install it first, or get gh from the GitHub CLI's own installer.".to_string() } else { e.to_string() })?;
+    if out.status.success() { Ok(()) } else { Err(output_text(&out)) }
+}
+
+/// \brief No install from here: a package manager needs root. How to install gh, as the error.
+#[cfg(not(any(windows, target_os = "macos")))]
+#[tauri::command(async)]
+fn install_gh() -> Result<(), String> {
+    Err(GH_HELP.to_string())
+}
+
 /// \brief Git that would not start, missing said plainly: the window keys on "Git is not installed".
 fn git_spawn_error(e: std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::NotFound { format!("Git is not installed. {GIT_HELP}") } else { e.to_string() }
@@ -2068,6 +2103,8 @@ struct Tools {
     gh_hosts: Vec<String>,
     // how to get git here, when it is missing
     git_help: &'static str,
+    // how to get gh here, when it is missing
+    gh_help: &'static str,
 }
 
 /// \brief What `gh auth status` says in `dir`, whatever its exit code: gh before 2.40 says it on stderr, a later one exits 1 when one account's sign-in fails; "" without gh.
@@ -2114,6 +2151,7 @@ fn tool_status_now() -> Tools {
         gh: first_line(run("gh", &["--version"])),
         gh_hosts,
         git_help: GIT_HELP,
+        gh_help: GH_HELP,
     }
 }
 
@@ -2967,7 +3005,7 @@ pub fn run() {
             already_in,
             working_set::working_set_branches,
             initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, line_stats, merge_base, commits_under, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
-            is_merged, has_identity, gh_auth_status, find_repos, revert_lines, index_tree, stash_print, clone_cancel, tracing, last_crash, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
+            is_merged, has_identity, gh_auth_status, find_repos, revert_lines, index_tree, stash_print, clone_cancel, tracing, last_crash, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, install_gh, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
             pty::pty_spawn, pty::pty_write, pty::pty_resize, pty::pty_kill, askpass::askpass_reply
         ])
         .build(tauri::generate_context!())

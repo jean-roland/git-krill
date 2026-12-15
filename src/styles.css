@@ -359,6 +359,8 @@ body.home main { grid-template-columns: 1fr; }
 #settings-box .head .set-note { font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; }
 .set-ok { color: var(--add); }
 .set-bad { color: var(--del); }
+/* a fix beside what is wrong, as Install gh */
+.set-bad + .set-again { margin-left: 8px; }
 .set-wait { color: var(--dim); }
 /* a pixel up: a word with no descender reads low when centred */
 .head .set-again { margin-left: 8px; padding: 0 9px 2px; font-size: 13px; }
