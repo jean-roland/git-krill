@@ -187,3 +187,48 @@ test("an interactive rebase keeps a whitespace fix, a partial revert, a deletion
   assert.deepEqual(rows, [["make it executable", false], ["delete d", false], ["drop the debug line", false], ["indent B", false], ["pr: B, with a debug line", true]]);
   await k.click("#rebase-cancel");
 });
+
+test("Edit stops the rebase after its commit: Continue amends it with a new message or the staged changes, never skips it", async () => {
+  const dir = repo(({ git, commit, write }) => {
+    for (const n of ["zero", "one", "two", "three"]) {
+      write(`${n}.md`, `${n}\n`);
+      git("add", ".");
+      commit(n);
+    }
+  });
+  const git = (...args) => execFileSync("git", args, { cwd: dir }).toString().trim();
+  const refresh = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  // the WIP panel shown by itself, its Continue on screen
+  const stoppedAt = (subject) => k.until((subject) => document.getElementById("op-continue").getClientRects().length > 0 && document.getElementById("summary").value === subject, subject);
+  await k.quit();
+  k = await launch(dir);
+  await k.menu("#graph .row", "zero");
+  await k.click("#menu button", "Interactive rebase");
+  await k.until(() => document.querySelectorAll("#rebase-rows .rb-row").length === 3);
+  for (const n of ["one", "two"]) {
+    await k.click("#rebase-rows .rb-row", n);
+    await k.keys("e");
+  }
+  await k.click("#rebase-start");
+  // stopped after one: nothing to skip, Continue amends
+  await stoppedAt("one");
+  assert.ok(await k.js(() => document.getElementById("op-skip").hidden));
+  // a new message alone: the commit takes it, the rebase goes on to the next stop
+  await k.js(() => {
+    const s = document.getElementById("summary");
+    s.value = "one, edited";
+    s.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await k.click("#op-continue");
+  await stoppedAt("two");
+  // a staged change, the message as it was: the commit takes the change
+  execFileSync("sh", ["-c", "printf 'two\\nmore\\n' > two.md && git add two.md"], { cwd: dir });
+  await refresh();
+  await k.until(() => document.querySelector('#staged .file[data-path="two.md"]'));
+  await k.click("#op-continue");
+  await k.until(() => document.getElementById("op-btns").hidden);
+  assert.equal(git("log", "--format=%s", "-4"), "three\ntwo\none, edited\nzero");
+  assert.equal(git("show", "HEAD~1:two.md"), "two\nmore");
+  assert.equal(git("show", "--stat", "--format=", "HEAD~2").includes("one.md"), true);
+  assert.ok(!existsSync(join(dir, ".git", "rebase-merge")));
+});

@@ -806,7 +806,8 @@ export function markOpenFile() {
 
 export const isConflict = (f: Change) => f.code === "U";
 // a rebase or cherry-pick step whose changes are all already there
-export const emptyStep = () => !!opInfo && opInfo.state !== "merge" && !status?.staged.length && !status?.unstaged.length;
+// an edit step is never empty: its commit is made, and a skip would drop it
+export const emptyStep = () => !!opInfo && opInfo.state !== "merge" && !opInfo.editing && !status?.staged.length && !status?.unstaged.length;
 export const conflictCount = () => status?.unstaged.filter(isConflict).length ?? 0;
 
 /** "Rebasing feature onto main" for the operation in progress. */
@@ -815,7 +816,7 @@ export function opLine(): (Node | string)[] {
   return [`${verb} `, h("b", { textContent: o.incoming }), ` ${o.state === "merge" ? "into" : "onto"} `, h("b", { textContent: o.current })];
 }
 
-const opTitle = () => [...opLine(), ...(opInfo!.step ? [` · commit ${opInfo!.step.replace("/", " of ")}`] : [])];
+const opTitle = () => [...opLine(), ...(opInfo!.step ? [` · commit ${opInfo!.step.replace("/", " of ")}`] : []), ...(opInfo!.editing ? [" · stopped to edit it"] : [])];
 
 /** The WIP row while files are in conflict: an orange bar. */
 export function conflictLine(): (Node | string)[] {
@@ -863,8 +864,8 @@ export function renderCommitBtn() {
     const left = conflictCount(), c = $("op-continue");
     label(c, ICONS.check, opInfo.state === "merge" ? "Commit and merge" : "Continue");
     c.classList.toggle("off", committing || left > 0);
-    c.title = left ? `Resolve the ${plural(left, "conflicted file")} first` : emptyStep() ? "Nothing left to commit in this step: Continue skips it" : "";
-    $("op-skip").hidden = opInfo.state === "merge";
+    c.title = left ? `Resolve the ${plural(left, "conflicted file")} first` : emptyStep() ? "Nothing left to commit in this step: Continue skips it" : opInfo.editing ? "Amend this commit with the staged changes and the message, then go on with the rebase" : "";
+    $("op-skip").hidden = opInfo.state === "merge" || opInfo.editing;
   }
   b.disabled = committing || !input("summary").value.trim() || (!staged && !amend) || (onSet && !to);
   let text = `Commit changes to ${plural(staged, "file")}${onSet ? ` on ${to}` : ""}`;

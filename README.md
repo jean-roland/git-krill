@@ -13,7 +13,7 @@ New to it? The [getting started guide](https://jean-roland.github.io/git-krill/g
 - **Tabs**: work across multiple repositories in tabs, each with a built-in terminal, and gather them in groups that fold away.
 - **Conflicts**: resolve tricky merges in a three-pane editor, picking changes by the hunk or down to the individual line.
 - **History**: step through past revisions of a file with inline blame so you know who changed what and why.
-- **Rebase**: clean up commit history visually by reordering, rewording, squashing or dropping commits, individually or in bulk.
+- **Rebase**: clean up commit history visually by reordering, rewording, editing, squashing or dropping commits, individually or in bulk.
 - **Pull requests**, powered by the GitHub CLI: the everyday pull request work, from review to merge, without leaving the app.
 - **Previews**: render Markdown, HTML and SVG. View PDFs, inspect images and binaries or open any file in its default app.
 - **Advanced Git**: manage worktrees, submodules, LFS files and repo tool checkouts right from the interface.

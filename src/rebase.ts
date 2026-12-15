@@ -4,7 +4,7 @@ import { $, ICONS, MenuItem, avatar, h, ico, mod, popup, say, short, showDialog,
 import { countLeft, joinMsg, renderPanel, splitMsg } from "./panel";
 import { closePr } from "./pr";
 
-type Action = "pick" | "reword" | "squash" | "drop";
+type Action = "pick" | "reword" | "edit" | "squash" | "drop";
 // one commit of the plan; message is the reworded one, empty while unchanged
 // fixup: a squash whose message is dropped
 // already: the target holds its change, as after a squash merge: dropped when the plan opens
@@ -13,6 +13,8 @@ type Row = { c: Commit; action: Action; message: string; fixup?: boolean; alread
 const ACTIONS: [Action, string, string][] = [
   ["pick", "Pick", ICONS.check],
   ["reword", "Reword", ICONS.m],
+  // the rebase stops after this commit: amended in the commit box, then Continue
+  ["edit", "Edit", ICONS.pause],
   ["squash", "Squash", ICONS.squash],
   ["drop", "Drop", ICONS.trash],
 ];
@@ -94,10 +96,10 @@ export function closeRebase() {
   renderPanel();
 }
 
-/** The pick or reword row a squash at `i` folds into: the next older one, past drops and other squashes. */
+/** The pick, reword or edit row a squash at `i` folds into: the next older one, past drops and other squashes. */
 function target(i: number) {
   const rows = plan!.rows;
-  for (let k = i + 1; k < rows.length; k++) if (rows[k].action === "pick" || rows[k].action === "reword") return k;
+  for (let k = i + 1; k < rows.length; k++) if (["pick", "reword", "edit"].includes(rows[k].action)) return k;
   return -1;
 }
 
@@ -314,7 +316,8 @@ async function start() {
   const steps: string[][] = [];
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
-    steps.push([r.action === "drop" ? "drop" : r.action === "squash" ? "fixup" : "pick", r.c.hash]);
+    const verb = { drop: "drop", squash: "fixup", edit: "edit", pick: "pick", reword: "pick" }[r.action];
+    steps.push([verb, r.c.hash]);
     // the last squash into a commit, or the commit itself when none follows, carries its message
     const t = r.action === "squash" ? target(i) : r.action === "drop" ? -1 : i;
     const lastOfGroup = t >= 0 && !rows.slice(0, i).some((o, k) => o.action === "squash" && target(k) === t);
@@ -351,7 +354,7 @@ export function rebaseKey(e: KeyboardEvent) {
   else if (mod(e) && (e.key === "ArrowUp" || e.key === "ArrowDown")) move(i, e.key === "ArrowUp" ? -1 : 1);
   else if (e.key === "ArrowUp" || e.key === "ArrowDown") pick(i + (e.key === "ArrowUp" ? -1 : 1));
   // reword is one commit's: the row shown
-  else if (!mod(e) && !e.altKey && "prsd".includes(key) && key) setActions(key === "r" ? [i] : pickedRows(), ACTIONS.find(([a]) => a[0] === key)![0]);
+  else if (!mod(e) && !e.altKey && "presd".includes(key) && key) setActions(key === "r" ? [i] : pickedRows(), ACTIONS.find(([a]) => a[0] === key)![0]);
   else if (!mod(e) && !e.altKey && key === "m") toggleMessages();
   else return false;
   return true;

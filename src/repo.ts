@@ -15,7 +15,7 @@ import krill from "../src-tauri/icons/32x32.png";
 // lfs: git-lfs stores it
 // sub: in a commit, whether git recorded a submodule there; the work tree asks today's list
 export type Change = { path: string; old: string | null; code: string; conflict?: string; lfs?: boolean; sub?: boolean };
-type OpInfo = { state: string; current: string; incoming: string; currentCommit: string; incomingCommit: string; step: string; message: string };
+type OpInfo = { state: string; current: string; incoming: string; currentCommit: string; incomingCommit: string; step: string; message: string; editing: boolean };
 export type Commit = { hash: string; parents: string[]; author: string; time: number; refs: string[]; subject: string; body: string };
 export type Status = { branch: string; state: string; ahead: number | null; behind: number | null; staged: Change[]; unstaged: Change[] };
 // push: where a push sends a local branch, "<remote>/<name there>"; empty for none
@@ -217,6 +217,12 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
     if (done) toast(done, remote.length ? remote.join("\n") : out.trim() ? last : "", "info");
     else if (remote.length) toast("Message from the remote", remote.join("\n"), "info");
     if (out.includes(KEPT)) toast("Changes kept in the stash", 'Your changes would have conflicted: they are now in the stash "krill autostash".', "info");
+    // an edit step, git's "Stopped at <hash>...  <subject>": the rebase waits in WIP, whose Continue amends the commit
+    const stop = /^Stopped at [0-9a-f]+\.*\s+(.*)$/m.exec(out);
+    if (stop) {
+      if (tab === tabs[active]) pickWip();
+      toast(`Stopped to edit ${stop[1]}`, "Change and stage its files, or its message: Continue amends it, then the rebase goes on.", "info");
+    }
   } catch (e) {
     const msg = String(e);
     const what = FAIL_NAMES[name] ?? name[0].toUpperCase() + name.slice(1).replace(/-/g, " ");

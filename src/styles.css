@@ -878,10 +878,12 @@ textarea.msg-in { height: 104px; resize: vertical; }
 .rb-act .ico:last-child { margin-left: auto; }
 .rb-row.pick .rb-act .ico:first-child { color: var(--add); }
 .rb-row.reword .rb-act .ico:first-child { color: var(--mod); }
+.rb-row.edit .rb-act .ico:first-child { color: #58a6ff; }
 .rb-row.squash .rb-act .ico:first-child { color: #b18cff; }
 .rb-row.drop .rb-act .ico:first-child { color: var(--del); }
 .rb-row.pick .rb-act { border-color: var(--add); }
 .rb-row.reword .rb-act { border-color: var(--mod); }
+.rb-row.edit .rb-act { border-color: #58a6ff; }
 /* violet: the selected row is already teal */
 .rb-row.squash .rb-act { border-color: #b18cff; }
 /* the arrow into the commit below, the avatar shifted as it folds in */

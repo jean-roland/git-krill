@@ -56,6 +56,8 @@ struct OpInfo {
     step: String,
     // what Continue commits
     message: String,
+    // a rebase stopped at an edit step: Continue amends its commit, Skip would drop it
+    editing: bool,
 }
 
 #[derive(Serialize)]
@@ -1101,7 +1103,8 @@ fn op_info(repo: String) -> Result<OpInfo, String> {
         "revert" => (branch, name("REVERT_HEAD"), String::new(), merge_msg()),
         _ => (branch, String::new(), String::new(), String::new()),
     };
-    Ok(OpInfo { current_commit: short("HEAD"), state, current, incoming, step, message, incoming_commit })
+    let editing = state == "rebase" && at_edit_step(&repo)?;
+    Ok(OpInfo { current_commit: short("HEAD"), state, current, incoming, step, message, incoming_commit, editing })
 }
 
 /// \brief The diff3 merge of a conflicted file's current, base and incoming versions; the work tree is left alone.
@@ -2470,8 +2473,13 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
+/// \brief Whether the rebase in `repo` stopped at an edit step: git leaves the commit to amend in rebase-merge/amend.
+fn at_edit_step(repo: &str) -> Result<bool, String> {
+    Ok(git_dir(repo)?.join("rebase-merge").join("amend").exists())
+}
+
 /// \brief `git rebase -i` onto `base` following krill's plan: `steps` is JSON [verb, hash, message?] oldest first,
-/// the verb pick, fixup or drop; a message rewrites the commit made by that step and the ones before it since the last pick.
+/// the verb pick, edit, fixup or drop; a message rewrites the commit made by that step and the ones before it since the last pick.
 fn rebase_interactive(repo: &str, base: &str, steps: &str) -> Result<String, String> {
     let steps: Vec<Vec<String>> = serde_json::from_str(steps).map_err(|e| e.to_string())?;
     // the messages are read as the rebase goes, after a conflict too: they stay until the next plan
@@ -2485,7 +2493,7 @@ fn rebase_interactive(repo: &str, base: &str, steps: &str) -> Result<String, Str
     let mut todo = String::new();
     for (i, step) in steps.iter().enumerate() {
         let [verb, hash, msg @ ..] = &step[..] else { return Err("bad rebase step".into()) };
-        if !matches!(verb.as_str(), "pick" | "fixup" | "drop") {
+        if !matches!(verb.as_str(), "pick" | "edit" | "fixup" | "drop") {
             return Err(format!("bad rebase step {verb}"));
         }
         if hash.is_empty() || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -2792,6 +2800,10 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "discard-all" => {
             git(&repo, &["reset", "-q", "--hard"])?;
             return git_with_stderr(&repo, &["clean", "-fd"]);
+        }
+        // an edit step: its commit takes the message, with the staged changes if any; `rebase --continue` alone would only add those
+        "continue" if state == "rebase" && !arg.is_empty() && at_edit_step(&repo)? => {
+            git(&repo, &["commit", "--amend", "-q", "--allow-empty", "-m", &arg])?;
         }
         // a reworded step: commit it here, the sequence then moves on from it
         "continue" if state != "merge" && !arg.is_empty() && git(&repo, &["diff", "--cached", "--quiet"]).is_err() => {
