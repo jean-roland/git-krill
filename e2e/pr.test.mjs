@@ -626,8 +626,22 @@ test("an approval stands until withdrawn from its row, every one of them dismiss
   }
 });
 
-// the fake gh's calls, one a line
-const ghCalls = () => readFileSync(join(gh, "calls"), "utf8").split("\n");
+// the fake gh's calls, one a line; the file's last newline ends no call
+const ghCalls = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter(Boolean);
+
+/** Wait until the page holds `css` in one drawing that stays 600 ms: the page's load and a refresh each draw it again, which a click meanwhile misses. */
+async function settledPage(css) {
+  const drawing = () => k.js((css) => {
+    const page = document.querySelector("#pr-page .pr-in");
+    return page?.querySelector(css) ? (page.dataset.drawing ??= String(Math.random())) : "";
+  }, css);
+  for (let i = 0; i < 40; i++) {
+    const first = await drawing();
+    await new Promise((r) => setTimeout(r, 600));
+    if (first && first === (await drawing())) return;
+  }
+  assert.fail(`the page never settled with ${css}`);
+}
 
 /** Wait until `count` gh calls starting with `verb` came after call `from`, then pull request 7's page asked for its reviews: the action and its refresh are through. */
 async function waitActed(from, verb, count) {
@@ -644,12 +658,9 @@ test("Re-run failed jobs on the checks card runs each finished workflow run's fa
   const checks = [job("build", "FAILURE", 123, 1), job("test", "TIMED_OUT", 123, 2), job("lint", "FAILURE", 789, 3), job("docs", "SUCCESS", 999, 4), job("e2e", "FAILURE", 555, 5), job("e2e mac", "", 555, 6, "IN_PROGRESS"), { __typename: "StatusContext", context: "ci/elsewhere", state: "FAILURE", targetUrl: "https://ci.invalid/1" }];
   try {
     await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
-    // its page drawn, then marked: the refresh's page replaces it, its card the one to click
-    await k.until(() => !!document.querySelector("#pr-page .new-comment"));
-    await k.js(() => (document.querySelector("#pr-page .pr-in").dataset.old = "1"));
     writeFileSync(prs, JSON.stringify(JSON.parse(was).map((p) => (p.number === 7 ? { ...p, statusCheckRollup: checks } : p))));
     await k.click("#pr-refresh");
-    await k.until(() => !!document.querySelector('#pr-page .pr-in:not([data-old]) details.checks .act[data-act="rerun"]'));
+    await settledPage('details.checks .act[data-act="rerun"]');
     const before = ghCalls().length;
     await k.click("#pr-page details.checks summary .act", "Re-run failed jobs");
     // in the card's header, it leaves the card open
@@ -675,12 +686,9 @@ test("the checks card says how long a finished check took and when a running one
   ];
   try {
     await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
-    // its page drawn, then marked: the refresh's page replaces it, its card the one to click
-    await k.until(() => !!document.querySelector("#pr-page .new-comment"));
-    await k.js(() => (document.querySelector("#pr-page .pr-in").dataset.old = "1"));
     writeFileSync(prs, JSON.stringify(JSON.parse(was).map((p) => (p.number === 7 ? { ...p, statusCheckRollup: checks } : p))));
     await k.click("#pr-refresh");
-    await k.until(() => !!document.querySelector('#pr-page .pr-in:not([data-old]) details.checks .act[data-act="cancel-runs"]'));
+    await settledPage('details.checks .act[data-act="cancel-runs"]');
     assert.deepEqual(await k.js(() => [...document.querySelectorAll("#pr-page details.checks li .dim")].map((d) => d.textContent)), ["success in 5 min", "in progress, started 12 min ago", "pending", "success"]);
     const before = ghCalls().length;
     await k.click("#pr-page details.checks summary .act", "Cancel workflow");
