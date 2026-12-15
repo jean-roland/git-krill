@@ -239,24 +239,32 @@ const GIT_HELP: &str = if cfg!(windows) {
     "Install it with your package manager, as `sudo apt install git`, then restart Git Krill."
 };
 
+/// \brief Install winget package `id`, behind its installer's admin prompt; blocks until it is done, then puts the first of `dirs` holding `exe` on this run's PATH.
+/// \param dirs (environment variable, folder under it) where the installer puts `exe`
+/// \param help how to install it by hand, said when winget is missing
+#[cfg(windows)]
+fn winget_install(id: &str, dirs: &[(&str, &str)], exe: &str, help: &str) -> Result<(), String> {
+    let out = command("winget")
+        .args(["install", "--id", id, "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { format!("winget is not on this Windows. {help}") } else { e.to_string() })?;
+    // already installed but off PATH counts too: winget then fails, `exe` is there
+    let found = dirs.iter().filter_map(|(var, sub)| Some(Path::new(&std::env::var_os(var)?).join(sub))).find(|d| d.join(exe).is_file());
+    let Some(dir) = found else { return Err(output_text(&out)) };
+    // krill's PATH predates the install
+    let path = std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).map_err(|e| e.to_string())?;
+    // SAFETY: std locks the environment on Windows
+    unsafe { std::env::set_var("PATH", path) };
+    Ok(())
+}
+
 /// \brief Install Git for Windows with winget, behind its installer's admin prompt; blocks until it is done, then puts git on this run's PATH.
 #[tauri::command(async)]
 fn install_git() -> Result<(), String> {
     #[cfg(windows)]
     {
-        let out = command("winget")
-            .args(["install", "--id", "Git.Git", "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"])
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { format!("winget is not on this Windows. {GIT_HELP}") } else { e.to_string() })?;
-        // already installed but off PATH counts too: winget then fails, git.exe is there
-        let dirs = [("ProgramFiles", r"Git\cmd"), ("LOCALAPPDATA", r"Programs\Git\cmd")];
-        let found = dirs.iter().filter_map(|(var, sub)| Some(Path::new(&std::env::var_os(var)?).join(sub))).find(|d| d.join("git.exe").is_file());
-        let Some(dir) = found else { return Err(output_text(&out)) };
-        // krill's PATH predates the install
-        let path = std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).map_err(|e| e.to_string())?;
-        // SAFETY: std locks the environment on Windows
-        unsafe { std::env::set_var("PATH", path) };
+        winget_install("Git.Git", &[("ProgramFiles", r"Git\cmd"), ("LOCALAPPDATA", r"Programs\Git\cmd")], "git.exe", GIT_HELP)?;
         *LFS_INSTALLED.lock().unwrap_or_else(|e| e.into_inner()) = None;
         Ok(())
     }

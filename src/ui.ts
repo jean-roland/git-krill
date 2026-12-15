@@ -256,21 +256,26 @@ const warned = new Set<string>();
 /** A toast for `key`, once a run: a missing tool is said once, not on every refresh. */
 export const warnOnce = (key: string, title: string, body: string, kind: "err" | "info" | "egg") => warned.has(key) || (warned.add(key), toast(title, body, kind));
 
+/** A button installing tool `what` with command `cmd`, a spinner while it runs, then `done`; its error said, the button back. */
+export function installButton(what: string, cmd: string, done: () => unknown, className = "primary") {
+  const b = h("button", {
+    className,
+    textContent: `Install ${what}`,
+    onclick: () => {
+      b.disabled = true;
+      // winget downloads first, quietly, before the installer asks for admin rights
+      b.replaceChildren(h("span", { className: "spinner" }), `Installing ${what}…`);
+      invoke(cmd).then(done, (e) => ((b.disabled = false), b.replaceChildren(`Install ${what}`), say(String(e), true)));
+    },
+  });
+  return b;
+}
+
 /** Git missing, said once a run; on Windows its toast installs it with winget, then the window starts over. */
 export function warnNoGit(help: string) {
   const t = warnOnce("no-git", "Git is not installed", help, "err");
   if (t === true || !navigator.userAgent.includes("Windows")) return;
-  const b = h("button", {
-    className: "primary",
-    textContent: "Install Git",
-    onclick: () => {
-      b.disabled = true;
-      // winget downloads first, quietly, before the installer asks for admin rights
-      b.replaceChildren(h("span", { className: "spinner" }), "Installing Git…");
-      invoke("install_git").then(() => location.reload(), (e) => ((b.disabled = false), b.replaceChildren("Install Git"), say(String(e), true)));
-    },
-  });
-  t.el.querySelector(".t-body")!.append(h("div", { className: "t-actions" }, b));
+  t.el.querySelector(".t-body")!.append(h("div", { className: "t-actions" }, installButton("Git", "install_git", () => location.reload())));
 }
 
 /** A pop-up in the corner: errors stay until dismissed, the rest fades out. */
