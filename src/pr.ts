@@ -4,7 +4,7 @@ import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
 import { Change, Commit, busy, commits, fakeCommit, findRef, gitOp, pushBranch, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
-import { $, ICONS, MenuItem, ask as askYes, askName, copy, dateTimeText, dialog, esc, h, ico, keepingFocus, label, lineCounts, mod, openUrl, pickName, pickNames, plural, popup, sanitize, say, store, svg, toast } from "./ui";
+import { $, ICONS, MenuItem, ask as askYes, askName, copy, dateTimeText, dialog, esc, guideCodeBlocks, h, ico, keepingFocus, label, lineCounts, mod, openUrl, pickName, pickNames, plural, popup, sanitize, say, store, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string; startedAt?: string; completedAt?: string };
 export type Pr = {
@@ -768,7 +768,11 @@ async function markdown(base: string) {
   const { lexer, parser } = await import("monaco-editor/esm/vs/base/common/marked/marked.js");
   // a line break is one, as on the server
   // cleaned alone, closed: a stray end tag cannot leave its box
-  return (text: string) => `<div class="md">${clean(parser(lexer(text ?? "", { gfm: true, breaks: true }), { gfm: true, breaks: true }), base, false).innerHTML}</div>`;
+  return (text: string) => {
+    const body = clean(parser(lexer(text ?? "", { gfm: true, breaks: true }), { gfm: true, breaks: true }), base, false);
+    guideCodeBlocks(body);
+    return `<div class="md">${body.innerHTML}</div>`;
+  };
 }
 
 // the text of each comment drawn, by repository and API path ("<slug> issues/comments/<id>", pulls/comments/<id>, pulls/<n> for a description): what Edit starts from

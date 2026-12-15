@@ -3,7 +3,7 @@ import type * as Monaco from "monaco-editor/esm/vs/editor/edcore.main";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { applyChanges, allLines, pickLines, parseConflicts, mergeSides, pickedLines, parseBlame, toggleSide, toggleLine, hasSide, pickedOf } from "./core.js";
 import { Blob, Change, Commit, active, busy, fakeCommit, gitOp, headHash, lfsChip, opInfo, recordUndo, refresh, repo, run, selection, status, tabs } from "./repo";
-import { $, COLORS, ICONS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, dialog, esc, h, hideBanner, input, keepingFocus, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
+import { $, COLORS, GUIDE_COLORS, ICONS, INDENT_GUIDE_CSS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, dialog, esc, h, guideCodeBlocks, hideBanner, indentGuides, indentLevel, indentUnit, input, keepingFocus, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
 import { allFiles, fileLists, isConflict, isSubmodule, listId, markOpenFile, paintRail, setAllFiles, showInList, wipFiles } from "./panel";
 import { openSubmodule, selectWip } from "./graph";
 import { diffPr, followPrLink, startThread, threadsOn } from "./pr";
@@ -32,6 +32,8 @@ export const loadMonaco = () =>
       ...cpp.language.tokenizer.root,
     ] as Monaco.languages.IMonarchLanguageRule[];
     for (const id of ["c", "cpp"]) monaco.languages.setMonarchTokensProvider(id, { ...cpp.language, tokenizer: { ...cpp.language.tokenizer, root } });
+    // a diff editor's two sides included
+    monaco.editor.onDidCreateEditor(guideYaml);
   monaco.editor.defineTheme("krill", {
     base: "vs-dark",
     inherit: true,
@@ -72,10 +74,8 @@ export const loadMonaco = () =>
       "diffEditorGutter.removedLineBackground": `${cssVar("--del")}30`,
       "diffEditorOverview.insertedForeground": `${cssVar("--add")}99`,
       "diffEditorOverview.removedForeground": `${cssVar("--del")}99`,
-      // the bracket pair guides in their brackets' colours (the dark theme's), half strength: Monaco's 30 % is too faint
-      "editorBracketPairGuide.background1": "#FFD70080",
-      "editorBracketPairGuide.background2": "#DA70D680",
-      "editorBracketPairGuide.background3": "#179FFF80",
+      // the bracket pair guides in their brackets' colours, half strength: Monaco's 30 % is too faint
+      ...Object.fromEntries(GUIDE_COLORS.map((c, k) => [`editorBracketPairGuide.background${k + 1}`, `${c}80`])),
     },
   });
   }));
@@ -1296,7 +1296,7 @@ function pageSide(at: string, path: string, cls = "") {
 
 // a reading width and GitHub-like type in krill's colours: Markdown has no style of its own
 const MD_STYLE =
-  ":root { color-scheme: dark; } body { max-width: 860px; margin: 0 auto; padding: 24px 32px; font: 15px/1.6 system-ui, sans-serif; color: #e4e8ef; background: #1b1f27; } h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid #374050; } a { color: #58a6ff; } img { max-width: 100%; } code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #232832; border-radius: 6px; } code { padding: 0.2em 0.4em; font-size: 85%; } pre { padding: 16px; overflow: auto; } pre code { padding: 0; background: none; } blockquote { margin: 0; padding: 0 1em; color: #8c95a6; border-left: 0.25em solid #374050; } table { border-collapse: collapse; } th, td { padding: 6px 13px; border: 1px solid #374050; } hr { border: 0; border-top: 1px solid #374050; }";
+  `:root { color-scheme: dark; } body { max-width: 860px; margin: 0 auto; padding: 24px 32px; font: 15px/1.6 system-ui, sans-serif; color: #e4e8ef; background: #1b1f27; } h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid #374050; } a { color: #58a6ff; } img { max-width: 100%; } code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #232832; border-radius: 6px; } code { padding: 0.2em 0.4em; font-size: 85%; } pre { padding: 16px; overflow: auto; } pre code { padding: 0; background: none; } blockquote { margin: 0; padding: 0 1em; color: #8c95a6; border-left: 0.25em solid #374050; } table { border-collapse: collapse; } th, td { padding: 6px 13px; border: 1px solid #374050; } hr { border: 0; border-top: 1px solid #374050; } ${INDENT_GUIDE_CSS}`;
 
 // what a page's link does when followed: a file of the repository opens, a web page opens in the browser, a folder or any other says it can't open
 type PageLink = { kind: "file"; path: string } | { kind: "folder" } | { kind: "web"; url: string } | { kind: "out" };
@@ -1553,6 +1553,47 @@ parent.postMessage(["ready"], "*");
   ));
 }
 
+/** A guide line per indent level of YAML in editor `ed`, coloured as the bracket pair guides of other languages: its nesting is its syntax. */
+function guideYaml(ed: Monaco.editor.ICodeEditor) {
+  const guides = ed.createDecorationsCollection(), active = ed.createDecorationsCollection();
+  const guide = (line: number, level: number, unit: number, inlineClassName: string) => ({ range: new monaco.Range(line + 1, level * unit + 1, line + 1, (level + 1) * unit + 1), options: { inlineClassName } });
+  // the cursor's block: its guide over its lines, as a bracket pair guide's around the cursor
+  const paintActive = () => {
+    const model = ed.getModel(), at = ed.getPosition();
+    if (model?.getLanguageId() !== "yaml" || !at) return active.clear();
+    const lines = model.getLinesContent(), unit = indentUnit(lines), block = activeBlock(lines, at.lineNumber - 1, unit);
+    if (!block) return active.clear();
+    const shown = Array.from({ length: block.to - block.from + 1 }, (_, k) => block.from + k).filter((i) => indentLevel(lines[i], unit) > block.level);
+    active.set(shown.map((i) => guide(i, block.level, unit, `indent-guide-on${block.level % GUIDE_COLORS.length}`)));
+  };
+  const paint = () => {
+    const model = ed.getModel();
+    if (model?.getLanguageId() !== "yaml") return guides.clear(), active.clear();
+    // ponytail: the whole file at each edit and cursor move, quick to some 10 000 lines; only the lines in view if a big one lags
+    const lines = model.getLinesContent(), unit = indentUnit(lines);
+    guides.set(lines.flatMap((line, i) => indentGuides(line, unit).map((classes, k) => guide(i, k, unit, classes))));
+    paintActive();
+  };
+  ed.onDidChangeModel(paint);
+  ed.onDidChangeModelContent(paint);
+  ed.onDidChangeModelLanguage(paint);
+  ed.onDidChangeCursorPosition(paintActive);
+}
+
+/** The innermost block of YAML `lines` holding line `at` (0-based), in units of `unit` spaces: the level of its guide and its lines, from the first under its key to the last still more indented, blank ones included; null at the top level. */
+function activeBlock(lines: string[], at: number, unit: number) {
+  const blank = (i: number) => !lines[i].trim();
+  // a blank line belongs to the next written one
+  let line = at;
+  while (line < lines.length - 1 && blank(line)) line++;
+  const level = indentLevel(lines[line], unit) - 1;
+  if (level < 0) return null;
+  let from = line, to = line;
+  while (from > 0 && (blank(from - 1) || indentLevel(lines[from - 1], unit) > level)) from--;
+  while (to < lines.length - 1 && (blank(to + 1) || indentLevel(lines[to + 1], unit) > level)) to++;
+  return { level, from, to };
+}
+
 /** A Markdown file as an HTML page, with the parser Monaco carries; each block tagged with its first source line. */
 async function markdownPage(text: string) {
   const { lexer, parser } = await import("monaco-editor/esm/vs/base/common/marked/marked.js");
@@ -1563,7 +1604,10 @@ async function markdownPage(text: string) {
     const at = line;
     line += t.raw.match(/\n/g)?.length ?? 0;
     // the page's own HTML as on its forge: no style to lay a link over the page
-    return t.type === "space" ? "" : `<div data-line="${at}">${sanitize(parser([t], { gfm: true }), true).innerHTML}</div>`;
+    if (t.type === "space") return "";
+    const block = sanitize(parser([t], { gfm: true }), true);
+    guideCodeBlocks(block);
+    return `<div data-line="${at}">${block.innerHTML}</div>`;
   });
   return `<style>${MD_STYLE}</style>${blocks.join("")}`;
 }

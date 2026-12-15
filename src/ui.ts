@@ -131,6 +131,43 @@ const ATTRS: Record<string, string[]> = {
   h6: ["align"],
 };
 
+// the guides' colours, a level each and cycling: the dark theme's bracket colours; Monaco's bracket pair guides, YAML's levels and code blocks' take them
+export const GUIDE_COLORS = ["#FFD700", "#DA70D6", "#179FFF"];
+// a 1 px line at the start of each indent level, as Monaco's guides, as high as its line (a code block's lines as high as its own font's): a level's lines join from line to line
+// half strength as the bracket pair guides, the cursor's block at full strength as their active pair
+export const INDENT_GUIDE_CSS = `${GUIDE_COLORS.map((c, k) => `.indent-guide${k} { box-shadow: inset 1px 0 0 ${c}80; }`).join(" ")} ${GUIDE_COLORS.map((c, k) => `.indent-guide-on${k} { box-shadow: inset 1px 0 0 ${c}; }`).join(" ")} .indent-guide { display: inline-block; } pre > code.guided { display: block; }`;
+document.head.append(h("style", { textContent: INDENT_GUIDE_CSS }));
+
+/** The indent unit of `lines`: their smallest indent in spaces, blank lines aside; 0 for none. */
+export function indentUnit(lines: string[]) {
+  // ponytail: spaces only, as YAML's; a tab-indented block gets no guides
+  return lines.reduce((unit, line) => {
+    const n = /^ */.exec(line)![0].length;
+    return n && line.trim() && (!unit || n < unit) ? n : unit;
+  }, 0);
+}
+
+/** The indent level of `line`, in units of `unit` spaces; 0 for no unit. */
+export const indentLevel = (line: string, unit: number) => (unit ? Math.floor(/^ */.exec(line)![0].length / unit) : 0);
+
+/** The classes of each indent guide of `line`, in units of `unit` spaces: one per level. */
+export const indentGuides = (line: string, unit: number) => Array.from({ length: indentLevel(line, unit) }, (_, k) => `indent-guide indent-guide${k % GUIDE_COLORS.length}`);
+
+/** Each code block under `root`, mermaid's aside, with a guide line per indent level of its lines. */
+export function guideCodeBlocks(root: ParentNode) {
+  for (const code of root.querySelectorAll<HTMLElement>("pre > code:not(.language-mermaid)")) {
+    const lines = (code.textContent ?? "").split("\n"), unit = indentUnit(lines);
+    if (!unit) continue;
+    code.classList.add("guided");
+    code.replaceChildren(
+      ...lines.flatMap((line, i) => {
+        const guides = indentGuides(line, unit), end = i < lines.length - 1 ? "\n" : "";
+        return [...guides.map((className) => h("span", { className, textContent: " ".repeat(unit) })), line.slice(guides.length * unit) + end];
+      }),
+    );
+  }
+}
+
 /** `html` down to the tags and attributes the server lets a comment use, in a body of its own; `classes` keeps the class attributes. */
 export function sanitize(html: string, classes: boolean) {
   const body = new DOMParser().parseFromString(html, "text/html").body;

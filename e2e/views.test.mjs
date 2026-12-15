@@ -90,6 +90,39 @@ test("Ctrl+= and Ctrl+wheel zoom a diff's text a step each, Reset back to its si
   await k.until(() => !document.getElementById("zoom").offsetParent);
 });
 
+test("YAML's indent shows a guide line per level, coloured as bracket pair guides, in its text and in a Markdown page's code blocks", async () => {
+  const yaml = "jobs:\n  test:\n    steps:\n      - run: cargo test\n";
+  writeFileSync(join(repository, "deploy.yml"), yaml);
+  writeFileSync(join(repository, "deploy.md"), `# Deploy\n\n\`\`\`yaml\n${yaml}\`\`\`\n`);
+  // on screen: the guides of a hidden editor do not count
+  const firstGuides = () => [...document.querySelectorAll(".view-lines .indent-guide0")].filter((b) => b.offsetParent).length;
+  try {
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.click("#graph .row", "// WIP");
+    await k.click('#unstaged .file[data-path="deploy.yml"]');
+    // a guide per level of two spaces: the deepest line has three
+    await k.until(() => [...document.querySelectorAll(".view-lines .indent-guide2")].some((b) => b.offsetParent));
+    assert.equal(await k.js(firstGuides), 3);
+    // the cursor's block at full strength, as the bracket pair around the cursor: steps' guide over its two lines
+    await k.click(".view-lines .view-line", "steps:");
+    await k.until(() => [0, 1, 2].map((n) => [...document.querySelectorAll(`.view-lines .indent-guide-on${n}`)].filter((g) => g.offsetParent).length).join() === "0,2,0");
+    await k.click('#unstaged .file[data-path="deploy.md"]');
+    await k.until(() => !document.getElementById("svg-view").hidden);
+    await k.click('[data-svg="image"]');
+    const code = await k.until(() => {
+      const c = [...document.querySelectorAll("#diff-binary iframe")].pop()?.contentDocument?.querySelector("pre code");
+      return c?.querySelector(".indent-guide2") && [c.textContent.trimEnd(), c.querySelectorAll(".indent-guide0").length];
+    });
+    // the text as written, the guides over its spaces
+    assert.deepEqual(code, [yaml.trimEnd(), 3]);
+  } finally {
+    rmSync(join(repository, "deploy.yml"));
+    rmSync(join(repository, "deploy.md"));
+    await k.keys("\uE00C");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  }
+});
+
 test("a PDF shows in the window's own viewer, alone in the File view, beside its old version in the Diff view", async () => {
   const path = join(repository, "docs", "preview.pdf");
   writeFileSync(path, pdfFixture("Initial PDF"));
