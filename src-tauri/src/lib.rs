@@ -2846,6 +2846,8 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         // arg is the new name, arg2 where it starts
         "branch-create" => vec!["checkout", "-b", not_option(&arg)?, not_option(&arg2)?],
         "branch-rename" => vec!["branch", "-m", not_option(&arg)?, not_option(&arg2)?],
+        "branch-upstream" => vec!["branch", "-u", not_option(&arg2)?, not_option(&arg)?],
+        "branch-unset-upstream" => vec!["branch", "--unset-upstream", not_option(&arg)?],
         // annotated, the name as message: tag.gpgSign makes git refuse a tag without one
         "tag-create" => vec!["tag", "-m", &arg, not_option(&arg)?, not_option(&arg2)?],
         "tag-delete" => vec!["tag", "-d", not_option(&arg)?],

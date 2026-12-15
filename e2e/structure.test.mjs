@@ -382,3 +382,32 @@ test("Local only on the Remote header lists a remote's branches that a local bra
     await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   }
 });
+
+test("a local branch's upstream is set from a picker of the remote branches, those of its name first, then unset", async () => {
+  const git = (...args) => execFileSync("git", args, { cwd: join(dir, "tidepool") }).toString().trim();
+  const upstream = () => { try { return git("rev-parse", "--abbrev-ref", "survey@{upstream}"); } catch { return ""; } };
+  // started from main, it follows main: pushed since under its own name
+  git("branch", "-q", "--track", "survey", "origin/main");
+  git("update-ref", "refs/remotes/origin/survey", "HEAD");
+  try {
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.until(() => document.querySelector('#sidebar [data-key="local"] .item[title^="survey"]'));
+    await k.menu('#sidebar [data-key="local"] .item', "survey");
+    await k.click("#menu button", "Edit");
+    await k.click("#submenu button", "Set upstream…");
+    assert.equal(await k.until(() => document.querySelector("#menu .menu-list button")?.textContent), "origin/survey");
+    await k.click("#menu .menu-list button", "origin/survey");
+    for (let i = 0; i < 50 && upstream() !== "origin/survey"; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(upstream(), "origin/survey");
+    await k.until(() => document.querySelector('#sidebar [data-key="local"] .item[title^="survey"]') && !document.querySelector("#menu:not([hidden])"));
+    await k.menu('#sidebar [data-key="local"] .item', "survey");
+    await k.click("#menu button", "Edit");
+    await k.click("#submenu button", "Unset upstream");
+    for (let i = 0; i < 50 && upstream(); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(upstream(), "");
+  } finally {
+    git("branch", "-q", "-D", "survey");
+    git("update-ref", "-d", "refs/remotes/origin/survey");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  }
+});

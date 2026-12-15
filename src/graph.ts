@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { layoutGraph } from "./core.js";
 import { closeRebase, ontoRange, openRebase, rebaseRange } from "./rebase";
 import { Change, Commit, LOG_LIMIT, Stash, Status, Submodule, Worktree, active, closeTab, commits, dropEdits, fakeCommit, findRef, FOLDS_KEY, gitOp, headHash, hiddenRemotes, hiddenSet, hideItem, isHead, isRepo, keepTab, newTab, onWorkingSet, opInfo, WORKING_SET, SET_BRANCH, openRepo, paintRepoName, pull, push, pushBranch, pushTo, redraw, refresh, refs, replaceTab, remoteTags, repo, run, selection, sideFolds, splitRemote, stashAsking, status, switchTab, tabs, thisWorktree, toggleHidden, toggleRemote, updateHidden } from "./repo";
-import { $, COLORS, ICONS, MenuItem, ask, askName, basename, copy, dateTimeText, dialog, h, hideBanner, ico, input, mod, plural, popup, say, short, showBanner, showMenu, spriteId, store, svg, toast } from "./ui";
+import { $, COLORS, ICONS, MenuItem, ask, askName, basename, copy, dateTimeText, dialog, h, hideBanner, ico, input, mod, pickName, plural, popup, say, short, showBanner, showMenu, spriteId, store, svg, toast } from "./ui";
 import { dropTerm } from "./terminal";
 import { baseItems, closePr, everyonesCount, isMineOnly, mergedHeads, newPr, prBase, prChip, prCount, prItems, prOf, prRows, pullsHere, setPrBase, toggleMineOnly } from "./pr";
 import { conflictCount, conflictLine, fileCounts, opLine, renderPanel, setMsg, wipFiles } from "./panel";
@@ -1235,7 +1235,7 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
       ],
     ],
     null,
-    ...(remote ? [] : ([["Rename", () => askName("New branch name", name, (n) => gitOp("branch-rename", [name, n]))]] as MenuItem[])),
+    ...(remote ? [] : ([["Edit", [["Rename", () => askName("New branch name", name, (n) => gitOp("branch-rename", [name, n]))], ...upstreamItems(name, up)]]] as MenuItem[])),
     // is_merged tests against the upstream, wherever it is
     ...(remote
       ? []
@@ -1251,6 +1251,21 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
     // one copy item stays in the menu itself
     rem ? ["Copy", [["Branch name", copyName], [`Link to branch on ${rem}`, async () => copy(`${await webUrl(rem)}/tree/${remBranch}`)]]] : ["Copy branch name", copyName],
   ];
+}
+
+/** Set upstream and, with one set, Unset upstream: where local branch `name` pulls from, its ↑↓ counted against it; `up` the one now. */
+function upstreamItems(name: string, up: string): MenuItem[] {
+  const set: MenuItem = ["Set upstream…", () => pickUpstream(name), up ? `Pulls from ${up}; its ↑↓ count against it` : "Pulls from nowhere"];
+  return up ? [set, ["Unset upstream", () => gitOp("branch-unset-upstream", name), `Pulls from ${up} no more`]] : [set];
+}
+
+/** A picker of the remote branches where the Edit submenu was, those named as local branch `name` first: the one picked becomes its upstream. */
+function pickUpstream(name: string) {
+  const at = $("submenu").getBoundingClientRect(), mine = (full: string) => splitRemote(full)[1] === name;
+  const names = refs.refs.filter((r) => r.name.startsWith("refs/remotes/") && !r.name.endsWith("/HEAD")).map((r) => r.name.slice("refs/remotes/".length));
+  names.sort((a, b) => Number(mine(b)) - Number(mine(a)));
+  // after the click, which closes the menus: the picker takes the submenu's place
+  setTimeout(() => pickName({ title: `Upstream of ${name}`, icon: ICONS.remote }, names, at.left, at.top, (to) => gitOp("branch-upstream", [name, to])));
 }
 
 /** Local branch `name`, at `sha`, in or out of the working set: started with the checked out branch when there is none. */
