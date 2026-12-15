@@ -1553,14 +1553,18 @@ parent.postMessage(["ready"], "*");
   ));
 }
 
+// past this, YAML gets no guides: every edit and cursor move redraws them all, two editors at once for a file shown in both views, as a 40 000-line lock file; TODO: bench
+const GUIDE_MAX_LINES = 10_000;
+
 /** A guide line per indent level of YAML in editor `ed`, coloured as the bracket pair guides of other languages: its nesting is its syntax. */
 function guideYaml(ed: Monaco.editor.ICodeEditor) {
   const guides = ed.createDecorationsCollection(), active = ed.createDecorationsCollection();
+  const guided = (model: Monaco.editor.ITextModel | null): model is Monaco.editor.ITextModel => model?.getLanguageId() === "yaml" && model.getLineCount() <= GUIDE_MAX_LINES;
   const guide = (line: number, level: number, unit: number, inlineClassName: string) => ({ range: new monaco.Range(line + 1, level * unit + 1, line + 1, (level + 1) * unit + 1), options: { inlineClassName } });
   // the cursor's block: its guide over its lines, as a bracket pair guide's around the cursor
   const paintActive = () => {
     const model = ed.getModel(), at = ed.getPosition();
-    if (model?.getLanguageId() !== "yaml" || !at) return active.clear();
+    if (!guided(model) || !at) return active.clear();
     const lines = model.getLinesContent(), unit = indentUnit(lines), block = activeBlock(lines, at.lineNumber - 1, unit);
     if (!block) return active.clear();
     const shown = Array.from({ length: block.to - block.from + 1 }, (_, k) => block.from + k).filter((i) => indentLevel(lines[i], unit) > block.level);
@@ -1568,8 +1572,8 @@ function guideYaml(ed: Monaco.editor.ICodeEditor) {
   };
   const paint = () => {
     const model = ed.getModel();
-    if (model?.getLanguageId() !== "yaml") return guides.clear(), active.clear();
-    // ponytail: the whole file at each edit and cursor move, quick to some 10 000 lines; only the lines in view if a big one lags
+    if (!guided(model)) return guides.clear(), active.clear();
+    // ponytail: the whole file at each edit and cursor move, up to GUIDE_MAX_LINES; only the lines in view to guide longer ones
     const lines = model.getLinesContent(), unit = indentUnit(lines);
     guides.set(lines.flatMap((line, i) => indentGuides(line, unit).map((classes, k) => guide(i, k, unit, classes))));
     paintActive();
