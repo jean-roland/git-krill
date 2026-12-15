@@ -243,6 +243,9 @@ export function renderSide() {
     row.append(...prChips(name, hash));
     return row;
   };
+  // Local only: a remote's branches that a local branch has, under the same name or as its upstream
+  const localNames = new Set(local.map(([name]) => name)), upstreams = new Set(local.map(([, , , ref]) => findRef(ref)?.upstream));
+  const kept = (rows: string[][]) => (isLocalOnly() ? rows.filter(([full]) => localNames.has(splitRemote(full)[1]) || upstreams.has(full)) : rows);
   const remoteRow = ([full, hash, ref]: string[]) => {
     const [remote, name] = splitRemote(full);
     const row = sideItem(name, "branch", hash, "", "", () => branchMenu(full, true), () => checkoutBranch(full, true), ref);
@@ -353,7 +356,7 @@ export function renderSide() {
     headHash() ? dialog(title, [["Name", ""]], "Create", ([n]) => n && gitOp(op, [n, headHash()])) : say("No commit yet: commit first", true);
   $("sidebar").replaceChildren(
     addButton(section("local", "Local", local.length, () => local.map(localRow), true, "local", "Branches of the repository present on this computer"), "Create a branch on the checked out commit and check it out", createHere("Create a branch", "branch-create")),
-    addButton(section("remote", "Remote", remotes.size, () => [...remotes].map(([name, rows]) => remoteSection(section(`remote/${name}`, name, rows.length, () => rows.map(remoteRow), false, "globe", `Branches on ${name}, as the last fetch saw them`), name)), true, "remote", "Remotes of the repository and their branches"), "Add a remote", addRemote),
+    addButton(remoteFilter(section("remote", "Remote", remotes.size, () => [...remotes].map(([name, rows]) => remoteSection(section(`remote/${name}`, name, kept(rows).length, () => kept(rows).map(remoteRow), false, "globe", `Branches on ${name}, as the last fetch saw them`), name)), true, "remote", "Remotes of the repository and their branches")), "Add a remote", addRemote),
     addButton(section("tags", "Tags", tags.length, () => tags.map(tagRow), false, "tag", "Tags of the repository"), "Create a tag on the checked out commit", createHere("Create a tag", "tag-create")),
     addButton(section("stashes", "Stashes", refs.stashes.length, () => refs.stashes.map(stashRow), false, "stash", "Changes put aside with Stash, newest first"), "Stash all changes under a message", stashAsking),
     // shown even empty, for their +: folded until opened
@@ -391,6 +394,17 @@ export function trimReach() {
 function addButton(d: HTMLElement, title: string, add: (b: HTMLElement) => unknown, icon = "a") {
   // the fold stays as it is
   d.querySelector("summary .n")!.after(h("button", { className: `add ${icon}`, title, innerHTML: svg(ICONS[icon]), onclick: (e: Event) => (e.preventDefault(), e.stopPropagation(), add(e.currentTarget as HTMLElement)) }));
+  return d;
+}
+
+// whether the Remote section lists only the branches a local branch has, the same in every repository
+const LOCAL_ONLY_KEY = "remote-local-only";
+const isLocalOnly = () => store(LOCAL_ONLY_KEY) === "on";
+
+/** The Local only button on the Remote section `d`'s header: shown while on, as the branch counts are then a part. */
+function remoteFilter(d: HTMLElement) {
+  const on = isLocalOnly(), tip = on ? "Show every remote branch" : "Show only the remote branches you have locally: under the same name, or as a branch's upstream";
+  addButton(d, tip, () => keepHeader("remote", () => (store(LOCAL_ONLY_KEY, on ? "off" : "on"), renderSide())), "local").querySelector(".add.local")!.classList.toggle("on", on);
   return d;
 }
 

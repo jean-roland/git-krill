@@ -352,3 +352,33 @@ test("a remote branch checks out as the local branch following it, as a repo too
     git("branch", "-q", "-u", "origin/main", "main");
   }
 });
+
+test("Local only on the Remote header lists a remote's branches that a local branch has, under its name or as its upstream", async () => {
+  const git = (...args) => execFileSync("git", args, { cwd: join(dir, "tidepool") }).toString().trim();
+  const names = () => k.js(() => [...document.querySelectorAll('#sidebar [data-key="remote/origin"] .item')].map((i) => i.title).sort().join());
+  const toggle = () => k.js(() => document.querySelector('#sidebar [data-key="remote"] > summary .add.local').click());
+  // one on the remote alone, one that a local branch of another name follows
+  git("update-ref", "refs/remotes/origin/old-survey", "HEAD");
+  git("update-ref", "refs/remotes/origin/far-survey", "HEAD");
+  git("branch", "-q", "--track", "survey", "origin/far-survey");
+  try {
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+    await k.js(() => document.querySelectorAll('#sidebar details[data-key="remote"], #sidebar details[data-key="remote"] details').forEach((d) => (d.open = true)));
+    await k.until(() => document.querySelector('#sidebar [data-key="remote/origin"] .item[title="old-survey"]'));
+    await toggle();
+    await k.until(() => !document.querySelector('#sidebar [data-key="remote/origin"] .item[title="old-survey"]'));
+    // main under its name, far-survey as survey's upstream; the demo's other branches as the tests before left them
+    const shown = (await names()).split(",");
+    assert.ok(shown.includes("main") && shown.includes("far-survey"), shown.join());
+    assert.equal(await k.js(() => document.querySelector('#sidebar [data-key="remote/origin"] > summary .n').textContent), String(shown.length));
+    assert.ok(await k.js(() => document.querySelector('#sidebar [data-key="remote"] > summary .add.local').classList.contains("on")));
+    await toggle();
+    await k.until(() => document.querySelector('#sidebar [data-key="remote/origin"] .item[title="old-survey"]'));
+  } finally {
+    await k.js(() => localStorage.removeItem("remote-local-only"));
+    git("branch", "-q", "-D", "survey");
+    git("update-ref", "-d", "refs/remotes/origin/old-survey");
+    git("update-ref", "-d", "refs/remotes/origin/far-survey");
+    await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  }
+});
