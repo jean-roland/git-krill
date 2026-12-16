@@ -809,7 +809,7 @@ async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, un
     if (applies) {
       const coAuthor = x.user && x.user.login !== me ? `Co-authored-by: ${x.user.login} <${x.user.id}+${x.user.login}@users.noreply.${host}>` : "";
       const state = threads.get(root.id);
-      suggestions.set(x.id, { path: x.path, start, end: x.line!, lines: s.lines, coAuthor, thread: state && !state.resolved ? state.id : "" });
+      suggestions.set(x.id, { head: pr.headRefOid, path: x.path, start, end: x.line!, lines: s.lines, coAuthor, thread: state && !state.resolved ? state.id : "" });
     }
     return `${s.before.trim() ? md(s.before) : ""}<pre class="suggestion">${lines.join("")}</pre>${applies ? `<a class="sugg" data-arg="${x.id}"></a>` : ""}${s.after.trim() ? md(s.after) : ""}`;
   };
@@ -1016,8 +1016,9 @@ export function startThread(path: string, at: ThreadAt, quote?: string) {
 async function suggestLine(box: HTMLElement, at: string, path: string, line: number) {
   const area = box.querySelector("textarea")!;
   try {
-    const old = splitLines(await textAt(at, path))[line - 1]?.replace(/\r?\n$|\r$/, "") ?? "";
-    const fence = "```suggestion\n", caret = area.selectionStart + fence.length + old.length;
+    const old = splitLines((await textAt(at, path)).replace(/^\uFEFF/, ""))[line - 1]?.replace(/\r?\n$|\r$/, "") ?? "";
+    // a fence opens a line: typed text before the caret keeps its own
+    const fence = `${area.selectionStart && area.value[area.selectionStart - 1] !== "\n" ? "\n" : ""}\`\`\`suggestion\n`, caret = area.selectionStart + fence.length + old.length;
     area.setRangeText(`${fence}${old}\n\`\`\`\n`, area.selectionStart, area.selectionEnd);
     area.dispatchEvent(new Event("input"));
     // at the line's end, as GitHub's: its new text is typed there
@@ -1028,22 +1029,23 @@ async function suggestLine(box: HTMLElement, at: string, path: string, line: num
   }
 }
 
-/** File `path` at commit `at` as text; an error for one that is not UTF-8, which a suggestion would garble. */
+/** File `path` at commit `at` as text, its byte order mark kept; an error for one that is not UTF-8, which a suggestion would garble. */
 async function textAt(at: string, path: string) {
   const bytes = await run<ArrayBuffer>("file_bytes", { at, path });
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     throw `${path} is not UTF-8 text`;
   }
 }
 
-// a suggestion GitHub's button applies, by its comment's id: its file and lines in the head, their new text, its author's Co-authored-by ("" for the signed-in account), its thread's id while unresolved ("" else)
-type Suggestion = { path: string; start: number; end: number; lines: string[]; coAuthor: string; thread: string };
+// a suggestion GitHub's button applies, by its comment's id: the head its page was drawn on, its file and lines in that head, their new text, its author's Co-authored-by ("" for the signed-in account), its thread's id while unresolved ("" else)
+type Suggestion = { head: string; path: string; start: number; end: number; lines: string[]; coAuthor: string; thread: string };
 const suggestions = new Map<number, Suggestion>();
 // the suggestions added to the batch, by comment id, of the pull request `pr` names as prKey does
 let batch = { pr: "", ids: [] as number[] };
-const batched = () => (batch.pr === prKey() ? batch.ids : []);
+// only the ones the shown head still has: one outdated since drops out
+const batched = () => (batch.pr === prKey() ? batch.ids.filter((id) => suggestions.get(id)?.head === onShow?.headRefOid) : []);
 
 /** Each suggestion's links in `root`: commit it or add it to the batch; once the batch has some, commit the batch from one of them or take it out, add the others. */
 function paintSuggestions(root: Element) {
@@ -1066,18 +1068,23 @@ const COMMIT_MUTATION = `mutation($input: CreateCommitOnBranchInput!) { createCo
 
 /** Suggestions `ids` of `pr`, of GitHub repository `slug`, committed on its branch by the server in one commit titled `headline`, as GitHub's button does: refused when the branch moved past the head shown; their threads then resolved. */
 async function commitSuggestions(slug: string, pr: Pr, ids: number[], headline: string) {
-  const [host, owner, name] = slug.split("/"), picked = ids.map((id) => suggestions.get(id)).filter((x): x is Suggestion => !!x);
+  const [host, owner, name] = slug.split("/"), picked = ids.map((id) => suggestions.get(id)).filter((x): x is Suggestion => x?.head === pr.headRefOid);
+  // lines read on another head would land on the wrong ones: a commit just made moves it
+  if (picked.length < ids.length) throw "The pull request changed since its page was drawn. Wait for the page to reload, then try again.";
   const additions = [];
   for (const path of new Set(picked.map((x) => x.path))) {
-    const out = applySuggestions(await textAt(pr.headRefOid, path), picked.filter((x) => x.path === path));
+    // a byte order mark kept: GitHub writes the file as sent
+    const text = await textAt(pr.headRefOid, path), bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+    const out = applySuggestions(text.slice(bom.length), picked.filter((x) => x.path === path));
     if (out === null) throw `Two suggestions change the same lines of ${path}. Commit one, then the other.`;
-    additions.push({ path, contents: base64(new TextEncoder().encode(out)) });
+    additions.push({ path, contents: base64(new TextEncoder().encode(bom + out)) });
   }
   const message = { headline, body: [...new Set(picked.map((x) => x.coAuthor).filter(Boolean))].join("\n") };
   const input = { branch: { repositoryNameWithOwner: `${owner}/${name}`, branchName: pr.headRefName }, expectedHeadOid: pr.headRefOid, message, fileChanges: { additions } };
   // on standard input: a file's text would outgrow a command line
   await run("gh", { args: ["api", "graphql", "--hostname", host, "--input", "-"], input: JSON.stringify({ query: COMMIT_MUTATION, variables: { input } }) });
-  for (const id of new Set(picked.map((x) => x.thread).filter(Boolean))) await run("gh", { args: ["api", "graphql", "--hostname", host, "-f", `query=${THREAD_MUTATIONS.resolve}`, "-f", `id=${id}`] });
+  // the commit is in: a thread left open says so on the page, not as a failed commit
+  for (const id of new Set(picked.map((x) => x.thread).filter(Boolean))) await run("gh", { args: ["api", "graphql", "--hostname", host, "-f", `query=${THREAD_MUTATIONS.resolve}`, "-f", `id=${id}`] }).catch(() => undefined);
 }
 
 /** `bytes` in base64, a part at a time: one call with them all overflows the stack. */
