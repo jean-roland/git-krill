@@ -185,7 +185,7 @@ test("one group open at a time, turned on in Settings: a folded group's chip ope
   // flipped on the Settings tab, opened if another tab is in front
   const oneGroup = async () => {
     if (await k.js(() => document.getElementById("settings").hidden)) await k.click("#settings-btn:not([hidden]), #settings-home");
-    await k.js(() => [...document.querySelectorAll("#settings-box label")].find((l) => l.textContent.includes("One group open at a time")).querySelector("input").click());
+    await k.js(() => [...document.querySelectorAll("#settings-box label")].find((l) => l.textContent.includes("Keep one group open at a time")).querySelector("input").click());
   };
   // work holds tidepool, then a Home tab: its second one is shown last, then Settings opened from it keep work open
   await k.click("#tablist .tab.grouped", "Home");
@@ -342,14 +342,14 @@ test("a worktree whose repository moved is not offered an init: it leaves the re
 
 test("a newer release is said at startup; the Settings switch turns the check off, Check now asks all the same", async () => {
   const newer = { KRILL_UPDATE_URL: `data:text/html,${encodeURIComponent('<script type="application/ld+json">{ "softwareVersion": "99.0.0" }</script>')}` };
-  const said = () => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Git Krill 99.0.0 is out"));
+  const said = () => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Git Krill 99.0.0 is available"));
   const repository = `${demo()}/tidepool`;
   // quit whatever happens: a window left open keeps the test file running
   const u = await launch(repository, newer);
   try {
     await u.until(said);
     await u.click("#settings-btn");
-    await u.click("#settings-box label", "newer release is out");
+    await u.click("#settings-box label", "Check for a newer release at startup");
     assert.equal(await u.js(() => localStorage.getItem("update-check")), "off");
   } finally {
     await u.quit(true);
@@ -369,7 +369,7 @@ test("a newer release is said at startup; the Settings switch turns the check of
   // no answer: said so
   await k.click("#settings-btn");
   await k.click("#settings-box .set-again", "Check now");
-  await k.until(() => document.getElementById("status").textContent.startsWith("GitHub did not answer"));
+  await k.until(() => document.getElementById("status").textContent.startsWith("GitHub didn't respond"));
 });
 
 test("a run that ended on a panic is said at the next start, once, with what it said to copy", async () => {
@@ -378,8 +378,8 @@ test("a run that ended on a panic is said at the next start, once, with what it 
   writeFileSync(crash, "Git Krill 0.8.2 on linux, thread tokio-runtime-worker\npanicked at src/lib.rs:915:20:\nbyte index 1 is out of range\n");
   const c = await launch(`${demo()}/tidepool`, {}, home);
   try {
-    const said = () => [...document.querySelectorAll(".toast")].find((t) => t.textContent.includes("closed on an error"))?.textContent ?? "";
-    assert.match(await c.until(said), /panicked at src\/lib\.rs:915:20:\nbyte index 1 is out of range\s+Copy it into your report\.Copy×$/);
+    const said = () => [...document.querySelectorAll(".toast")].find((t) => t.textContent.includes("closed unexpectedly"))?.textContent ?? "";
+    assert.match(await c.until(said), /panicked at src\/lib\.rs:915:20:\nbyte index 1 is out of range\s+Copy it into a bug report\.Copy×$/);
     assert.equal(existsSync(crash), false);
   } finally {
     await c.quit();

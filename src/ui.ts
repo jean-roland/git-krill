@@ -229,7 +229,7 @@ export async function whileLoading(label: string, work: (gaveUp: () => boolean) 
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   let timer = 0, late = false;
   // a load that fails on the way never answers: the window must not wait for it forever
-  const deadline = new Promise((done) => (timer = setTimeout(() => ((late = true), done(say(`${label} no answer after 30 s, gave up`, true))), 30_000)));
+  const deadline = new Promise((done) => (timer = setTimeout(() => ((late = true), done(say(`${label} timed out after 30 s`, true))), 30_000)));
   try {
     await Promise.race([work(() => late), deadline]);
   } finally {
@@ -280,10 +280,10 @@ export const label = (b: HTMLElement, d: string, text: string) => ((b.innerHTML 
 /** A next step for the failures with a known cause. */
 export function hint(msg: string) {
   if (/remote ref updated since checkout/.test(msg))
-    return "\n\nThe remote branch holds commits this branch never had, most likely brought in by a fetch: a force push would drop them unseen. Look at them in the graph first: Pull keeps them; to drop them anyway, run git push --force-with-lease in the terminal.";
-  if (/\(stale info\)/.test(msg)) return "\n\nThe branch moved on the remote since the last fetch: nothing was deleted. Fetch, look at what came, then delete it if you still mean to.";
+    return "\n\nThe remote branch has commits that this branch never had, most likely brought in by a fetch. A force push would drop them before you see them. Review them in the graph first. Pull keeps them. To drop them anyway, run git push --force-with-lease in the terminal.";
+  if (/\(stale info\)/.test(msg)) return "\n\nThe branch changed on the remote since the last fetch, so nothing was deleted. Fetch, review the new commits, then delete the branch if you still want to.";
   if (/could not read Username|Authentication failed|terminal prompts disabled/.test(msg))
-    return "\n\nThis https remote needs credentials krill can use: run `gh auth setup-git` once, or switch the remote to ssh.";
+    return "\n\nThis https remote needs credentials that krill can use. Run `gh auth setup-git` once, or switch the remote to ssh.";
   return "";
 }
 

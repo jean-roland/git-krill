@@ -327,7 +327,7 @@ test("a push refused as protected moves the commits to a new branch and pushes t
   await k.click("#banner button.primary", "Move and push");
   await k.until(() => document.querySelector("#dialog input")?.value === "docs-note-the-datum");
   await k.click("#dialog button.primary");
-  await toast("Moved 2 commits to docs-note-the-datum; main is back at origin/main; pushed docs-note-the-datum to origin");
+  await toast("Moved 2 commits to docs-note-the-datum and pushed it to origin. main is back at origin/main");
   assert.match(git(dir, "ls-remote", "--heads", "origin.git"), /refs\/heads\/docs-note-the-datum/);
   assert.equal(git(top, "rev-parse", "main"), git(top, "rev-parse", "origin/main"));
   rmSync(hook);
@@ -357,9 +357,9 @@ test("a branch not checked out pulls by fast-forward from its menu; its push, re
   git(top, "update-ref", `refs/heads/${b}`, rewritten);
   await refresh();
   await k.menu('#sidebar [data-key="local"] .item', b);
-  assert.match(await greyed("Pull"), /has commits origin\/feature\/full-moon has not/);
+  assert.match(await greyed("Pull"), /has commits that origin\/feature\/full-moon does not have/);
   await k.click("#menu button", "Push");
-  await k.until((b) => !document.getElementById("banner").hidden && document.getElementById("banner").textContent.includes(`Push rejected: origin/${b} has 1 commit that ${b} has not`), b);
+  await k.until((b) => !document.getElementById("banner").hidden && document.getElementById("banner").textContent.includes(`Push rejected: origin/${b} has 1 commit that ${b} does not have`), b);
   await k.click("#banner button.primary", "Force push");
   await toast(`Force pushed ${b}`);
   assert.match(git(dir, "ls-remote", "origin.git", `refs/heads/${b}`), new RegExp(`^${rewritten}`));
@@ -404,7 +404,7 @@ test("a branch with no upstream, rewritten, its push to where it went before ref
     await k.click("#menu button", "Push");
     await k.until(() => document.querySelector("#banner select"));
     await k.click("#banner button.primary", "Push");
-    await k.until((b) => !document.getElementById("banner").hidden && document.getElementById("banner").textContent.includes(`Push rejected: origin/${b} has commits that ${b} has not`), b);
+    await k.until((b) => !document.getElementById("banner").hidden && document.getElementById("banner").textContent.includes(`Push rejected: origin/${b} has commits that ${b} does not have`), b);
     await k.click("#banner button.primary", "Force push");
     await toast(`Force pushed ${b} to origin/${b}`);
     assert.match(git(dir, "ls-remote", "origin.git", `refs/heads/${b}`), new RegExp(`^${rewritten}`));
@@ -428,8 +428,8 @@ test("a commit's hooks are counted in their toast, one line each", async () => {
   await k.until(() => !document.querySelector("#unstaged .file"));
   await k.type("#summary", "docs: notes");
   await k.click("#commit-btn");
-  await toast("Hooks passed: 1 ran, 1 skipped");
-  assert.equal(await k.js(() => [...document.querySelectorAll(".toast")].find((t) => t.textContent.includes("Hooks passed")).querySelector("pre").textContent), "✓ trim trailing whitespace\n– check yaml (skipped)");
+  await toast("Hooks: 1 passed, 1 skipped");
+  assert.equal(await k.js(() => [...document.querySelectorAll(".toast")].find((t) => t.textContent.includes("Hooks: ")).querySelector("pre").textContent), "✓ trim trailing whitespace\n– check yaml (skipped)");
   rmSync(hook);
   rmSync(post);
 });
@@ -491,7 +491,7 @@ test("Push to sends a branch to another remote from now on under its own name, o
     await k.click("#banner button.primary");
     // a toast's title whole, and its body: the toasts before may end the same way
     const told = (title, body = "") => k.until(([title, body]) => [...document.querySelectorAll(".toast")].filter((t) => t.querySelector("b")?.textContent === title && t.textContent.includes(body)).length, [title, body]);
-    await told(`Pushed ${b} to mine/${b}`, "Its next pushes go to mine too");
+    await told(`Pushed ${b} to mine/${b}`, "Later pushes of this branch also go to mine");
     assert.equal(git(top, "config", `branch.${b}.pushRemote`).trim(), "mine");
     assert.equal(git(top, "rev-parse", "--abbrev-ref", `${b}@{upstream}`).trim(), "origin/main");
     // with two remotes or more, every row says where it pushes, in the sidebar's grey, the tooltip in full
@@ -515,7 +515,7 @@ test("Push to sends a branch to another remote from now on under its own name, o
     await f5();
     await pushTo("lone-fork");
     await k.click("#banner button.primary");
-    await told("Pushed lone-fork to mine/lone-fork", "Its next pushes go to mine too");
+    await told("Pushed lone-fork to mine/lone-fork", "Later pushes of this branch also go to mine");
     assert.equal(git(top, "config", "branch.lone-fork.pushRemote").trim(), "mine");
     await k.until(() => [...document.querySelectorAll('#sidebar [data-key="local"] .item')].find((r) => r.querySelector(".label").textContent === "lone-fork")?.querySelector(".push-to")?.textContent === "→ mine");
     // its upstream's own remote under another name than its upstream's: pushed there, not refused as having nowhere to go
@@ -524,7 +524,7 @@ test("Push to sends a branch to another remote from now on under its own name, o
     await pushTo("solo-track");
     await k.js(() => (document.querySelector("#banner select").value = "origin"));
     await k.click("#banner button.primary");
-    await told("Pushed solo-track to origin/solo-track", "Its next pushes go to origin too");
+    await told("Pushed solo-track to origin/solo-track", "Later pushes of this branch also go to origin");
   } finally {
     git(top, "checkout", "-q", "main");
     git(top, "branch", "-q", "-D", b);

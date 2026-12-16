@@ -184,7 +184,7 @@ function lineActions(ed: Monaco.editor.ICodeEditor, orig: boolean) {
     at = l;
     let glyph: [string, string] | null = null;
     if (staging() && changed(l)) glyph = [`line-act ${act()}`, `${act() === "stage" ? "Stage" : "Unstage"} this line`];
-    else if (commentable(l)) glyph = ["line-act comment", inGithubDiff(l) ? "Comment on this line" : "Comment on this line, sent on its file: GitHub takes line comments near the changes only"];
+    else if (commentable(l)) glyph = ["line-act comment", inGithubDiff(l) ? "Comment on this line" : "Comment on this line. GitHub only accepts line comments near changes, so this one goes on the file."];
     hover.set(glyph ? [{ range: new monaco.Range(l, 1, l, 1), options: { glyphMarginClassName: glyph[0], glyphMarginHoverMessage: { value: glyph[1] } } }] : []);
   });
   ed.onMouseLeave(() => ((at = -1), hover.clear()));
@@ -331,7 +331,7 @@ function applyMode() {
   document.querySelectorAll<HTMLElement>("[data-dview]").forEach((b) => b.classList.toggle("on", (b.dataset.dview === "file") === file));
   const diff = document.querySelector<HTMLElement>('[data-dview="diff"]')!;
   if (noDiff()) diff.classList.add("off");
-  diff.title = !d || !noDiff() ? "Its changes, by hunk, inline or side by side (Alt+F)" : d.same ? "No changes to compare" : d.mod.exists ? "A new file: nothing to compare" : "A deleted file: nothing to compare";
+  diff.title = !d || !noDiff() ? "Show the file's changes by hunk, inline or side by side (Alt+F)" : d.same ? "No changes to compare" : d.mod.exists ? "Nothing to compare in a new file" : "Nothing to compare in a deleted file";
 }
 
 // the Diff view's own buttons: the change arrows and the layouts
@@ -422,7 +422,7 @@ async function revertLines(pick: Lines, what: string) {
   try {
     // a file the commit added goes once all of it is taken back
     await run("revert_lines", { commit: at.hash, path: f.path, text: text || orig.exists ? text : null });
-    toast(`Reverted ${what} of ${basename(f.path)}`, `From ${short(at.hash)}: the change is in the working tree, unstaged.`, "info");
+    toast(`Reverted ${what} of ${basename(f.path)}`, `The revert of ${short(at.hash)} is in the working tree as an unstaged change.`, "info");
   } catch (e) {
     say(String(e), true);
   }
@@ -451,7 +451,7 @@ function updateHunkBars() {
   const shown = viewMode() === "hunk" ? hunks : [];
   const bar = (c: LineChange, buttons: boolean) => {
     const count = (s: number, e: number) => (e ? e - s + 1 : 0);
-    const el = h("div", { className: "hunk-bar" }, h("span", { textContent: `@@ -${c.os},${count(c.os, c.oe)} +${c.ms},${count(c.ms, c.me)} @@` }), h("button", { className: "hunk-inline", textContent: "Inline", title: "This hunk in the whole file (Alt+I)", onclick: () => inlineAt(c) }));
+    const el = h("div", { className: "hunk-bar" }, h("span", { textContent: `@@ -${c.os},${count(c.os, c.oe)} +${c.ms},${count(c.ms, c.me)} @@` }), h("button", { className: "hunk-inline", textContent: "Inline", title: "Show this hunk in the whole file (Alt+I)", onclick: () => inlineAt(c) }));
     if (buttons)
       for (const [act, label] of acts) {
         el.append(h("button", { className: `hunk-${act}`, textContent: label, onclick: () => (act === "revert" ? revertLines(allLines([c]), "a hunk") : applyLines(allLines([c]), act as "stage" | "unstage" | "discard")) }));
@@ -604,7 +604,7 @@ async function fetchSides(kind: DiffSource, f: Change, c?: Commit, full = false)
 }
 
 /** Whether the open diff's and merge's unsaved edits may go, asking first: saved or dropped; nothing closes yet. */
-export const confirmDrop = async () => (!diffFile?.dirty || (await askEdits(diffFile.f.path))) && (!merging?.dirty || (await ask(`Drop the merge of ${merging.f.path}?`, "Drop")));
+export const confirmDrop = async () => (!diffFile?.dirty || (await askEdits(diffFile.f.path))) && (!merging?.dirty || (await ask(`Drop unsaved merge edits to ${merging.f.path}?`, "Drop")));
 
 /** The diff's unsaved edits to `path` saved, dropped, or kept: whether they may go, false when the save failed. */
 const askEdits = (path: string) =>
@@ -677,7 +677,7 @@ export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistor
   if (eol(orig.text) && eol(mod.text) && eol(orig.text) !== eol(mod.text))
     // not for LFS: its clean filter would store the probe as an object
     ((kind === "unstaged" || c?.hash === "WORKTREE") && eol(mod.text) === "CRLF" && !f.lfs ? run<boolean>("keeps_crlf", { path: f.path }) : Promise.resolve(true)).then(
-      (kept) => kept && say(`${f.path}: line endings changed ${eol(orig.text)} → ${eol(mod.text)}, not shown in the diff`, true),
+      (kept) => kept && say(`Line endings of ${f.path} changed from ${eol(orig.text)} to ${eol(mod.text)}. The diff does not show this.`, true),
       () => {},
     );
   // a later file keeps the cover up until its own diff is drawn
@@ -754,10 +754,10 @@ function paintSides(): Promise<unknown> {
     ...(sub
       ? submoduleCard(f.path, sub)
       : missing
-        ? [`${basename(f.path)} is stored with Git LFS and this version is not downloaded: whole-file actions only.`, lfsFetchButton()]
+        ? [`${basename(f.path)} is stored with Git LFS, and this version is not downloaded. Only whole-file actions are available.`, lfsFetchButton()]
         : images
           ? [imageSides()]
-          : [`${basename(f.path)} is ${megabytes(large)}: too big to show unasked.`, forceLoadButton(large), openButton(...shown)]),
+          : [`${basename(f.path)} is ${megabytes(large)}, too big to show automatically.`, forceLoadButton(large), openButton(...shown)]),
   );
   // a drawn SVG or page keeps its text's Save, greyed: the bar does not shift between views
   $("diff-editable").hidden = $("diff-save").hidden = !(drawable && kind === "unstaged" && mod.exists);
@@ -816,7 +816,7 @@ async function loadListing(d: NonNullable<typeof diffFile>, symbols: boolean) {
   const step = (): More | undefined => {
     if (!left[0] && !left[1]) return undefined;
     const label = `${bytesText(Math.max(...next))}${size ? ` of ${megabytes(size)}` : ""} shown`;
-    if (Math.max(...next) >= HEX_MAX) return { label: `${label}: the hex view stops here` };
+    if (Math.max(...next) >= HEX_MAX) return { label: `${label} (the hex view stops here)` };
     return {
       label,
       // a dump has no newline after its last row
@@ -964,7 +964,7 @@ function submoduleCard(path: string, s: SubmoduleChange) {
     ...(s.old?.hash === s.new?.hash ? [line(s.new, "")] : [line(s.old, "del"), line(s.new, "add")]),
     ...list(`${plural(s.added.length, "commit")} added`, s.added),
     ...list(`${plural(s.removed.length, "commit")} removed`, s.removed),
-    ...(dirty ? [h("p", { textContent: `Uncommitted in the submodule: ${dirty}. Open it to commit them.` })] : []),
+    ...(dirty ? [h("p", { textContent: `The submodule has uncommitted changes: ${dirty}. Open it to commit them.` })] : []),
     ...(s.initialized ? [h("button", { className: "sub-open", innerHTML: `${svg(ICONS.submodule)}Open submodule`, onclick: () => openSubmodule(path) })] : []),
   ];
 }
@@ -1085,7 +1085,7 @@ function showSpot(doc: Document, s: Spot) {
 function paintSvgView(shown: boolean, image: boolean, path: string, binary = false) {
   $("svg-view").hidden = !shown;
   binaryView = binary;
-  const [kind, view, label] = binary ? ["", "", "Symbols"] : MD.test(path) ? ["Markdown", "rendered", "Preview"] : PAGE.test(path) ? ["HTML", "as a page", "Page"] : ["SVG", "as image", "Image"];
+  const [kind, view, label] = binary ? ["", "", "Symbols"] : MD.test(path) ? ["Markdown", "as a preview", "Preview"] : PAGE.test(path) ? ["HTML", "as a page", "Page"] : ["SVG", "as an image", "Image"];
   const [text, drawn] = document.querySelectorAll<HTMLElement>("[data-svg]");
   text.title = `${binary ? "Display as a hex dump" : `Display ${kind} as text`} (Alt+P)`;
   drawn.title = `${binary ? "Display sections and symbols with their sizes" : `Display ${kind} ${view}`} (Alt+P)`;
@@ -1177,7 +1177,7 @@ function imageSide(at: string, path: string, cls = "") {
         URL.revokeObjectURL(url);
         caption.textContent = `${sideName(at)}${pixels()} · ${size}`;
         if (img.naturalWidth * img.naturalHeight <= MAX_PIXELS) return frame.append(img);
-        frame.append(h("div", { className: "huge" }, h("span", { textContent: "Image too big to show here" }), openButton(at, path)));
+        frame.append(h("div", { className: "huge" }, h("span", { textContent: "This image is too big to show here" }), openButton(at, path)));
       };
       img.onerror = () => (URL.revokeObjectURL(url), (caption.textContent = `${sideName(at)} · ${size}: cannot be shown`));
       img.src = url;
@@ -1284,7 +1284,7 @@ function pageSide(at: string, path: string, cls = "") {
       );
       const page = settledPage(doc, path, links);
       caption.textContent = `${sideName(at)} · ${bytesText(bytes.byteLength)}`;
-      if (!page) return void (caption.textContent += " · not drawn: its markup reads differently each time it is read (Text shows it)");
+      if (!page) return void (caption.textContent += " · not shown: its markup parses differently each time (use Text to see it)");
       frame.srcdoc = page;
       watchLinks(frame, links);
       untilLoaded(frame, "load");
@@ -1730,7 +1730,7 @@ export function openDiffFile() {
 
 function forceLoadButton(bytes: number) {
   const b = h("button", { className: "force-load", innerHTML: `${svg(ICONS.load)}Force load`, onclick: loadFull });
-  b.dataset.tip = bytes > MAX_ASKED ? `Can't load files over ${megabytes(MAX_ASKED)}` : "Force loading will block the interface for up to 30 sec";
+  b.dataset.tip = bytes > MAX_ASKED ? `Can't load files over ${megabytes(MAX_ASKED)}` : "Loading the whole file blocks the app for up to 30 seconds";
   b.classList.toggle("off", bytes > MAX_ASKED);
   return b;
 }
@@ -1998,7 +1998,7 @@ function selectedLines(): Lines {
 const minus = (a: Set<number>, b: Set<number>) => new Set([...a].filter((x) => !b.has(x)));
 
 // a pick of unchanged lines: nothing to do, not a failure
-const noLines = () => toast("No changed line picked", "Put the cursor on a changed line, or select some.", "info");
+const noLines = () => toast("No changed line selected", "Put the cursor on a changed line, or select some.", "info");
 
 async function applyLines(pick: Lines, action: "stage" | "unstage" | "discard") {
   if (!diffFile) return;
@@ -2025,7 +2025,7 @@ async function applyLines(pick: Lines, action: "stage" | "unstage" | "discard") 
 
 export const confirmDiscard = (files: Change[], staged = false) =>
   ask(
-    `Discard all changes to ${files.length === 1 ? files[0].path : plural(files.length, "file")}?${staged ? " Staged and unstaged, back to HEAD." : ""}${staged && files.some((f) => ["A", "R", "C"].includes(f.code)) ? " Files HEAD lacks are deleted." : ""}`,
+    `Discard all changes to ${files.length === 1 ? files[0].path : plural(files.length, "file")}?${staged ? " Both staged and unstaged changes go back to HEAD." : ""}${staged && files.some((f) => ["A", "R", "C"].includes(f.code)) ? " Files that are not in HEAD are deleted." : ""}`,
     "Discard",
   ).then((ok) =>
     ok ? discard(files, undefined, staged) : undefined,
@@ -2333,7 +2333,7 @@ export function closeResolvedMerge() {
 
 export async function closeMerge(force = false) {
   if (!merging) return true;
-  if (!force && merging.dirty && !(await ask(`Drop the merge of ${merging.f.path}?`, "Drop"))) return false;
+  if (!force && merging.dirty && !(await ask(`Drop unsaved merge edits to ${merging.f.path}?`, "Drop"))) return false;
   merging = null;
   $("merge").hidden = true;
   markOpenFile();
@@ -2467,7 +2467,7 @@ export async function showRev(i: number) {
     return reveal();
   }
   const ed = historyEditor(), view = ed.saveViewState(), old = ed.getModel();
-  const text = blob.lfs === "missing" ? "Stored with Git LFS, this version is not downloaded" : listing ? listing[1] + (listing[2] ? "\n… the Diff view shows the rest" : "") : blob.large ? `${megabytes(blob.large)}: too big to show here, the Diff view can load it` : blob.binary ? "Binary or non-UTF-8 file" : blob.exists ? blob.text : `Deleted in ${short(c.hash)}`;
+  const text = blob.lfs === "missing" ? "This version is stored with Git LFS and is not downloaded" : listing ? listing[1] + (listing[2] ? "\n… the Diff view shows the rest" : "") : blob.large ? `This version is ${megabytes(blob.large)}, too big to show here. The Diff view can load it.` : blob.binary ? "Binary or non-UTF-8 file" : blob.exists ? blob.text : `Deleted in ${short(c.hash)}`;
   ed.setModel(newModel(text, `h/${f.path}`));
   old?.dispose();
   // from its page: the same place; another version of the same file: around the same lines
@@ -2609,7 +2609,7 @@ export function paintBlameBtn() {
   const b = $("hist-blame"), diff = store("hist-view") === "diff", on = store("hist-blame") === "on";
   b.classList.toggle("off", diff);
   b.classList.toggle("on", on && !diff);
-  b.title = diff ? "Blame: only in the File view" : on ? "Hide each line's commit" : "Show each line's commit next to it";
+  b.title = diff ? "Blame is only available in the File view" : on ? "Hide each line's commit" : "Show each line's commit next to it";
 }
 
 export function histView(v: string) {

@@ -20,7 +20,7 @@ let identityToast: { dismiss: () => void } | null = null;
 /** Settings opened on a missing identity, a red toast saying why. */
 export function askIdentity() {
   openSettings();
-  identityToast = toast("Git identity missing", "Commits need your name and email: fill them in under Git global config.", "err");
+  identityToast = toast("Git identity missing", "Git needs your name and email to make commits. Enter them under Git global config.", "err");
 }
 
 const row = (label: string, ...kids: (Node | string)[]) => h("div", { className: "set-row" }, h("span", { className: "set-label", textContent: label }), h("div", {}, ...kids));
@@ -48,7 +48,7 @@ async function latestVersion(url: string) {
 }
 
 // kept until dismissed: it says where the downloads are
-const newerToast = (v: string) => toast(`Git Krill ${v} is out`, `This is ${__BUILD__.version}. Get the new one at https://jean-roland.github.io/git-krill/`, "info", true);
+const newerToast = (v: string) => toast(`Git Krill ${v} is available`, `You have ${__BUILD__.version}. Download the new version at https://jean-roland.github.io/git-krill/`, "info", true);
 
 /** At startup, unless turned off in Settings: a toast when a release newer than this build is out. Offline or refused, it says nothing. */
 export async function checkUpdate() {
@@ -63,7 +63,7 @@ async function checkNow() {
   const url = await invoke<string>("update_url");
   const v = url ? await latestVersion(url) : "";
   if (isNewer(v, __BUILD__.version)) newerToast(v);
-  else say(v ? `Git Krill ${__BUILD__.version} is up to date` : "GitHub did not answer: try again later");
+  else say(v ? `Git Krill ${__BUILD__.version} is up to date` : "GitHub didn't respond. Try again later.");
 }
 
 const state = (ok: boolean, text: string) => h("span", { className: ok ? "set-ok" : "set-bad", textContent: `${ok ? "✓" : "✗"} ${text}` });
@@ -72,12 +72,12 @@ const state = (ok: boolean, text: string) => h("span", { className: ok ? "set-ok
 export function renderSettings() {
   const tools = h("div", {}, ...checking()), global = globalRows();
   $("settings-box").replaceChildren(
-    h("h1", {}, "Settings", h("small", { className: "set-build", textContent: `Build: ${__BUILD__.version} (${__BUILD__.id}), ${dateTimeText(__BUILD__.time)}`, title: "This build: its version, its commit, then when it was built" })),
+    h("h1", {}, "Settings", h("small", { className: "set-build", textContent: `Build: ${__BUILD__.version} (${__BUILD__.id}), ${dateTimeText(__BUILD__.time)}`, title: "This build's version, commit and build time" })),
     h("div", { className: "head" }, "Tool status ", h("button", { className: "set-again", innerHTML: `${svg(ICONS.sync)}Refresh`, title: "Check the tools again", onclick: () => paintTools(tools, true) })),
     tools,
     h("div", { className: "head", textContent: "Background fetch" }),
     ...fetchRows(),
-    h("div", { className: "head" }, "Updates ", h("button", { className: "set-again", innerHTML: `${svg(ICONS.sync)}Check now`, title: "Ask GitHub for the latest release now", onclick: checkNow })),
+    h("div", { className: "head" }, "Updates ", h("button", { className: "set-again", innerHTML: `${svg(ICONS.sync)}Check now`, title: "Check GitHub for the latest release", onclick: checkNow })),
     updateRow(),
     h("div", { className: "head", textContent: "Tabs" }),
     groupRow(),
@@ -108,16 +108,16 @@ async function paintTools(box: HTMLElement, force = false) {
     : !t.lfsSetUp
       ? [state(false, `${version(t.lfs)}, not set up`), note("Run `git lfs install` once")]
       : !t.lfsInUse
-        ? [state(false, version(t.lfs)), note("Installed after Git Krill started: restart it")]
+        ? [state(false, version(t.lfs)), note("Installed after Git Krill started. Restart Git Krill to use it.")]
         : [state(true, version(t.lfs))];
   // winget or Homebrew installs it from here; a Linux package manager needs root
   const install = /Windows|Mac/.test(navigator.userAgent) ? [installButton("gh", "install_gh", () => paintTools(box, true), "set-again")] : [];
   const gh = !t.gh
-    ? [state(false, "Not installed"), ...install, note(`Optional: pull requests, and the server's signature checks. ${t.ghHelp}`)]
+    ? [state(false, "Not installed"), ...install, note(`Optional. Used for pull requests and server-side signature checks. ${t.ghHelp}`)]
     : !t.ghHosts.length
-      ? [state(false, `${version(t.gh)}, signed in nowhere`), note("Run `gh auth login` for each server you push to")]
+      ? [state(false, `${version(t.gh)}, not signed in`), note("Run `gh auth login` for each server you push to")]
       : [state(true, version(t.gh)), note(`signed in to ${t.ghHosts.join(", ")}`)];
-  box.replaceChildren(row("git", ...(t.git ? [state(true, version(t.git))] : [state(false, "Not found: Git Krill needs it"), note(t.gitHelp)])), row("git-lfs", ...lfs), row("gh", ...gh));
+  box.replaceChildren(row("git", ...(t.git ? [state(true, version(t.git))] : [state(false, "Not found. Git Krill requires Git."), note(t.gitHelp)])), row("git-lfs", ...lfs), row("gh", ...gh));
 }
 
 /** Ask the tools, keeping the answer for the Settings page; once at startup too, where a missing git is said at once. */
@@ -141,14 +141,14 @@ function fetchRows() {
   };
   return [
     row("Fetch", h("label", {}, on, " Fetch the remotes of the open repository in the background")),
-    row("Every", every, note("Also when the window or a tab comes back, at most once a minute.")),
+    row("Every", every, note("Also fetches when you return to the window or a tab, at most once a minute.")),
   ];
 }
 
 function updateRow() {
   const on = h("input", { type: "checkbox", checked: store("update-check") !== "off" });
   on.onchange = () => store("update-check", on.checked ? "on" : "off");
-  return row("Check", h("label", {}, on, " At startup, say when a newer release is out"), hint("One request to GitHub per start."));
+  return row("Check", h("label", {}, on, " Check for a newer release at startup"), hint("Sends one request to GitHub each time the app starts."));
 }
 
 function groupRow() {
@@ -157,7 +157,7 @@ function groupRow() {
     store("one-group", one.checked ? "on" : "off");
     if (one.checked) foldToOneGroup();
   };
-  return row("Groups", h("label", {}, one, " One group open at a time: opening one folds the others"));
+  return row("Groups", h("label", {}, one, " Keep one group open at a time: opening a group collapses the others"));
 }
 
 /** The reviewer lists, each with Add reviewer, Delete and its reviewers to take off, then New list. */
@@ -181,7 +181,7 @@ function reviewerListsRow() {
   };
   const paint = (): void => box.replaceChildren(...reviewerLists().map(listBox), smallButton("", ICONS.a, "New list", () => newList(paint)));
   paint();
-  return row("Reviewer lists", box, hint("A pull request's Add asks a whole list in one pick, on its organization's repositories. Add can also save a pull request's reviewers as a list."));
+  return row("Reviewer lists", box, hint("In a pull request on one of the organization's repositories, Add can request a whole list at once. Add can also save the pull request's reviewers as a list."));
 }
 
 // a Settings button: its icon, then its text
@@ -190,7 +190,7 @@ const smallButton = (cls: string, icon: string, text: string, onclick: (e: Mouse
 /** A list's reviewers, each with an × that gives it to `leave`; a dim line when there are none. */
 function peopleOf(logins: string[], leave: (login: string) => void) {
   if (!logins.length) return h("div", { className: "rl-people dim", textContent: "No reviewers yet" });
-  const chip = (login: string) => h("span", { className: "rl-chip" }, login, h("button", { title: `Take ${login} off the list`, innerHTML: svg(ICONS.close), onclick: () => leave(login) }));
+  const chip = (login: string) => h("span", { className: "rl-chip" }, login, h("button", { title: `Remove ${login} from the list`, innerHTML: svg(ICONS.close), onclick: () => leave(login) }));
   return h("div", { className: "rl-people" }, ...logins.map(chip));
 }
 
@@ -215,16 +215,16 @@ async function newList(paint: () => void) {
   };
   org.onchange = forget;
   await busy(Promise.all(hosts.map(async (host) => byHost.set(host, await ownersOf(host, (fresh) => (byHost.set(host, fresh), paintOrgs()))))));
-  if (!owners().length) return say("No organization to pick: gh lists none for the accounts it is signed in with", true);
+  if (!owners().length) return say("gh found no organizations for the accounts it is signed in with", true);
   paintOrgs();
-  const name = h("input", { spellcheck: false, placeholder: "The list's name" });
+  const name = h("input", { spellcheck: false, placeholder: "List name" });
   const owner = () => owners()[Number(org.value)];
   const join = (login: string) => (logins.includes(login) || logins.push(login), paintPeople());
   const add = smallButton("rl-add", ICONS.a, "Add reviewer", (e) => addReviewers(e, { ...owner(), name: name.value.trim() || "the new list" }, logins, join));
   const create = () => {
     const o = owner(), n = name.value.trim();
-    if (!n) return say("The list needs a name", true);
-    if (reviewerLists().some((l) => sameOwner(l, o.host, o.owner) && l.name === n)) return say(`${o.owner}/${n} exists already`, true);
+    if (!n) return say("Enter a name for the list", true);
+    if (reviewerLists().some((l) => sameOwner(l, o.host, o.owner) && l.name === n)) return say(`${o.owner}/${n} already exists`, true);
     setReviewerLists([...reviewerLists(), { ...o, name: n, logins }]);
     hideDialog();
     paint();
@@ -252,23 +252,23 @@ async function addReviewers(e: MouseEvent, l: { host: string; owner: string; nam
 }
 
 function editorRow() {
-  const cmd = h("input", { value: store("editor") ?? "", placeholder: "krill's own editor", spellcheck: false });
+  const cmd = h("input", { value: store("editor") ?? "", placeholder: "krill's built-in editor", spellcheck: false });
   cmd.onchange = () => (store("editor", cmd.value.trim()), say("Editor command saved"));
-  return row("Open in editor", cmd, hint("Left empty, files open in krill's own editor: the WIP's File view. A command such as code -g {file}:{line} opens them elsewhere."));
+  return row("Open in editor", cmd, hint("When empty, files open in krill's built-in editor (the File view of the WIP). Enter a command such as code -g {file}:{line} to open them in another editor."));
 }
 
 function openDirRow() {
-  const dir = h("input", { value: store("open-dir") ?? "", placeholder: "The desktop's choice", spellcheck: false });
+  const dir = h("input", { value: store("open-dir") ?? "", placeholder: "System default", spellcheck: false });
   // the picker wants it absolute
   const save = async (p: string) => (store("open-dir", (dir.value = p.trim().replace(/^~(?=\/|$)/, await homeDir()))), say("Start folder saved"));
   dir.onchange = () => save(dir.value);
   const browse = h("button", { textContent: "Browse…", onclick: () => pickDir("Select start folder").then((p) => void (p && save(p))) });
-  return row("Start folder", h("div", { className: "dlg-row" }, dir, browse), hint("Where Open repository (Ctrl+O), Init and Clone's Browse start."));
+  return row("Start folder", h("div", { className: "dlg-row" }, dir, browse), hint("Open repository (Ctrl+O), Init and the Browse button in Clone start in this folder."));
 }
 
 /** ~/.gitconfig's identity, conflict replay and commit-graph, saved field by field. */
 function globalRows() {
-  const fields = IDENTITY.map(([key, label]) => h("input", { spellcheck: false, required: key !== "user.signingkey", placeholder: key === "user.signingkey" ? "" : `Please fill in your ${label.toLowerCase()}`, onchange: (e: Event) => set(key, (e.target as HTMLInputElement).value.trim()) }));
+  const fields = IDENTITY.map(([key, label]) => h("input", { spellcheck: false, required: key !== "user.signingkey", placeholder: key === "user.signingkey" ? "" : `Enter your ${label.toLowerCase()}`, onchange: (e: Event) => set(key, (e.target as HTMLInputElement).value.trim()) }));
   const sign = h("input", { type: "checkbox", onchange: () => set("commit.gpgsign", sign.checked ? "true" : "") });
   // the replayed files come back staged: the stop is only for a look
   const rerere = h("input", { type: "checkbox", onchange: () => RERERE.forEach((k) => set(k, rerere.checked ? "true" : "")) });
@@ -299,10 +299,10 @@ function globalRows() {
       row(
         "Reuse fixes",
         h("label", {}, rerere, " Reuse recorded resolutions (git rerere)"),
-        hint("A conflict resolved once is resolved alike next time; the rebase still stops there."),
+        hint("When a conflict comes back, git resolves it the way you did before. The rebase still stops there."),
       ),
       // git gc writes it too: this keeps it current between two
-      row("Big repositories", h("label", {}, graph, " Write the commit-graph on each fetch: history loads up to 2× faster")),
+      row("Big repositories", h("label", {}, graph, " Write the commit-graph on each fetch, so history loads up to 2× faster")),
     ],
   };
 }
@@ -313,6 +313,6 @@ export function rerereTip() {
   invoke<string[]>("global_config").then((values) => {
     if (values[4] === "true") return;
     store("rerere-tip", "shown");
-    toast("Tip: reuse your conflict fixes", "Turn on Reuse recorded resolutions in Settings: git then resolves a conflict it met before the way you did.", "info");
+    toast("Tip: reuse your conflict fixes", "Turn on Reuse recorded resolutions in Settings. Git will then resolve a conflict it has seen before the way you did.", "info");
   });
 }

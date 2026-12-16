@@ -117,10 +117,10 @@ function lfsItems(f: Change): MenuItem[] {
 async function untrackLfs(path: string) {
   const patterns = await run<string[]>("lfs_patterns", { path }).catch((e) => void say(String(e), true));
   if (!patterns) return;
-  if (!patterns.length) return say(`No LFS pattern of the top .gitattributes matches ${path}: the one in its folder does`, true);
+  if (!patterns.length) return say(`No LFS pattern in the top-level .gitattributes matches ${path}. The .gitattributes in its folder tracks it.`, true);
   // as git-lfs wrote them: `my[[:space:]]file.png`, `we\[ir\]d.png`
   const list = patterns.map((p) => p.replace(/\[\[:space:\]\]/g, " ").replace(/\\(.)/g, "$1")).join(", ");
-  if (await ask(`Stop tracking ${list} with LFS? Its files then show as changed, to commit as plain git files.`, "Untrack")) gitOp("lfs-untrack", patterns.join("\n"));
+  if (await ask(`Stop tracking ${list} with LFS? The matching files will show as changed, ready to commit as plain git files.`, "Untrack")) gitOp("lfs-untrack", patterns.join("\n"));
 }
 
 /** A path's extension (none for a dotfile) and folder, for the menus acting on all files alike. */
@@ -233,10 +233,10 @@ export function stepPick(down: boolean) {
 // git refuses a whole checkout over one conflict; a submodule has a discard of its own
 // git stash takes no staged rename by path (the old one matches nothing), nor a submodule's checkout
 const stashItem = (files: Change[], label: string): MenuItem => {
-  const why = files.some((f) => f.old || isSubmodule(f.path)) ? "Renamed files and submodules stash with Stash, all at once" : "";
+  const why = files.some((f) => f.old || isSubmodule(f.path)) ? "Renamed files and submodules can't be stashed alone. Use Stash to stash all changes." : "";
   return [label, why ? null : () => gitOp("stash-files", pathArg(files)), why];
 };
-export const cannotDiscard = (files: Change[]) => (files.some((f) => isConflict(f) || isSubmodule(f.path)) ? "Conflicted files and submodules are discarded one at a time" : "");
+export const cannotDiscard = (files: Change[]) => (files.some((f) => isConflict(f) || isSubmodule(f.path)) ? "Discard conflicted files and submodules one at a time" : "");
 
 function pickedMenu(list: WipList, files: Change[]): MenuItem[] {
   const n = plural(files.length, "file"), paths = pathArg(files), why = cannotDiscard(files);
@@ -376,8 +376,8 @@ function fileList(
     const isTree = store("files-view") === "tree";
     const rows = isTree ? tree() : files.slice(0, MAX_ROWS).map((f) => fileRow(f, f.path.slice(0, f.path.lastIndexOf("/") + 1), 0));
     if (!isTree) cut = Math.max(0, files.length - MAX_ROWS);
-    const past = isTree ? "Or fold folders: only the open ones' files are drawn" : "Or browse them in the Tree view: only the open folders' files are drawn";
-    el.replaceChildren(...rows, ...(cut ? [h("div", { className: "files-more", textContent: `${plural(cut, "more file")}: filter to find one`, title: past })] : []));
+    const past = isTree ? "You can also collapse folders. Only files in open folders are shown." : "You can also use the Tree view, which shows only the files in open folders.";
+    el.replaceChildren(...rows, ...(cut ? [h("div", { className: "files-more", textContent: `${plural(cut, "more file")} not shown. Use the filter to find one.`, title: past })] : []));
     if (!isTree) order.splice(0, order.length, ...files);
     markOpenFile();
   };
@@ -430,7 +430,7 @@ export function paintFileOpts() {
   document.querySelectorAll<HTMLElement>(".tree-all").forEach((b) => {
     const what = b.dataset.open ? "Expand all folders" : "Collapse all folders";
     b.classList.toggle("off", view !== "tree");
-    b.title = view === "tree" ? what : `${what}: only in Tree view`;
+    b.title = view === "tree" ? what : `${what} (Tree view only)`;
   });
   // every label in the button, the others invisible: it keeps the widest one's width
   const sort = store("files-sort") ?? "";
@@ -501,14 +501,14 @@ function verdict(hash: string) {
 /** A pill for the commit's signature: grey while the remote server is asked, then what it says. */
 function signBadge(hash: string, sign: string) {
   if (!sign) return [];
-  if (sign === UNSIGNED) return [h("span", { className: "sig unsigned", textContent: "Unsigned", title: "Commit isn't signed" })];
-  const b = h("span", { className: "sig unknown", textContent: "Verifying", title: "Asking the remote server about the commit signature" });
+  if (sign === UNSIGNED) return [h("span", { className: "sig unsigned", textContent: "Unsigned", title: "This commit isn't signed" })];
+  const b = h("span", { className: "sig unknown", textContent: "Verifying", title: "Checking the commit signature with the remote server" });
   const paint = (v: string) => {
     const ok = v.split(" ")[1];
     const [cls, text, title] =
-      ok === "true" ? ["good", "Verified", "Remote server verified the commit signature"]
-      : ok === "false" ? ["warn", "Unverified", "Remote server couldn't verify the commit signature"]
-      : ["unknown", "Not checked", GH_HELP[v] ?? "Remote server couldn't be asked about the commit signature"];
+      ok === "true" ? ["good", "Verified", "The remote server verified the commit signature"]
+      : ok === "false" ? ["warn", "Unverified", "The remote server couldn't verify the commit signature"]
+      : ["unknown", "Not checked", GH_HELP[v] ?? "Couldn't check the commit signature with the remote server"];
     Object.assign(b, { className: `sig ${cls}`, textContent: text, title });
   };
   if (verdicts.has(hash)) verdict(hash).then(paint);
@@ -540,7 +540,7 @@ function reword(c: Commit, msg: string) {
   // in a working set, a branch's commit is made again in place, the merge after it too
   if (onWorkingSet()) return gitOp("reword-into", [c.hash, msg]);
   const range = rewordRange(c);
-  if (!range) return say("Reword: a merge sits between this commit and the checked out one", true);
+  if (!range) return say("Can't reword this commit: there is a merge between it and the checked-out commit", true);
   const steps = [...range].reverse().map((r) => (r.hash === c.hash ? ["pick", r.hash, msg] : ["pick", r.hash]));
   return gitOp("rebase-interactive", [c.parents[0], JSON.stringify(steps)]);
 }
@@ -556,7 +556,7 @@ function editMessage(c: Commit, msg: string) {
   const cancel = () => ((rewording = ""), renderPanel());
   const update = async () => {
     const m = joinMsg(summary.value, desc.value);
-    if (!m) return say("empty commit message", true);
+    if (!m) return say("The commit message is empty", true);
     await reword(c, m);
   };
   summary.oninput = () => countLeft(summary, left);
@@ -749,7 +749,7 @@ async function renderCommitDetails(n: number) {
       const inSet = onWorkingSet() && inHistory(view.c.hash, headHash());
       const after = view.c.subject === WORKING_SET ? undefined : isHead(view.c) || inSet ? [] : rewordRange(view.c)?.slice(0, -1);
       const locked = planOpen(), edit = view.author && after ? () => editMessage(view.c, msg) : null;
-      const tip = after?.length ? `Reword (double-click): rewrites the ${plural(after.length, "commit")} after it too` : "Reword (double-click)";
+      const tip = after?.length ? `Reword (double-click). This also rewrites the ${plural(after.length, "commit")} after it.` : "Reword (double-click)";
       $("commit-msg").classList.remove("editing");
       $("commit-msg").replaceChildren(
         h("div", { id: "commit-summary", textContent: summary }),
@@ -847,7 +847,7 @@ export function commitToMenu(e: MouseEvent) {
   menuUnder(e, [
     ...setBranches.map((x): MenuItem => [`${x}${x === to ? "  ✓" : ""}`, () => pick(x)]),
     null,
-    ["New branch…", () => askName("New branch name", "", (b) => (store(`commit-to-new:${repo}`, b), pick(b))), "A new branch from where the working set's branches start: its first commit joins the working set"],
+    ["New branch…", () => askName("New branch name", "", (b) => (store(`commit-to-new:${repo}`, b), pick(b))), "Create a branch where the working set's branches start. Its first commit adds it to the working set."],
   ]);
 }
 
@@ -869,7 +869,7 @@ export function renderCommitBtn() {
     // git goes on from an edit step only with its changes staged
     const unstaged = opInfo.editing && !left && !!status?.unstaged.length;
     c.classList.toggle("off", committing || left > 0 || unstaged);
-    c.title = left ? `Resolve the ${plural(left, "conflicted file")} first` : unstaged ? "Stage or discard the unstaged changes first" : emptyStep() ? "Nothing left to commit in this step: Continue skips it" : opInfo.editing ? "Amend this commit with the staged changes and the message, then go on with the rebase" : "";
+    c.title = left ? `Resolve the ${plural(left, "conflicted file")} first` : unstaged ? "Stage or discard the unstaged changes first" : emptyStep() ? "This step has nothing left to commit. Continue skips it." : opInfo.editing ? "Amend this commit with the staged changes and message, then continue the rebase" : "";
     $("op-skip").hidden = opInfo.state === "merge" || opInfo.editing;
   }
   b.disabled = committing || !input("summary").value.trim() || (!staged && !amend) || (onSet && !to);

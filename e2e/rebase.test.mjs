@@ -48,7 +48,7 @@ test("an older commit of the branch is reworded in place, the commits after it r
   assert.equal(await k.js(() => document.querySelector("#commit-msg .edit")), null);
   await k.click("#graph .row", "one");
   await k.until(() => document.getElementById("commit-summary")?.textContent === "one");
-  assert.equal(await k.js(() => document.querySelector("#commit-msg .edit").title), "Reword (double-click): rewrites the 2 commits after it too");
+  assert.equal(await k.js(() => document.querySelector("#commit-msg .edit").title), "Reword (double-click). This also rewrites the 2 commits after it.");
   // shown on hover only
   await k.js(() => document.querySelector("#commit-msg .edit").click());
   await k.js(() => (document.querySelector("#commit-msg input.msg-in").value = "TIDE-42 one"));

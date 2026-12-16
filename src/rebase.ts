@@ -59,10 +59,10 @@ export function ontoRange(target: string) {
 
 /** Open the plan replaying `range` onto commit `base`, `onto` its name when it is another branch or commit. */
 export function openRebase(base: string, range: Commit[] | null | undefined, onto = "") {
-  if (opInfo) return say("Interactive rebase: finish or abort the operation in progress first", true);
-  if (range === undefined) return say("Interactive rebase: the commits to replay go past the loaded ones, load more commits first", true);
-  if (!range) return say("Interactive rebase: the commits to replay include a merge", true);
-  if (!range.length) return say("Interactive rebase: nothing to replay, the branch has no commit this one lacks", true);
+  if (opInfo) return say("Finish or abort the operation in progress before starting an interactive rebase", true);
+  if (range === undefined) return say("Not all the commits to replay are loaded. Load more commits first.", true);
+  if (!range) return say("Cannot start the interactive rebase: the commits to replay include a merge", true);
+  if (!range.length) return say("Nothing to rebase: the branch has no commits that this one lacks", true);
   // its rows own the panel: a pull request's page goes
   closePr(false);
   plan = { base, onto, rows: range.map((c) => ({ c, action: "pick", message: "" })), at: 0, repo, head: headHash(), picked: new Set() };
@@ -161,7 +161,7 @@ function paint() {
 function keepBox(r: Row, into: Row) {
   const sha = short(into.c.hash), fixed = into.action === "reword";
   const box = h("input", { type: "checkbox", checked: !r.fixup && !fixed, disabled: fixed, onchange: () => ((r.fixup = !box.checked), paint()) });
-  const title = fixed ? `${sha} is reworded: its new message is used as written` : `${r.fixup ? `Its message is dropped: ${sha} keeps its own` : `Its message is added to ${sha}'s`} — shortcut: M`;
+  const title = fixed ? `${sha} is reworded, so its new message is kept as written` : `${r.fixup ? `This commit's message is dropped and ${sha} keeps its own` : `This commit's message is added to ${sha}'s`} (shortcut: M)`;
   return h("label", { className: "rb-keep", title, onclick: (e: Event) => e.stopPropagation(), ondblclick: (e: Event) => e.stopPropagation() }, box, " message");
 }
 
@@ -241,7 +241,7 @@ function setAction(i: number, action: Action) {
   const left = h("small");
   const update = () => {
     const m = joinMsg(summary.value, desc.value);
-    if (!m) return say("empty commit message", true);
+    if (!m) return say("The commit message is empty", true);
     hideDialog();
     if (!plan) return;
     Object.assign(r, { action: "reword", message: m });
@@ -309,10 +309,10 @@ async function start() {
   // a pull, an undo or a tab switch since: the plan no longer says what the branch holds
   if (repo !== p.repo || headHash() !== p.head) {
     closeRebase();
-    return say("Interactive rebase: the branch moved since the plan was made, open it again", true);
+    return say("The branch moved after the rebase plan was made. Open the interactive rebase again.", true);
   }
   // the message a squash brings is set after its fixup, past the stop: it would replace the one typed there
-  if (rows.some((r, i) => r.action === "squash" && rows[target(i)]?.action === "edit")) return say("A squash folds into a commit marked Edit: pick that commit, or squash after the rebase", true);
+  if (rows.some((r, i) => r.action === "squash" && rows[target(i)]?.action === "edit")) return say("Cannot squash into a commit marked Edit. Pick that commit instead, or squash after the rebase.", true);
   // by hash: a refresh brings new commit objects
   const at = new Map(commits.map((c, k) => [c.hash, k])), index = (r: Row) => at.get(r.c.hash) ?? -1;
   const steps: string[][] = [];

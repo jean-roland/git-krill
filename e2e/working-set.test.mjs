@@ -168,7 +168,7 @@ test("a commit made on the working set from a terminal comes back as staged chan
   writeFileSync(join(dir, "two.txt"), "2\n2b\n2c\n");
   execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@t", "-c", "commit.gpgSign=false", "commit", "-qam", "two from a terminal"], { cwd: dir });
   await f5();
-  await k.click("#toasts button", "Back to staged changes");
+  await k.click("#toasts button", "Turn back into staged changes");
   await eventually(() => git("rev-parse", "HEAD") === set);
   assert.equal(git("status", "--porcelain"), "M  two.txt");
   await k.until(() => document.getElementById("summary").value === "two from a terminal");

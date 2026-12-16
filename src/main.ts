@@ -135,7 +135,7 @@ $("op-continue").onclick = () => {
   commitOp("continue", keep ? "" : msg);
 };
 $("op-skip").onclick = () => commitOp("skip");
-$("op-abort").onclick = () => ask(`Abort the ${opInfo?.state}? What it did so far is dropped.`, "Abort").then((ok) => ok && gitOp("abort"));
+$("op-abort").onclick = () => ask(`Abort the ${opInfo?.state}? Everything it did so far will be undone.`, "Abort").then((ok) => ok && gitOp("abort"));
 $("opstate").onclick = () => {
   selection.stash = null;
   selection.hashes = [(selection.anchor = "WIP")];
@@ -400,7 +400,7 @@ $("settings-btn").onclick = $("settings-home").onclick = openSettings;
 $("m-sync").classList.toggle("on", store("merge-sync") !== "off");
 $("m-sync").onclick = () => store("merge-sync", $("m-sync").classList.toggle("on") ? "on" : "off");
 $("init-repo").onclick = async () => {
-  const p = await pickDir("Select folder to init");
+  const p = await pickDir("Select a folder for the new repository");
   if (!p) return;
   try {
     await invoke("init", { path: p });
@@ -519,7 +519,7 @@ restored.then(checkUpdate, () => {});
 // the last run ended on a panic: what it said, once, to copy into a report
 invoke<string>("last_crash").then((text) => {
   if (!text) return;
-  const t = toast("Git Krill closed on an error last time", `${text}\nCopy it into your report.`, "err");
+  const t = toast("Git Krill closed unexpectedly last time", `${text}\nCopy it into a bug report.`, "err");
   t.el.querySelector(".t-body")!.append(h("div", { className: "t-actions" }, h("button", { textContent: "Copy", onclick: () => copy(text) })));
 }, () => {});
 // once a run, as soon as it starts: git missing is said before any repository fails on it

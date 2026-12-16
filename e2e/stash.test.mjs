@@ -43,7 +43,7 @@ test("a Stash mode picked from the caret stashes nothing; asking a message first
   await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   await k.until(() => document.querySelector('#unstaged .file[data-path="tide.txt"]'));
   await k.click("#stash-mode");
-  await k.click("#menu button", "Stash, asking a message first");
+  await k.click("#menu button", "Stash (ask for a message first)");
   await k.settle();
   assert.equal(await k.js(() => document.getElementById("dialog").hidden), true);
   await k.click("#stash");
@@ -61,8 +61,8 @@ test("a Stash mode picked from the caret stashes nothing; asking a message first
   await k.until(() => !document.getElementById("dialog").hidden);
   await k.keys("\uE00C");
   await k.menu("#stash");
-  await k.click("#menu button", "Stash, at once");
-  await k.until(() => document.getElementById("stash").title === "Stash all changes, at once");
+  await k.click("#menu button", "Stash (right away)");
+  await k.until(() => document.getElementById("stash").title === "Stash all changes (right away)");
   assert.equal(await k.js(() => document.getElementById("dialog").hidden), true);
 });
 

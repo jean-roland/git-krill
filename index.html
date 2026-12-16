@@ -54,7 +54,7 @@
                 <button id="open-repo" class="tinted" title="Ctrl+O"><svg data-icon="folderOpen"></svg>Open repository…</button>
                 <button id="clone-btn" class="tinted" title="Ctrl+N"><svg data-icon="globe"></svg>Clone repository…</button>
                 <button id="init-repo" class="tinted" title="Ctrl+I"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5zM12 11v6M9 14h6"/></svg>Init repository…</button>
-                <button id="guide-home" title="The getting started guide, in the browser"><svg data-icon="info"></svg>Getting started</button>
+                <button id="guide-home" title="Open the getting started guide in the browser"><svg data-icon="info"></svg>Getting started</button>
                 <button id="settings-home" title="Settings"><svg data-icon="settings"></svg></button>
               </div>
               <div class="head">Recent</div>
@@ -63,7 +63,7 @@
           </div>
           <div id="settings" hidden><div class="home-box" id="settings-box"></div></div>
           <div id="find" hidden>
-            <input id="find-q" placeholder="Search commits: message, author, branch, hash" spellcheck="false" />
+            <input id="find-q" placeholder="Search commits by message, author, branch or hash" spellcheck="false" />
             <small id="find-n"></small>
             <button class="icon" id="find-prev" title="Previous (Shift+Enter)"><svg data-icon="up"></svg></button>
             <button class="icon" id="find-next" title="Next (Enter)"><svg data-icon="down"></svg></button>
@@ -77,11 +77,11 @@
           <div id="pr" hidden>
             <div class="bar">
               <span id="pr-title"></span>
-              <button class="icon" id="pr-refresh" title="Refresh the pull request: checks, description and threads"><svg data-icon="sync"></svg></button>
+              <button class="icon" id="pr-refresh" title="Refresh the pull request's checks, description and threads"><svg data-icon="sync"></svg></button>
               <button class="icon" id="pr-graph"><svg data-icon="locate"></svg></button>
-              <button id="pr-comment" title="Comment on the pull request: the box at the page's end"><svg data-icon="comment"></svg>Comment</button>
-              <button id="pr-checkout" title="Check out its branch"><svg data-icon="check"></svg>Checkout</button>
-              <button id="pr-web" title="Open it in the browser"><svg data-icon="external"></svg>Open in browser</button>
+              <button id="pr-comment" title="Comment on the pull request in the box at the end of the page"><svg data-icon="comment"></svg>Comment</button>
+              <button id="pr-checkout" title="Check out the pull request's branch"><svg data-icon="check"></svg>Checkout</button>
+              <button id="pr-web" title="Open the pull request in the browser"><svg data-icon="external"></svg>Open in browser</button>
               <button class="icon" id="pr-close" title="Close (Esc)"><svg data-icon="close"></svg></button>
             </div>
             <div id="pr-page"></div>
@@ -91,20 +91,20 @@
             <div id="rebase-rows"></div>
             <div class="foot">
               <small><b>P</b> pick · <b>R</b> reword · <b>E</b> edit · <b>S</b> squash · <b>D</b> drop · <b>Drag</b> or <b>Ctrl+↑ ↓</b> move · <b>Ctrl/Shift+click</b> multi‑select</small>
-              <button id="rebase-reset" title="Pick every commit back in its place"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5"/></svg>Reset</button><button id="rebase-cancel" class="bad"><svg data-icon="close"></svg>Cancel</button><button id="rebase-start" class="primary"><svg data-icon="check"></svg>Start rebase</button>
+              <button id="rebase-reset" title="Set every commit back to pick, in its original order"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5"/></svg>Reset</button><button id="rebase-cancel" class="bad"><svg data-icon="close"></svg>Cancel</button><button id="rebase-start" class="primary"><svg data-icon="check"></svg>Start rebase</button>
             </div>
           </div>
           <div id="diff" hidden>
             <div class="bar">
               <button class="icon fold-sidebar" id="fold-sidebar" title="Fold the sidebar while a file is open (Ctrl+B)"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16"/></svg></button>
               <span id="diff-path"></span>
-              <span class="edit-tag" id="diff-editable" title="Type in the working tree file to change it, then Save" hidden><svg data-icon="m"></svg>Editable</span>
+              <span class="edit-tag" id="diff-editable" title="Edit the working tree file here, then click Save" hidden><svg data-icon="m"></svg>Editable</span>
               <button id="diff-also" title="This staged file also has unstaged changes" hidden>Show unstaged changes</button>
               <button id="diff-save" class="primary" title="Write your edits to the working tree file" hidden disabled><svg data-icon="save"></svg>Save</button>
               <button class="icon" id="zoom"><svg data-icon="zoomIn"></svg><span id="zoom-n"></span></button>
               <button class="icon" id="wrap" title="Word wrap (Alt+Z)"><svg data-icon="wrap"></svg></button>
               <span class="seg" id="diff-view">
-                <button data-dview="file" title="The file alone, without its changes (Alt+F)"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg>File</button><button data-dview="diff"><svg viewBox="0 0 24 24"><path d="M12 4v16M5 7h4M7 5v4M15 17h4"/></svg>Diff</button>
+                <button data-dview="file" title="Show the file without its changes (Alt+F)"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg>File</button><button data-dview="diff"><svg viewBox="0 0 24 24"><path d="M12 4v16M5 7h4M7 5v4M15 17h4"/></svg>Diff</button>
               </span>
               <button class="icon" id="prev-change" title="Previous change (P)"><svg data-icon="up"></svg></button>
               <button class="icon" id="next-change" title="Next change (N)"><svg data-icon="down"></svg></button>
@@ -112,9 +112,9 @@
                 <button data-mode="hunk" title="Changed hunks only (Alt+H)"><svg viewBox="0 0 24 24"><path d="M3 3.75h18M3 8.25h12M3 15.75h18M3 20.25h12"/></svg></button><button data-mode="inline" title="Whole file, one column (Alt+I)"><svg viewBox="0 0 24 24"><path d="M3 3.75h18M3 9.75h18M3 15.75h18M3 21.75h18"/></svg></button><button data-mode="split" title="Whole file, side by side (Alt+S)"><svg viewBox="0 0 24 24"><path d="M2.25 3.75h19.5v16.5H2.25zM12.75 3.75v16.5"/></svg></button>
               </span>
               <span class="seg" id="svg-view" hidden>
-                <button data-svg="text" title="Display SVG as text"><span>Text</span><svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h4"/></svg></button><button data-svg="image" title="Display SVG as image"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6"/></svg><span>Image</span></button>
+                <button data-svg="text" title="Display SVG as text"><span>Text</span><svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h4"/></svg></button><button data-svg="image" title="Display SVG as an image"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6"/></svg><span>Image</span></button>
               </span>
-              <button id="diff-history" title="Open this file's history: every commit that changed it, with blame"><svg viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2"/></svg>History</button>
+              <button id="diff-history" title="Show every commit that changed this file, with blame"><svg viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2"/></svg>History</button>
               <button id="diff-open" title="Open this version in its default program"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>Open</button>
               <button class="icon" id="diff-close" title="Close (Esc)"><svg data-icon="close"></svg></button>
             </div>
@@ -129,7 +129,7 @@
               <span id="hist-path"></span>
               <span class="hist-mid">
                 <span class="seg">
-                  <button data-hview="file" title="The file as of the commit"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg>File</button><button data-hview="diff" title="The commit's changes to the file"><svg viewBox="0 0 24 24"><path d="M12 4v16M5 7h4M7 5v4M15 17h4"/></svg>Diff</button>
+                  <button data-hview="file" title="Show the file as of this commit"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg>File</button><button data-hview="diff" title="Show the commit's changes to the file"><svg viewBox="0 0 24 24"><path d="M12 4v16M5 7h4M7 5v4M15 17h4"/></svg>Diff</button>
                 </span>
                 <button id="hist-blame" class="toggle"><svg viewBox="0 0 24 24"><path d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/></svg>Blame</button>
               </span>
@@ -160,8 +160,8 @@
             </div>
             <div id="m-out" class="m-ed"></div>
             <div class="foot">
-              <button id="m-reset" title="Drop the picks and edits"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5"/></svg>Reset</button>
-              <button id="m-save" class="primary" title="Write the output and mark the file resolved (Ctrl+S)"><svg data-icon="save"></svg>Save</button>
+              <button id="m-reset" title="Clear all picks and edits"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5"/></svg>Reset</button>
+              <button id="m-save" class="primary" title="Save the output and mark the file as resolved (Ctrl+S)"><svg data-icon="save"></svg>Save</button>
             </div>
           </div>
         </div>
@@ -176,14 +176,14 @@
             <button id="discard-all" title="Discard all changes"><svg data-icon="trash"></svg><span id="discard-n"></span></button>
             <span id="wip-title"></span>
           </div>
-          <div class="files-opts"><span class="files-opts-left"><button class="sort" title="Sort the files"></button><button class="tree-all" data-open="1" title="Expand all folders"><svg viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg></button><button class="tree-all" data-open="" title="Collapse all folders"><svg viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></svg></button></span><span class="seg"><button data-files="path" title="One row per file, folders in front"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Path</button><button data-files="tree" title="Files under their folders"><svg viewBox="0 0 24 24"><path d="M4 5h8M7 5v13a1 1 0 0 0 1 1h9M7 12h10"/></svg>Tree</button></span><button class="toggle all-files" title="List every file of the repository, not only the changed ones"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>All files</button><input class="file-filter" placeholder="Filter files" title="Paths holding this text; several, separated by commas; with * or ?, whole names: *.c, crypto*, src/*.h" spellcheck="false" /></div>
+          <div class="files-opts"><span class="files-opts-left"><button class="sort" title="Sort the files"></button><button class="tree-all" data-open="1" title="Expand all folders"><svg viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg></button><button class="tree-all" data-open="" title="Collapse all folders"><svg viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></svg></button></span><span class="seg"><button data-files="path" title="One row per file, with its full path"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Path</button><button data-files="tree" title="Files under their folders"><svg viewBox="0 0 24 24"><path d="M4 5h8M7 5v13a1 1 0 0 0 1 1h9M7 12h10"/></svg>Tree</button></span><button class="toggle all-files" title="List every file of the repository, not only the changed ones"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>All files</button><input class="file-filter" placeholder="Filter files" title="Show paths that contain this text. Separate several filters with commas. With * or ?, a filter matches whole names, like *.c, crypto*, src/*.h" spellcheck="false" /></div>
           <div class="head"><span id="unstaged-label">Unstaged Files</span> <span id="unstaged-n"></span><button id="stage-all" class="good">Stage all changes</button></div>
           <div id="unstaged" class="files"></div>
           <div id="files-grip" title="Drag to resize, double-click to reset"></div>
           <div class="head"><span id="staged-label">Staged Files</span> <span id="staged-n"></span><button id="unstage-all" class="bad">Unstage all changes</button></div>
           <div id="staged" class="files"></div>
           <div id="commit-box">
-            <div class="commit-box-head">Commit<button id="commit-to" class="toggle" title="The branch the commit goes to: the branches stacked on it, and the working set, take it too" hidden></button><button id="amend" class="toggle" title="Rewrite the previous commit with the staged changes and this message"><svg data-icon="m"></svg>Amend</button></div>
+            <div class="commit-box-head">Commit<button id="commit-to" class="toggle" title="The branch this commit goes to. The branches stacked on it and the working set get it too." hidden></button><button id="amend" class="toggle" title="Rewrite the previous commit with the staged changes and this message"><svg data-icon="m"></svg>Amend</button></div>
             <div class="summary"><input id="summary" class="msg-in" placeholder="Summary" spellcheck="true" /><small id="summary-n"></small></div>
             <textarea id="desc" class="msg-in" placeholder="Description" spellcheck="true"></textarea>
             <button id="commit-btn" class="primary"></button>
@@ -196,7 +196,7 @@
           <div id="commit-grip" title="Drag to resize, double-click to reset"></div>
           <div id="commit-author"></div>
           <div id="commit-stats" class="panel-title"></div>
-          <div class="files-opts"><span class="files-opts-left"><button class="sort" title="Sort the files"></button><button class="tree-all" data-open="1" title="Expand all folders"><svg viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg></button><button class="tree-all" data-open="" title="Collapse all folders"><svg viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></svg></button></span><span class="seg"><button data-files="path" title="One row per file, folders in front"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Path</button><button data-files="tree" title="Files under their folders"><svg viewBox="0 0 24 24"><path d="M4 5h8M7 5v13a1 1 0 0 0 1 1h9M7 12h10"/></svg>Tree</button></span><button class="toggle all-files" title="List every file of the commit, not only the changed ones"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>All files</button><input class="file-filter" placeholder="Filter files" title="Paths holding this text; several, separated by commas; with * or ?, whole names: *.c, crypto*, src/*.h" spellcheck="false" /></div>
+          <div class="files-opts"><span class="files-opts-left"><button class="sort" title="Sort the files"></button><button class="tree-all" data-open="1" title="Expand all folders"><svg viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg></button><button class="tree-all" data-open="" title="Collapse all folders"><svg viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></svg></button></span><span class="seg"><button data-files="path" title="One row per file, with its full path"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Path</button><button data-files="tree" title="Files under their folders"><svg viewBox="0 0 24 24"><path d="M4 5h8M7 5v13a1 1 0 0 0 1 1h9M7 12h10"/></svg>Tree</button></span><button class="toggle all-files" title="List every file of the commit, not only the changed ones"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>All files</button><input class="file-filter" placeholder="Filter files" title="Show paths that contain this text. Separate several filters with commas. With * or ?, a filter matches whole names, like *.c, crypto*, src/*.h" spellcheck="false" /></div>
           <div id="commit-files" class="files"></div>
         </div>
       </aside>
@@ -208,7 +208,7 @@
       <span id="zoom-at"></span>
       <button class="icon" id="zoom-out" title="Zoom out (Ctrl+-)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
       <button class="icon" id="zoom-in" title="Zoom in (Ctrl+=)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-      <button id="zoom-reset" title="Back to 100% (Ctrl+0)">Reset</button>
+      <button id="zoom-reset" title="Reset to 100% (Ctrl+0)">Reset</button>
     </div>
     <div id="banner" hidden></div>
     <div id="dialog" hidden></div>

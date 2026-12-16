@@ -26,10 +26,10 @@ type Inline = Note & { in_reply_to_id?: number; pull_request_review_id: number; 
 
 const FIELDS = "number,title,body,author,createdAt,url,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,statusCheckRollup,assignees,reviewRequests";
 const HELP: Record<string, string> = {
-  "gh-missing": "Install the GitHub CLI (gh) for pull requests",
-  "gh-auth": "Sign in to the GitHub CLI (gh auth login) for pull requests",
-  "no-remote": "No remote to ask for pull requests",
-  "no-github": "Pull requests come from GitHub remotes",
+  "gh-missing": "Install the GitHub CLI (gh) to use pull requests",
+  "gh-auth": "Sign in to the GitHub CLI (gh auth login) to use pull requests",
+  "no-remote": "No remote to get pull requests from",
+  "no-github": "Pull requests need a GitHub remote",
   loading: "Asking gh for pull requests",
 };
 
@@ -172,7 +172,7 @@ export function baseItems(pick: (base: string) => void): MenuItem[] {
   const item = (label: string, base: string): MenuItem => [`${label} (${intoBase(mine, base).length})${base === now ? "  ✓" : ""}`, () => pick(base)];
   // the filtered branch listed even once its last pull request is gone, ticked
   const bases = [...new Set(p.list.map((pr) => pr.baseRefName)).add(now)].filter(Boolean).sort();
-  return [{ title: "Target branch", icon: ICONS.branch }, item("Every branch", ""), null, ...bases.map((b) => item(b, b))];
+  return [{ title: "Target branch", icon: ICONS.branch }, item("All branches", ""), null, ...bases.map((b) => item(b, b))];
 }
 
 /** The count on the sidebar's Pull requests header, of the ones it lists; null while gh is asked. */
@@ -228,8 +228,8 @@ let carried = false;
 function checkoutWhy(pr: Pr): [boolean, string, string | undefined] {
   const own = ownBranch(pr), wt = own && worktreeOf(pr.headRefName);
   // checked out in a linked worktree: still worth its icon
-  if (own && pr.headRefName === status?.branch) return refs.worktrees.indexOf(thisWorktree()) > 0 ? [true, `${pr.headRefName} is checked out already, in this worktree`, ICONS.worktree] : [true, `${pr.headRefName} is checked out already`, undefined];
-  return wt ? [false, `${pr.headRefName} is checked out in the worktree ${wt.path}: this opens it`, ICONS.worktree] : [false, `Check out ${pr.headRefName}`, undefined];
+  if (own && pr.headRefName === status?.branch) return refs.worktrees.indexOf(thisWorktree()) > 0 ? [true, `${pr.headRefName} is already checked out in this worktree`, ICONS.worktree] : [true, `${pr.headRefName} is already checked out`, undefined];
+  return wt ? [false, `Open the worktree ${wt.path}, where ${pr.headRefName} is checked out`, ICONS.worktree] : [false, `Check out ${pr.headRefName}`, undefined];
 }
 
 function prMenu(pr: Pr): MenuItem[] {
@@ -264,7 +264,7 @@ export function prItems(name: string, remote: boolean, hash: string): MenuItem[]
   const repoWhy = !p ? HELP.loading : p.why ? (HELP[p.why] ?? p.why) : "";
   if (remote) return [["Create pull request…", repoWhy ? null : () => createPr(`refs/remotes/${name}`), repoWhy]];
   // the current branch is pushed on the way: another one would need its own checkout
-  const why = repoWhy || (pushed(name) || name === status?.branch ? "" : "Check it out and push it first");
+  const why = repoWhy || (pushed(name) || name === status?.branch ? "" : "Check out and push this branch first");
   return [["Create pull request…", why ? null : () => createPr(`refs/heads/${name}`), why]];
 }
 
@@ -272,7 +272,7 @@ export function prItems(name: string, remote: boolean, hash: string): MenuItem[]
 export function newPr() {
   const b = status?.branch, item = b ? prItems(b, false, findRef(`refs/heads/${b}`)?.hash ?? "")[0] : null;
   if (Array.isArray(item) && typeof item[1] === "function") return item[1]();
-  toast("No pull request to create", Array.isArray(item) ? (item[2] ?? "") : "Check out a branch first.", "info");
+  toast("Cannot create a pull request", Array.isArray(item) ? (item[2] ?? "") : "Check out a branch first.", "info");
 }
 
 /** Whether local `branch` is where it pushes, all of it: on its upstream, or on its push destination where that is another, as for a repo tool's branch following main. */
@@ -316,7 +316,7 @@ function createPr(ref: string) {
       toast(`Created pull request #${url.match(/\/pull\/(\d+)/)?.[1] ?? ""}`, url, "info");
       loadPrs(true);
     } catch (e) {
-      toast("Create pull request failed", HELP[String(e)] ?? String(e), "err");
+      toast("Could not create the pull request", HELP[String(e)] ?? String(e), "err");
     }
   };
   dialog(
@@ -425,7 +425,7 @@ export async function openPr(pr: Pr, again = false) {
   const files = info
     .then((info) => run<string>("pr_base", { remote: p.remote, number: pr.number, head: pr.headRefOid, base: pr.baseRefName, baseSha: info?.base?.sha ?? null }))
     .catch((e) => {
-      if (onShow === pr) toast(`Files of #${pr.number} not found`, String(e), "err");
+      if (onShow === pr) toast(`Could not find the files of #${pr.number}`, String(e), "err");
       return null;
     });
   // a page that failed is not kept for the next open
@@ -473,7 +473,7 @@ export function paintPrBar() {
   Object.assign(b, { disabled: here, title: why });
   // a fork's head may be in no loaded branch
   const shown = commits.some((c) => c.hash === pr.headRefOid);
-  Object.assign($("pr-graph"), { disabled: !shown, title: shown ? "Show its last commit in the graph" : "Its last commit is in no branch here: check it out first" });
+  Object.assign($("pr-graph"), { disabled: !shown, title: shown ? "Show the pull request's last commit in the graph" : "The pull request's last commit is not on any branch here. Check it out first." });
 }
 
 /** Back to the graph; `paint` the panel's own pick again. */
@@ -485,7 +485,7 @@ export function closePr(paint = true) {
   if (paint) renderPanel();
 }
 
-const VERBS: Record<string, [string, string]> = { APPROVED: ["approved", "good"], CHANGES_REQUESTED: ["requested changes", "bad"], DISMISSED: ["reviewed (dismissed)", ""], PENDING: ["started a review, not submitted yet", ""] };
+const VERBS: Record<string, [string, string]> = { APPROVED: ["approved", "good"], CHANGES_REQUESTED: ["requested changes", "bad"], DISMISSED: ["reviewed (dismissed)", ""], PENDING: ["started a review but has not submitted it yet", ""] };
 const MARKS: Record<string, string> = { pass: "✓", fail: "✗", wait: "●", skip: "–" };
 const STACK_QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { stack { number baseRefName entries(first: 50) { nodes { position pullRequest { number title url headRefName state mergeStateStatus reviewDecision } } } } } } }`;
 // what a blocked pull request still waits for, when its review says
@@ -558,9 +558,9 @@ function stackCard(pr: Pr, stack: Stack | null) {
   const waiting = entries.filter(({ p, ready }) => p.state === "OPEN" && ready[1] !== "pass").map(({ p }) => `#${p.number}`);
   const sum = waiting.length
     ? `<div class="st-sum fail"><span class="mark"></span><div><b>Unable to merge as a stack</b><div class="dim">${waiting.join(", ")} not ready</div></div></div>`
-    : `<div class="st-sum pass"><span class="mark"></span><div><b>Ready to merge as a stack</b><div class="dim">Every pull request in it can be merged</div></div></div>`;
-  const unstack = `<a class="act" data-act="unstack" data-arg="${stack.number}" title="Takes every pull request not merged yet out of the stack">Unstack all</a>`;
-  const merge = `<a class="act" data-act="merge" data-arg="${stackUpTo(stack, 0).join(",")}" title="Merges every pull request of the stack, bottom first">Merge stack…</a>`;
+    : `<div class="st-sum pass"><span class="mark"></span><div><b>Ready to merge as a stack</b><div class="dim">Every pull request in the stack can be merged</div></div></div>`;
+  const unstack = `<a class="act" data-act="unstack" data-arg="${stack.number}" title="Removes every unmerged pull request from the stack">Unstack all</a>`;
+  const merge = `<a class="act" data-act="merge" data-arg="${stackUpTo(stack, 0).join(",")}" title="Merges every pull request in the stack, starting from the bottom">Merge stack…</a>`;
   return `<div class="card stack">${sum}<div class="st-head">Stack #${stack.number} ${merge} ${unstack}</div><ul>${rows.join("")}<li class="base"><span class="mark">○</span><code>${esc(stack.baseRefName)}</code></li></ul></div>`;
 }
 
@@ -568,10 +568,10 @@ function stackCard(pr: Pr, stack: Stack | null) {
 const MERGE_STATES: Record<string, [string, string]> = {
   clean: ["Ready to merge", "pass"],
   has_hooks: ["Ready to merge", "pass"],
-  unstable: ["Checks failing or still running", "wait"],
-  behind: ["Behind its base branch", "wait"],
-  blocked: ["Blocked: the branch's rules ask for a review or a check it lacks", "fail"],
-  dirty: ["Conflicts with its base branch", "fail"],
+  unstable: ["Some checks failed or are still running", "wait"],
+  behind: ["This branch is behind the base branch", "wait"],
+  blocked: ["Merging is blocked: a required review or check is missing", "fail"],
+  dirty: ["This branch has conflicts with the base branch", "fail"],
 };
 
 /** The open pull requests of `stack`, bottom first, up to `number` (all of them for 0): the ones merging `number` merges too. */
@@ -582,7 +582,7 @@ function stackUpTo(stack: Stack, number: number) {
 
 /** The card that merges or closes `pr`, under what the server says of its `mergeState`; a draft merges once ready, a stacked one with the ones under it. */
 function mergeCard(pr: Pr, mergeState: string, stack: Stack | null) {
-  const [words, cls] = pr.isDraft ? ["A draft: Ready for review first, to merge it", "wait"] : (MERGE_STATES[mergeState] ?? ["", ""]);
+  const [words, cls] = pr.isDraft ? ["This pull request is a draft. Mark it ready for review to merge it.", "wait"] : (MERGE_STATES[mergeState] ?? ["", ""]);
   let merge = `<a class="act button primary" data-act="merge" data-arg="${stack ? stackUpTo(stack, pr.number).join(",") : ""}">Merge…</a>`;
   if (pr.isDraft) merge = "";
   // GitHub refuses it: greyed, the reason as its tooltip too
@@ -616,7 +616,7 @@ const MERGE_WAIT_MS = 120_000;
 /** `pr` of GitHub repository `slug` merged once said how, the way and the button picked last in this repository first, with `stacked`, the open pull requests of its stack up to it (bottom first; none for a pull request in no stack); their branches on the server deleted too if asked, not a fork's. */
 async function mergePr(slug: string, pr: Pr, stacked: number[]) {
   const allowed = await busy(mergeMethodsOf(slug));
-  if (!allowed.length) return say("This repository allows no merge method", true);
+  if (!allowed.length) return say("This repository does not allow any merge method", true);
   const last = store(`merge-method:${slug}`) ?? "", pick = allowed.includes(last) ? last : allowed[0];
   const list = pulls.get(repo)?.list ?? [];
   const merging = stacked.length ? stacked.map((n) => list.find((p) => p.number === n)).filter((p): p is Pr => !!p) : [pr];
@@ -630,18 +630,18 @@ async function mergePr(slug: string, pr: Pr, stacked: number[]) {
       if (stacked.length) status = await busy(mergeStack(slug, pr.number, method));
       else await ghApi(slug, "PUT", `pulls/${pr.number}/merge`, ["-f", `merge_method=${method}`]);
     } catch (e) {
-      return toast(`${names} not merged`, HELP[String(e)] ?? String(e), "err");
+      return toast(`Could not merge ${names}`, HELP[String(e)] ?? String(e), "err");
     }
     // a merge queue merges them later: their branches stay until then
-    if (status === "enqueued") return toast(`${names} queued to merge`, "", "info"), leaveMerged(slug, merging);
+    if (status === "enqueued") return toast(`Added ${names} to the merge queue`, "", "info"), leaveMerged(slug, merging);
     const kept = dropBranches ? await dropMergedBranches(slug, merging.filter((p) => !p.isCrossRepository).reverse(), list.filter((p) => !merging.includes(p)), into) : [];
-    toast(`Merged ${names}`, kept.length ? `Still on the server: ${kept.join("\n")}` : "", kept.length ? "err" : "info");
+    toast(`Merged ${names}`, kept.length ? `These branches are still on the server:\n${kept.join("\n")}` : "", kept.length ? "err" : "info");
     leaveMerged(slug, merging);
   };
   const ways = MERGE_METHODS.filter(([m]) => allowed.includes(m)), several = merging.length > 1;
-  const title = `Merge ${names} into ${into}${several ? `\nThe stack up to #${pr.number} merges as one` : ""}`;
+  const title = `Merge ${names} into ${into}${several ? `\nThis merges the whole stack up to #${pr.number}` : ""}`;
   type Button = [string, (v: string[]) => unknown];
-  const keep: Button = ["Merge", (v) => merge(v, false)], drop: Button = [several ? "Merge, delete branches" : "Merge, delete branch", (v) => merge(v, true)];
+  const keep: Button = ["Merge", (v) => merge(v, false)], drop: Button = [several ? "Merge and delete branches" : "Merge and delete branch", (v) => merge(v, true)];
   // the button picked last is Enter's
   const [main, ...others] = pr.isCrossRepository ? [keep] : store(`merge-drop:${slug}`) ? [drop, keep] : [keep, drop];
   dialog(title, [["Method", pick, "select", ways]], main[0], main[1], others);
@@ -655,7 +655,7 @@ async function dropMergedBranches(slug: string, merged: Pr[], open: Pr[], into: 
     const on = open.filter((x) => x.baseRefName === p.headRefName);
     const moved = await Promise.all(on.map((x) => ghApi(slug, "PATCH", `pulls/${x.number}`, ["-f", `base=${into}`]).then(() => true, () => false)));
     if (moved.includes(false)) {
-      kept.push(`${p.headRefName}: a pull request on it did not move to ${into}`);
+      kept.push(`${p.headRefName}: a pull request based on it could not be moved to ${into}`);
       continue;
     }
     // each part on its own in the path: a # or a ? in a branch name would cut it
@@ -676,7 +676,7 @@ async function mergeStack(slug: string, top: number, method: string) {
     got = JSON.parse(await ghApi(slug, "GET", `pulls/${top}/merge-async/${uuid}`, STACKS_API)) as Merge;
   }
   if (got.status === "failed") throw new Error(got.details?.message ?? "GitHub could not merge it");
-  if (got.status === "pending") throw new Error("GitHub is still merging it: refresh the page in a moment");
+  if (got.status === "pending") throw new Error("GitHub is still merging it. Refresh the page in a moment.");
   return got.status;
 }
 
@@ -686,7 +686,7 @@ async function closePrOnServer(slug: string, pr: Pr) {
   try {
     await ghApi(slug, "PATCH", `pulls/${pr.number}`, ["-f", "state=closed"]);
   } catch (e) {
-    return toast(`#${pr.number} not closed`, HELP[String(e)] ?? String(e), "err");
+    return toast(`Could not close #${pr.number}`, HELP[String(e)] ?? String(e), "err");
   }
   toast(`Closed #${pr.number}`, "", "info");
   leaveMerged(slug, [pr]);
@@ -703,7 +703,7 @@ function leaveMerged(slug: string, gone: Pr[]) {
 function stackOnCard(stack: Stack | null, under: Pr[]) {
   if (stack || !under.length) return "";
   const top = under[under.length - 1], names = under.map((p) => `#${p.number}`).join(", ");
-  return `<div class="card stack-on"><div class="who">Its branch is on ${names} <a class="act" data-act="stack" data-arg="${under.map((p) => p.number).join(",")}">Stack it on #${top.number}</a></div></div>`;
+  return `<div class="card stack-on"><div class="who">This branch is based on ${names} <a class="act" data-act="stack" data-arg="${under.map((p) => p.number).join(",")}">Stack it on #${top.number}</a></div></div>`;
 }
 
 /** The open pull requests of this repository whose branch `pr`'s is built on, bottom first, but those the default branch has: a stack of it would sit on them. */
@@ -752,7 +752,7 @@ function reviewersCard(pr: Pr, reviews: Review[], bots: string[], me: string) {
   const rows = [
     ...asked.map((r) =>
       r.login
-        ? `<li><b>${esc(r.login)}</b> <span class="dim">review requested</span> <a class="act" data-act="unrequest" data-arg="${esc(r.login)}" title="No longer ask ${esc(r.login)}">×</a></li>`
+        ? `<li><b>${esc(r.login)}</b> <span class="dim">review requested</span> <a class="act" data-act="unrequest" data-arg="${esc(r.login)}" title="Remove the review request for ${esc(r.login)}">×</a></li>`
         : `<li><b>${esc(r.name ?? "")}</b> <span class="dim">team, review requested</span></li>`,
     ),
     // GitHub takes no request off a bot: no ×
@@ -845,7 +845,7 @@ async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, un
   items.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return [
     `<h1>${esc(pr.title)} <span class="dim">#${pr.number}</span></h1>`,
-    `<p><span class="state${pr.isDraft ? " draft" : ""}">${pr.isDraft ? "Draft" : "Open"}</span> ${who(pr.author)} wants to merge into <code>${esc(pr.baseRefName)}</code> <a class="act" data-act="base" title="Another branch to merge into">Edit</a> from <code>${esc(pr.headRefName)}</code> · ${pr.isDraft ? '<a class="act" data-act="ready">Ready for review</a>' : '<a class="act" data-act="draft">Convert to draft</a>'}</p>`,
+    `<p><span class="state${pr.isDraft ? " draft" : ""}">${pr.isDraft ? "Draft" : "Open"}</span> ${who(pr.author)} wants to merge into <code>${esc(pr.baseRefName)}</code> <a class="act" data-act="base" title="Change the branch to merge into">Edit</a> from <code>${esc(pr.headRefName)}</code> · ${pr.isDraft ? '<a class="act" data-act="ready">Ready for review</a>' : '<a class="act" data-act="draft">Convert to draft</a>'}</p>`,
     checksCard(pr),
     stackCard(pr, stack),
     stackOnCard(stack, under),
@@ -974,7 +974,7 @@ async function openPrFile(path: string, at?: ThreadAt) {
   if (!s) return say("The pull request's files are still loading", true);
   const info = await runFixed<{ files: Change[] }>("commit_info", { hash: s.hash, parent: s.base });
   const f = info.files.find((x) => x.path === path);
-  if (!f) return say(`${path} is no longer changed by the pull request`, true);
+  if (!f) return say(`The pull request no longer changes ${path}`, true);
   // the open file again would close it
   if (diffFile?.f.path !== path || diffFile.c?.hash !== s.hash) await openDiff("commit", f, fakeCommit(s.hash, [s.base], s.title));
   if (at) showThread(path, at);
@@ -1006,7 +1006,7 @@ export function startThread(path: string, at: ThreadAt, quote?: string) {
   if (!drafts.has(key)) {
     const box = composer(slug, key, "", "Comment", (body) => sendComment(slug, "POST", comments, lead + body, fields));
     // a line of the new side in GitHub's diff: GitHub applies a suggestion there
-    if (quote === undefined && !at.old) box.querySelector(".composer-head")!.prepend(h("button", { className: "dlg-tab", textContent: "Suggest", title: "Suggest a new text for this line: edit it in the block", onclick: () => suggestLine(box, s.hash, path, at.line) }));
+    if (quote === undefined && !at.old) box.querySelector(".composer-head")!.prepend(h("button", { className: "dlg-tab", textContent: "Suggest", title: "Suggest a change to this line, then edit it in the suggestion block", onclick: () => suggestLine(box, s.hash, path, at.line) }));
     drafts.set(key, { pr: prKey(), place: "diff", at: { path, ...at }, box });
   }
   focusDraft(key);
@@ -1070,7 +1070,7 @@ async function commitSuggestions(slug: string, pr: Pr, ids: number[], headline: 
   const additions = [];
   for (const path of new Set(picked.map((x) => x.path))) {
     const out = applySuggestions(await textAt(pr.headRefOid, path), picked.filter((x) => x.path === path));
-    if (out === null) throw `Two suggestions change the same lines of ${path}: commit one, then the other`;
+    if (out === null) throw `Two suggestions change the same lines of ${path}. Commit one, then the other.`;
     additions.push({ path, contents: base64(new TextEncoder().encode(out)) });
   }
   const message = { headline, body: [...new Set(picked.map((x) => x.coAuthor).filter(Boolean))].join("\n") };
@@ -1132,7 +1132,7 @@ function composer(slug: string, key: string, text: string, action: string, send:
     done();
     refreshIfShown(slug, pr.number);
   };
-  go.onclick = () => (area.value.trim() ? submit(send, "Comment not sent") : say("The comment is empty", true));
+  go.onclick = () => (area.value.trim() ? submit(send, "Could not send the comment") : say("The comment is empty", true));
   // its keys stay in the box: Monaco's and the window's shortcuts would act on the diff behind it; Ctrl+Enter sends
   area.onkeydown = (e) => {
     e.stopPropagation();
@@ -1149,7 +1149,7 @@ function composer(slug: string, key: string, text: string, action: string, send:
     const label = () => (ok.textContent = area.value.trim() ? "Comment and approve" : "Approve");
     label();
     area.addEventListener("input", label);
-    ok.onclick = () => submit(approve, "Not approved");
+    ok.onclick = () => submit(approve, "Could not approve the pull request");
     go.before(ok);
   }
   box.append(btns);
@@ -1244,7 +1244,7 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
         await stackOn(slug, arg.split(",").map(Number), pr);
         break;
       case "unstack":
-        if (!(await askYes(`Take every pull request not merged yet out of stack #${arg}?`, "Unstack"))) return;
+        if (!(await askYes(`Remove every unmerged pull request from stack #${arg}?`, "Unstack"))) return;
         await ghApi(slug, "POST", `stacks/${arg}/unstack`, STACKS_API);
         break;
       case "base":
@@ -1290,7 +1290,7 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
         return;
     }
   } catch (err) {
-    toast("Not done", HELP[String(err)] ?? String(err), "err");
+    toast("Action failed", HELP[String(err)] ?? String(err), "err");
   }
   // done or not: a part may be (a stack's bases changed before the stack failed)
   refreshIfShown(slug, pr.number);
@@ -1409,8 +1409,8 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
   const group = (name: string) => (lists.has(name) ? "Lists" : owner);
   const why = (name: string) => {
     const members = lists.get(name);
-    if (members) return members.some(askable) ? "" : "Everyone on it is asked or has reviewed already";
-    return hasReviewed(name) ? `Reviewed already: ${SAID[reviewed.get(name)!]?.[0] ?? "commented"}` : "";
+    if (members) return members.some(askable) ? "" : "Everyone on this list has already been asked or has reviewed";
+    return hasReviewed(name) ? `Already reviewed: ${SAID[reviewed.get(name)!]?.[0] ?? "commented"}` : "";
   };
   const left = () => [...lists.keys(), ...people.filter((l) => !asked.has(l))];
   // the card's reviewers a list can ask, the author aside: asked, or reviewed and not asked again; Copilot's app as Copilot
@@ -1418,7 +1418,7 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
   const foot = (): MenuItem[] => {
     // the card as it is when saved: a pick just made included
     const n = onCard().length, save = (name: string) => saveList(host, owner, name, onCard());
-    return n ? [[`Save the ${plural(n, "reviewer")} as a list…`, () => askName("List name: one of the same name is updated", "", save), "Next time, one pick asks them all"]] : [];
+    return n ? [[`Save the ${plural(n, "reviewer")} as a list…`, () => askName("List name (an existing list with this name is updated)", "", save), "Next time, one click asks all of them for a review"]] : [];
   };
   if (left().every(why) && !foot().length) return say("No one else to ask for a review", true);
   // `logins` asked by `request`: taken back if it fails, as the one request they rode in
@@ -1426,7 +1426,7 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
     logins.forEach((l) => asked.add(l));
     request.then(
       () => refreshIfShown(slug, pr.number),
-      (err) => (logins.forEach((l) => asked.delete(l)), toast("Not asked", HELP[String(err)] ?? String(err), "err")),
+      (err) => (logins.forEach((l) => asked.delete(l)), toast("Could not request a review", HELP[String(err)] ?? String(err), "err")),
     );
   };
   const ask = (name: string) => {
@@ -1440,11 +1440,11 @@ async function pickReviewer(slug: string, pr: Pr, reviewed: Map<string, string>,
 /** The picker of the branches `pr` could merge into instead, at click `e`, filtered as typed: the one picked made its base. */
 function pickBase(slug: string, pr: Pr, e: MouseEvent) {
   const p = pulls.get(repo)!, branches = serverBranches(p, `${p.remote}/${pr.headRefName}`).filter((b) => b !== pr.baseRefName);
-  if (!branches.length) return say("No other branch to merge into: fetch first", true);
+  if (!branches.length) return say("There is no other branch to merge into. Fetch first, then try again.", true);
   const move = (base: string) =>
     ghApi(slug, "PATCH", `pulls/${pr.number}`, ["-f", `base=${base}`]).then(
       () => refreshIfShown(slug, pr.number),
-      (err) => toast("Base branch not changed", HELP[String(err)] ?? String(err), "err"),
+      (err) => toast("Could not change the base branch", HELP[String(err)] ?? String(err), "err"),
     );
   pickName({ title: "Merge into", icon: ICONS.branch }, branches, e.clientX, e.clientY, move);
 }
@@ -1454,7 +1454,7 @@ async function stackOn(slug: string, under: number[], pr: Pr) {
   const list = pulls.get(repo)?.list ?? [];
   const chain = [...under.map((n) => list.find((p) => p.number === n)).filter((p): p is Pr => !!p), pr];
   const moves = chain.slice(1).flatMap((p, i) => (p.baseRefName === chain[i].headRefName ? [] : [[p, chain[i].headRefName] as const]));
-  if (moves.length && !(await askYes(`Stack #${pr.number}?\n${moves.map(([p, base]) => `#${p.number} then merges into ${base}`).join("\n")}`, "Stack"))) return;
+  if (moves.length && !(await askYes(`Stack #${pr.number}?\n${moves.map(([p, base]) => `#${p.number} will then merge into ${base}`).join("\n")}`, "Stack"))) return;
   for (const [p, base] of moves) await ghApi(slug, "PATCH", `pulls/${p.number}`, ["-f", `base=${base}`]);
   const numbers = (from: number) => chain.slice(from).flatMap((p) => ["-F", `pull_requests[]=${p.number}`]);
   for (let i = chain.length - 2; i >= 0; i--) {

@@ -55,7 +55,7 @@ const KEEP_INDEX = new Set(["commit", "amend", "reword", "reset-soft", "reset-mi
 // ops named in the Undo menu by the commit they made
 const MAKE_COMMIT = new Set(["commit", "amend", "reword", "revert", "cherry-pick"]);
 // an op's name in its failure's title, where its own name is not words
-const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "push-branch-to": "Push", "push-branch-remote": "Push", "push-branch-upstream-force": "Force push", "push-branch-to-force": "Force push", "push-branch-remote-force": "Force push", "pull-branch": "Pull", "working-set-start": "Working set", "working-set-add": "Add to the working set", "working-set-remove": "Remove from the working set", "commit-to": "Commit", "amend-into": "Amend", "amend-files-into": "Amend", "reword-into": "Reword", uncommit: "Uncommit" };
+const FAIL_NAMES: Record<string, string> = { "push-upstream": "Push", "rebase-interactive": "Interactive rebase", "merge-ff": "Fast-forward", "push-branch": "Push", "push-branch-force": "Force push", "push-branch-upstream": "Push", "push-branch-to": "Push", "push-branch-remote": "Push", "push-branch-upstream-force": "Force push", "push-branch-to-force": "Force push", "push-branch-remote-force": "Force push", "pull-branch": "Pull", "working-set-start": "Starting the working set", "working-set-add": "Adding to the working set", "working-set-remove": "Removing from the working set", "commit-to": "Commit", "amend-into": "Amend", "amend-files-into": "Amend", "reword-into": "Reword", uncommit: "Uncommit" };
 // ops whose result is on a remote or gone from view: a toast confirms them, from (arg, arg2, branch, where its push goes)
 const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo: string) => string> = {
   push: (_a, _b, branch, pushedTo) => `Pushed ${branch} to ${pushedTo}`,
@@ -82,25 +82,25 @@ const DONE: Record<string, (arg: string, arg2: string, branch: string, pushedTo:
   "worktree-add-new": (path, spec) => `Created worktree ${basename(path)} on the new branch ${JSON.parse(spec)[0]}`,
   "worktree-remove": (path) => `Removed worktree ${basename(path)}`,
   "worktree-force-remove": (path) => `Removed worktree ${basename(path)}`,
-  "worktree-prune": () => "Pruned the worktrees whose folder is gone",
-  "worktree-swap": (path, theirs, mine) => `Swapped: ${theirs} here, ${mine} in the worktree ${basename(path)}`,
+  "worktree-prune": () => "Pruned the worktrees whose folders no longer exist",
+  "worktree-swap": (path, theirs, mine) => `Swapped branches: ${theirs} is now here and ${mine} is in the worktree ${basename(path)}`,
   "lfs-pull": () => "Pulled the LFS files",
   "lfs-fetch": () => "Downloaded the LFS files",
   "lfs-prune": () => "Pruned the LFS files",
-  "submodule-add": (_url, path) => `Added submodule ${path}: commit to record it`,
+  "submodule-add": (_url, path) => `Added submodule ${path}. Commit to record it.`,
   "remote-remove": (name) => `Removed remote ${name}`,
 };
 // lib.rs restore_autostash's line when the changes kept aside would come back with conflicts
 const KEPT = "krill: changes kept in the stash";
 // what to do when git-lfs cannot serve a repository that uses it, by refs' lfsProblem
 const LFS_PROBLEMS: Record<string, string> = {
-  missing: "git-lfs is not installed: its large files show as small pointer files. Install git-lfs, run `git lfs install` once, then Pull LFS files.",
-  unset: "git-lfs is installed but not set up: run `git lfs install` once, then Pull LFS files.",
+  missing: "git-lfs is not installed, so its large files show as small pointer files. Install git-lfs, run `git lfs install` once, then use Pull LFS files.",
+  unset: "git-lfs is installed but not set up. Run `git lfs install` once, then use Pull LFS files.",
 };
 // the chip's short take on LFS_PROBLEMS; git-lfs is looked for once per run
 const LFS_CHIP_TIPS: Record<string, string> = {
-  missing: "This file uses Git LFS, which is not installed: install it and restart Git Krill",
-  unset: "This file uses Git LFS, which is not set up: run `git lfs install` once",
+  missing: "This file uses Git LFS, which is not installed. Install it and restart Git Krill.",
+  unset: "This file uses Git LFS, which is not set up. Run `git lfs install` once.",
 };
 /** A chip marking a file git-lfs stores: struck out in red while git-lfs cannot serve the repository. */
 export function lfsChip() {
@@ -113,7 +113,7 @@ const PROTECTED = /GH006|Changes must be made through a pull request|protected b
 const NET_OPS = new Set(["fetch", "fetch-remote", "remote-add", "remote-remove", "push-branch-to", "push-branch-remote", "push-branch-upstream-force", "push-branch-to-force", "push-branch-remote-force", "pr-checkout", "pull", "push", "push-upstream", "push-branch", "push-branch-force", "push-branch-upstream", "pull-branch", "tag-push", "push-delete", "tag-rename"]);
 // how Pull reconciles a diverged branch, by git_op's pull argument
 const PULLS: Record<string, string> = { "": "fast-forward if possible", "ff-only": "fast-forward only", rebase: "rebase" };
-const STASHES: Record<string, string> = { "": "at once", ask: "asking a message first" };
+const STASHES: Record<string, string> = { "": "right away", ask: "ask for a message first" };
 
 export let tabs: Tab[] = [];
 export let active = 0;
@@ -218,7 +218,7 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
     // git said nothing: the title is all there is
     if (done) toast(done, remote.length ? remote.join("\n") : out.trim() ? last : "", "info");
     else if (remote.length) toast("Message from the remote", remote.join("\n"), "info");
-    if (out.includes(KEPT)) toast("Changes kept in the stash", 'Your changes would have conflicted: they are now in the stash "krill autostash".', "info");
+    if (out.includes(KEPT)) toast("Changes kept in the stash", 'Your changes would have conflicted, so they stay in the stash "krill autostash".', "info");
     // an edit step, git's "Stopped at <hash>...": krill's todo gives no subject, the graph before the rebase does; the rebase waits in WIP, whose Continue amends the commit
     const stop = /^Stopped at ([0-9a-f]+)/m.exec(out);
     if (stop) {
@@ -226,7 +226,7 @@ export async function gitOp(name: string, arg: string | [string, string] = "", r
       const what = `Stopped to edit "${commits.find((c) => c.hash.startsWith(stop[1]))?.subject ?? stop[1]}"`;
       if (tab === tabs[active]) pickWip();
       say(what);
-      toast(what, "Its files are listed in WIP: open one, edit and Save it, then stage it. Continue amends the commit with them, or with a new message, then the rebase goes on.", "info");
+      toast(what, "Its files are listed in WIP. Open one, edit it, save it, then stage it. Continue amends the commit with the staged changes or a new message, and the rebase resumes.", "info");
     }
   } catch (e) {
     const msg = String(e);
@@ -309,7 +309,7 @@ function toastHooks(out: string) {
   if (!hooks.length) return;
   const passed = hooks.filter((m) => m[2] === "Passed").length;
   const lines = hooks.map((m) => `${m[2] === "Passed" ? "✓" : "–"} ${m[1]}${m[2] === "Passed" ? "" : " (skipped)"}`);
-  toast(`Hooks passed: ${passed} ran, ${hooks.length - passed} skipped`, lines.join("\n"), "info");
+  toast(`Hooks: ${passed} passed, ${hooks.length - passed} skipped`, lines.join("\n"), "info");
 }
 
 /** Push `name` of branch `branch` (args `arg1`, `arg2`) refused, the remote branch diverged: a banner offers the same push forced, if that branch holds nothing unseen; only in the tab that pushed, its button pushes that branch, whichever is checked out by then. */
@@ -324,7 +324,7 @@ function forcePush(branch: string, name: string, arg1: string, arg2: string) {
   // --force-if-includes: what a background fetch brought in is never overwritten unseen
   const force = () => (asGit ? gitOp("push-branch-force", branch) : gitOp(`${name}-force`, [arg1, arg2]));
   showBanner(
-    h("span", { textContent: `Push rejected: ${there} has ${lost} that ${branch} has not, which a force push drops.` }),
+    h("span", { textContent: `Push rejected: ${there} has ${lost} that ${branch} does not have. A force push would drop them.` }),
     h("button", { className: "primary", textContent: "Force push", onclick: () => (hideBanner(), force()) }),
   );
 }
@@ -342,7 +342,7 @@ const STEP_NAMES: Record<string, string> = {
   "reset-hard": "hard reset to {}",
   "stash-apply": 'apply stash "{}"',
   "stash-pop": 'pop stash "{}"',
-  "working-set-start": "working set with {}",
+  "working-set-start": "start a working set with {}",
   "working-set-add": "add {} to the working set",
   "working-set-remove": "remove {} from the working set",
   "commit-to": "commit on {}",
@@ -376,13 +376,13 @@ export function recordUndo(t: Tab, step: UndoStep) {
 
 // the working set's branch is krill's own, merged from the others: they push and pull by themselves
 export const SET_BRANCH = "krill/working-set";
-const onSetBranch = (verb: string) => status?.branch === SET_BRANCH && (say(`${verb} the working set's branches from their own menus: ${SET_BRANCH} stays here`, true), true);
+const onSetBranch = (verb: string) => status?.branch === SET_BRANCH && (say(`${verb} each of the working set's branches from its own menu. ${SET_BRANCH} stays local`, true), true);
 
 export const pull = () => onSetBranch("Pull") || gitOp("pull", store("pull-mode") ?? "");
 
 /** A toolbar caret's modes, stored under `key`, the current one ticked: picking one makes it the default and, given `go`, runs it. */
 const modeItems = (modes: Record<string, string>, key: string, verb: string, paint: () => unknown, go?: () => unknown) =>
-  Object.entries(modes).map(([k, label]): MenuItem => [`${verb}, ${label}${k === (store(key) ?? "") ? "  ✓" : ""}`, () => (store(key, k), paint(), go?.())]);
+  Object.entries(modes).map(([k, label]): MenuItem => [`${verb} (${label})${k === (store(key) ?? "") ? "  ✓" : ""}`, () => (store(key, k), paint(), go?.())]);
 
 /** `items` in a menu under the button `e` came from. */
 export function menuUnder(e: MouseEvent, items: MenuItem[]) {
@@ -400,9 +400,9 @@ export const pullMenu = (e: MouseEvent) =>
   ]);
 
 /** git-lfs keeps what is checked out, recent or not pushed yet: the rest can download again. */
-const pruneLfs = () => ask("Delete the local copies of old LFS file versions? The checked out, recent and unpushed ones stay; the others download again when needed.", "Prune").then((ok) => ok && gitOp("lfs-prune"));
+const pruneLfs = () => ask("Delete the local copies of old LFS file versions? Checked-out, recent and unpushed versions stay. The others download again when needed.", "Prune").then((ok) => ok && gitOp("lfs-prune"));
 
-export const paintPull = () => ($("pull").title = `Pull, ${PULLS[store("pull-mode") ?? ""]}`);
+export const paintPull = () => ($("pull").title = `Pull (${PULLS[store("pull-mode") ?? ""]})`);
 
 /** Whether there is a change to stash; an empty status is read again first: the click that focused the window lands before its refresh. */
 async function hasChanges() {
@@ -417,7 +417,7 @@ const nothingToStash = () => toast("Nothing to stash", "The working tree has no 
 /** Stash every change under a message asked first; left empty, git's own. */
 export async function stashAsking() {
   if (!(await hasChanges())) return nothingToStash();
-  dialog("Stash all changes", [["Message (empty: git's own, WIP on the branch)", ""]], "Stash", ([m]) => gitOp("stash-push", m));
+  dialog("Stash all changes", [["Message (leave empty for git's default, WIP on <branch>)", ""]], "Stash", ([m]) => gitOp("stash-push", m));
 }
 
 export async function stash() {
@@ -429,7 +429,7 @@ export async function stash() {
 /** The Stash modes under the toolbar's caret: picking one makes it the default, nothing stashed yet. */
 export const stashMenu = (e: MouseEvent) => menuUnder(e, modeItems(STASHES, "stash-mode", "Stash", paintStash));
 
-export const paintStash = () => ($("stash").title = `Stash all changes, ${STASHES[store("stash-mode") ?? ""]}`);
+export const paintStash = () => ($("stash").title = `Stash all changes (${STASHES[store("stash-mode") ?? ""]})`);
 
 /** Push; a branch without upstream first asks where to, in a banner. */
 export function push() {
@@ -443,7 +443,7 @@ export async function pushBranch(branch: string) {
   const refused = !!up && !!to && to !== up && splitRemote(to)[0] === splitRemote(up)[0];
   if (mine && (!branch || (up && !refused))) return gitOp("push");
   // its first push there makes a branch git was not asked for, as a local master following origin/main would
-  if (refused && !findRef(`refs/remotes/${to}`) && !(await ask(`Push ${branch} to ${to}?\nIt follows ${up}, another name, which git does not push to. This creates ${to}, where its next pushes go too.`, "Push"))) return false;
+  if (refused && !findRef(`refs/remotes/${to}`) && !(await ask(`Push ${branch} to ${to}?\nIt tracks ${up}, which has a different name, so git will not push there. This push creates ${to}, and later pushes go there too.`, "Push"))) return false;
   if (up) return gitOp("push-branch", branch);
   // by name: the branch the banner asked about, whichever is checked out by then
   pushBanner(branch, `Where should "${branch}" push to and pull from?`, refs.remotes.includes("origin") ? "origin" : refs.remotes[0], (remote, to) => gitOp("push-branch-upstream", [remote, `${branch}:${to}`]));
@@ -488,7 +488,7 @@ export async function undoRedo(back: boolean): Promise<boolean> {
     t.undo = [];
     t.redo = [];
     renderToolbar();
-    return void say(`HEAD moved outside krill, nothing to ${back ? "undo" : "redo"}`, true), false;
+    return void say(`HEAD moved outside krill, so there is nothing to ${back ? "undo" : "redo"}`, true), false;
   }
   let ok;
   if (step.files) {
@@ -499,7 +499,7 @@ export async function undoRedo(back: boolean): Promise<boolean> {
     const moved = step.files.find(([, ...text], i) => (now[i].exists ? now[i].text : null) !== text[from]);
     if (moved) {
       renderToolbar();
-      return void say(`${moved[0]} changed since, nothing to ${back ? "undo" : "redo"}`, true), false;
+      return void say(`${moved[0]} has changed since, so there is nothing to ${back ? "undo" : "redo"}`, true), false;
     }
     const write = ([path, ...text]: [string, string | null, string | null]) => (text[to] === null ? run("delete_file", { path }) : run("write_file", { path, text: text[to] }));
     ok = await Promise.all(step.files.map(write)).then(() => true, (e) => (say(String(e), true), false));
@@ -1053,7 +1053,7 @@ async function reopenGroup(c: ClosedGroup) {
   // every root first: the view changes once, all the tabs in
   const roots = await Promise.all(c.repos.map((r) => invoke<string>("repo_root", { path: r }).catch(() => "")));
   const missing = () => [...new Set(roots)].filter((r) => r && !tabs.some((t) => t.repo === r));
-  if (!missing().length) return say(`Nothing of ${c.name || "the group"} to reopen: its repositories are open or gone`, true);
+  if (!missing().length) return say(`Nothing to reopen in ${c.name || "the group"}: its repositories are already open or no longer exist`, true);
   if (!(await dropEdits())) return void closedTabs.push(c);
   // counted again: a tab may have opened during the question
   const back = missing();
@@ -1299,7 +1299,7 @@ function tabColorMenu(path: string): MenuItem[] {
     renderTabs();
     paintRepoName();
   };
-  return paletteMenu(picked, paint, [["Automatic", picked < 0 ? null : () => paint(-1), "Picked from the repository's path", undefined, COLORS[colorIndex(path)]], null]);
+  return paletteMenu(picked, paint, [["Automatic", picked < 0 ? null : () => paint(-1), "Based on the repository's path", undefined, COLORS[colorIndex(path)]], null]);
 }
 
 /** Rename a tab in place: empty resets. */
@@ -1376,7 +1376,7 @@ async function openGroup(name: string, paths: string[]) {
   // git's own path for each, as openRepo keys its tabs: one git refuses (another user's, a broken .git) is said, not opened
   const roots = await Promise.all(paths.map((path) => invoke<string>("repo_root", { path }).catch(() => "")));
   const refused = paths.filter((_, i) => !roots[i]), opened = roots.filter(Boolean);
-  if (refused.length) toast(`Not opened: ${plural(refused.length, "folder")}`, `git cannot open them as repositories:\n${refused.join("\n")}`, "err");
+  if (refused.length) toast(`Could not open ${plural(refused.length, "folder")}`, `git cannot open them as repositories:\n${refused.join("\n")}`, "err");
   keepTab();
   const home = tabs[active].repo || tabs[active].settings ? null : tabs[active];
   const fresh = opened.filter((root) => !tabs.some((t) => t.repo === root)).map((root) => newTab(root));
@@ -1402,7 +1402,7 @@ function pickRepos(top: string, found: [string, string][]) {
   const many = (n: number) => plural(n, "repository", "repositories");
   const boxes = found.map(() => h("input", { type: "checkbox", checked: found.length <= PICK_ALL_MAX }));
   const rows = found.map(([path], i) => h("label", { className: "pick-repo", title: found[i][1] }, boxes[i], path));
-  const all = h("input", { type: "checkbox", title: "Pick every repository shown" });
+  const all = h("input", { type: "checkbox", title: "Select every repository shown" });
   const filter = h("input", { placeholder: "Filter repositories", spellcheck: false });
   const go = h("button", { className: "primary" });
   const paint = () => {
@@ -1426,7 +1426,7 @@ function pickRepos(top: string, found: [string, string][]) {
       hideDialog();
       done(openGroup(basename(top), found.filter((_, i) => boxes[i].checked).map(([, full]) => full)));
     };
-    showDialog(`${basename(top)} holds ${many(found.length)}\nIt is no repository itself: the ones picked open as a tab group.`, [h("div", { className: "dlg-row" }, h("label", { className: "pick-repo" }, all, "All"), filter), h("div", { className: "pick-repos" }, ...rows)], [go], () => done(false), "pick-repos-dlg");
+    showDialog(`${basename(top)} contains ${many(found.length)}\nThe folder itself is not a repository. The ones you select open as a tab group.`, [h("div", { className: "dlg-row" }, h("label", { className: "pick-repo" }, all, "All"), filter), h("div", { className: "pick-repos" }, ...rows)], [go], () => done(false), "pick-repos-dlg");
     filter.focus();
   });
 }
@@ -1446,7 +1446,7 @@ export async function openRepo(path: string): Promise<boolean> {
     if (safe) {
       // a start on that folder: the splash would cover the question
       $("splash").hidden = true;
-      return (await ask(`Git refuses ${path}: its folder belongs to another user, as a WSL or network folder does. Trust it from now on?`, "Trust folder")) &&
+      return (await ask(`Git refuses to open ${path} because the folder belongs to another user, which happens with WSL and network folders. Trust it from now on?`, "Trust folder")) &&
         invoke("trust_folder", { dir: safe }).then(() => openRepo(path), (e) => (say(String(e), true), false));
     }
     // a folder without a repository: one made there on demand
@@ -1456,7 +1456,7 @@ export async function openRepo(path: string): Promise<boolean> {
       // a folder of repositories, as a repo tool or west checkout: some of them open together
       const found = await run<[string, string][]>("find_repos", { dir: path }).catch((): [string, string][] => []);
       if (found.length) return pickRepos(path, found);
-      return (await ask(`${path} is not a git repository. Init one there?`, "Init repository")) &&
+      return (await ask(`${path} is not a git repository. Initialize a repository there?`, "Init repository")) &&
         invoke("init", { path }).then(() => openRepo(path), (e) => (say(String(e), true), false));
     }
     // a recent repository that moved or was deleted leaves the list
@@ -1506,7 +1506,7 @@ function renderRecent() {
         { className: "recent", title: r, onclick: () => openRepo(r) },
         h("b", { textContent: basename(r) }),
         h("small", { textContent: r }),
-        h("button", { textContent: "×", title: "Forget", onclick: forget(r) }),
+        h("button", { textContent: "×", title: "Remove from the recent list", onclick: forget(r) }),
       ),
     ),
   );
@@ -1565,7 +1565,7 @@ export function cloneDialog() {
   const progress = h("div", { className: "clone-progress", hidden: true }, step, bar);
   // gh's repositories in folders per host and owner, once gh is signed in: the filter narrows them down, a click puts one's URL there
   // turning from the start: the last dialog's list shows while gh is asked again
-  const spinner = h("span", { className: "spinner", title: "Asking gh" });
+  const spinner = h("span", { className: "spinner", title: "Loading repositories from gh" });
   const search = h("input", { className: "clone-search", placeholder: "Filter repositories", spellcheck: false });
   const listHead = h("div", { className: "clone-repos-head", hidden: true }, h("label", { textContent: "Repositories to clone" }, spinner), search);
   const list = h("div", { className: "clone-repos", hidden: true });
@@ -1675,7 +1675,7 @@ export function cloneDialog() {
   };
   go.onclick = submit;
   const browse = async () => {
-    const p = await pickDir("Select folder to clone into");
+    const p = await pickDir("Select a folder to clone into");
     if (p) (parent.value = p), paint();
   };
   showDialog(
@@ -1855,7 +1855,7 @@ export function autoFetch(gap = 60_000) {
       fetchedAt.set(r, started);
       if (!String(e).includes("krill: needs a passphrase or password") || toldAuth.has(r)) return;
       toldAuth.add(r);
-      toast(`Auto-fetch skipped: ${aliases()[r] ?? basename(r)}`, "Its remote needs a passphrase or password, which a background fetch cannot ask for. Use Fetch to enter it.", "info");
+      toast(`Auto-fetch skipped: ${aliases()[r] ?? basename(r)}`, "The remote needs a passphrase or password, and a background fetch cannot ask for one. Use Fetch to enter it.", "info");
     },
   );
 }

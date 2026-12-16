@@ -108,15 +108,15 @@ test("Mine lists only the pull requests the signed-in account is asked to review
 
 test("the target branch menu lists only the pull requests into the branch picked, Mine cutting them further", async () => {
   await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.branch').click());
-  assert.deepEqual(await k.until(() => !document.querySelector("#menu").hidden && [...document.querySelectorAll("#menu button")].map((b) => b.textContent)), ["Every branch (3)  ✓", "feature/moon (1)", "main (2)"]);
+  assert.deepEqual(await k.until(() => !document.querySelector("#menu").hidden && [...document.querySelectorAll("#menu button")].map((b) => b.textContent)), ["All branches (3)  ✓", "feature/moon (1)", "main (2)"]);
   await k.click("#menu button", "main (2)");
   assert.equal(await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "2" && document.querySelector('#sidebar [data-key="pulls"] summary .add.branch.on') && [...document.querySelectorAll('#sidebar [data-key="pulls"] .item .label')].map((l) => l.textContent).join(", ")), "Follow the moon, From a fork");
   // Mine as well: the counts are of what each choice would list
   await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.user').click());
   assert.equal(await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "1" && document.querySelector('#sidebar [data-key="pulls"] summary .add.user').title), "Show everyone's pull requests (2)");
   await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.branch').click());
-  assert.deepEqual(await k.until(() => !document.querySelector("#menu").hidden && [...document.querySelectorAll("#menu button")].map((b) => b.textContent)), ["Every branch (2)", "feature/moon (1)", "main (1)  ✓"]);
-  await k.click("#menu button", "Every branch");
+  assert.deepEqual(await k.until(() => !document.querySelector("#menu").hidden && [...document.querySelectorAll("#menu button")].map((b) => b.textContent)), ["All branches (2)", "feature/moon (1)", "main (1)  ✓"]);
+  await k.click("#menu button", "All branches");
   await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.user').click());
   await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "3" && !document.querySelector('#sidebar [data-key="pulls"] summary .add.on'));
 });
@@ -140,7 +140,7 @@ test("a pull request shows its checks, description, review thread and files, the
   const seen = await k.js(() => window.prSeen);
   assert.equal(seen.page, seen.files, JSON.stringify(seen));
   const text = await k.js(() => document.getElementById("pr-page").textContent);
-  for (const t of ["1 of 2 checks failed", "The tide follows the moon", "Does it hold at neap tide?", "Why plus one?", "The moon rises later each day.", "approved", "started a review, not submitted yet"]) assert.ok(text.includes(t), t);
+  for (const t of ["1 of 2 checks failed", "The tide follows the moon", "Does it hold at neap tide?", "Why plus one?", "The moon rises later each day.", "approved", "started a review but has not submitted it yet"]) assert.ok(text.includes(t), t);
   assert.ok(!text.includes("NaN"));
   // reef's approval stays over the reply after it; octo opened it: not a reviewer
   assert.equal(await k.js(() => [...document.querySelectorAll("#pr-page .reviewers li")].map((l) => l.textContent).join("\n")), "reef approved ↻");
@@ -164,13 +164,13 @@ test("a pull request whose commits come by a slow fetch shows its page first, it
   const far = { ...JSON.parse(prs)[0], number: 9, title: "Chart the far shore", headRefName: "far/shore", headRefOid: "0123456789abcdef0123456789abcdef01234567", statusCheckRollup: [] };
   writeFileSync(join(gh, "prs.json"), JSON.stringify([...JSON.parse(prs), far]));
   await k.click("#pr-refresh");
-  const failed = () => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Files of #9 not found"));
+  const failed = () => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Could not find the files of #9"));
   await k.click('#sidebar [data-key="pulls"] .item', "Chart the far shore");
   await k.until(() => document.querySelector("#pr-page h1")?.textContent.includes("#9"));
   assert.equal(await k.js(failed), false);
   await k.until(failed);
   // dismissed: it would lie over the next pages' links
-  await k.js(() => [...document.querySelectorAll("#toasts .toast")].find((t) => t.textContent.includes("Files of #9 not found")).querySelector(".x").click());
+  await k.js(() => [...document.querySelectorAll("#toasts .toast")].find((t) => t.textContent.includes("Could not find the files of #9")).querySelector(".x").click());
   git("config", "--unset", "protocol.ext.allow");
   git("config", "--remove-section", "url.ext::sh -c sleep% 6% #");
   writeFileSync(join(gh, "prs.json"), prs);
@@ -359,10 +359,10 @@ test("a comment goes to the pull request from the box at its page's end, to a li
     await k.type(newBox, "Neap tides too?");
     writeFileSync(join(gh, "signed-out"), "");
     await k.click("#pr-page .new-comment button.primary", "Comment");
-    await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Comment not sent")));
+    await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Could not send the comment")));
     rmSync(join(gh, "signed-out"));
     // out of the way of the page's links under it
-    await k.js(() => [...document.querySelectorAll("#toasts .toast")].find((t) => t.textContent.includes("Comment not sent")).querySelector(".x").click());
+    await k.js(() => [...document.querySelectorAll("#toasts .toast")].find((t) => t.textContent.includes("Could not send the comment")).querySelector(".x").click());
     assert.equal(await k.js((box) => document.querySelector(box).value, newBox), "Neap tides too?");
     await k.click("#pr-page .new-comment button.primary", "Comment");
     await k.until((box) => document.getElementById("pr-page").textContent.includes("Neap tides too?") && document.querySelector(box)?.value === "", newBox);
@@ -433,7 +433,7 @@ test("a comment goes to the pull request from the box at its page's end, to a li
     await k.until((box) => document.querySelector(box)?.value === "Twenty-five hours?", box);
     writeFileSync(join(gh, "signed-out"), "");
     await k.click("#diff-editor .pr-zone .composer button", "Comment");
-    await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Comment not sent")));
+    await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Could not send the comment")));
     rmSync(join(gh, "signed-out"));
     assert.equal(await k.js((box) => document.querySelector(box)?.value, box), "Twenty-five hours?");
     await k.click("#diff-editor .pr-zone .composer button", "Comment");
@@ -557,7 +557,7 @@ test("a pull request goes ready and back to draft, gets and loses reviewers from
     await k.click("#pr-refresh");
     await k.click('#sidebar [data-key="pulls"] .item', "Mark the phases");
     await k.click("#pr-page .stack-on .act", "Stack it on #7");
-    await k.until(() => !document.getElementById("dialog").hidden && document.querySelector("#dialog").textContent.includes("#10 then merges into feature/moon"));
+    await k.until(() => !document.getElementById("dialog").hidden && document.querySelector("#dialog").textContent.includes("#10 will then merge into feature/moon"));
     await k.click("#dialog button.primary", "Stack");
     await k.until(() => document.querySelector("#pr-page .st-head")?.textContent.startsWith("Stack #1"));
     assert.equal(acts().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/stacks -F pull_requests[]=7 -F pull_requests[]=10 -H X-GitHub-Api-Version: 2026-03-10");
@@ -594,7 +594,7 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     await k.click("#pr-page .reviewers .act", "Add");
     const rows = () => k.js(() => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n"));
     await k.until(() => !document.getElementById("menu").hidden && document.querySelector("#menu .menu-list button"));
-    assert.equal(await rows(), "krill/crew\nCopilot\nreef (Reviewed already: approved)\ntester");
+    assert.equal(await rows(), "krill/crew\nCopilot\nreef (Already reviewed: approved)\ntester");
     // lists apart from people, a list's members as its tooltip; a member's name finds the lists too
     assert.equal(await k.js(() => [...document.querySelectorAll("#menu .menu-group")].map((g) => g.textContent).join()), "Lists,krill");
     assert.equal(await k.js(() => document.querySelector("#menu .menu-list button").title), "reef, tester, Copilot");
@@ -612,7 +612,7 @@ test("the reviewer picker greys who reviewed already, saying why; a list skips t
     assert.equal(asks().at(-1), "api --hostname github.invalid -X POST repos/krill/tides/pulls/8/requested_reviewers -f reviewers[]=tester");
     assert.ok(readFileSync(join(gh, "calls"), "utf8").includes("api --hostname github.invalid -X POST repos/krill/tides/pulls/8/copilot-code-review\n"));
     // everyone on it asked or reviewed: the list stays, greyed
-    const greyed = "krill/crew (Everyone on it is asked or has reviewed already)\nreef (Reviewed already: approved)";
+    const greyed = "krill/crew (Everyone on this list has already been asked or has reviewed)\nreef (Already reviewed: approved)";
     await k.until((greyed) => [...document.querySelectorAll("#menu .menu-list button")].map((b) => (b.classList.contains("off") ? `${b.textContent} (${b.title})` : b.textContent)).join("\n") === greyed, greyed);
     // saved under the name of a list, it updates that one in its place
     await k.click("#menu .menu-foot button", "Save the 3 reviewers as a list…");
@@ -812,7 +812,7 @@ test("Settings make a reviewer list for an organization of gh's account, its mem
     await k.until(() => window.picked.join() === "tester");
     await shows("octo,wave,Copilot");
     assert.equal(await chips(), "reef,tester");
-    await k.click('#settings-box .rl-chip button[title="Take reef off the list"]');
+    await k.click('#settings-box .rl-chip button[title="Remove reef from the list"]');
     await k.until(() => [...document.querySelectorAll("#settings-box .rl-chip")].length === 1);
     assert.equal(await chips(), "tester");
     assert.deepEqual(JSON.parse(await k.js(() => localStorage.getItem("reviewer-lists"))), [{ host: "github.com", owner: "tidal", name: "crew", logins: ["tester"] }]);
@@ -839,9 +839,9 @@ test("a pull request merges from its page, the way picked kept, its branch delet
   writeFileSync(join(gh, "pulls-7.json"), JSON.stringify({ mergeable_state: "dirty" }));
   try {
     await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
-    assert.equal(await k.until(() => document.querySelector("#pr-page .merge-box .who")?.textContent), "Conflicts with its base branch");
+    assert.equal(await k.until(() => document.querySelector("#pr-page .merge-box .who")?.textContent), "This branch has conflicts with the base branch");
     // GitHub refuses it: Merge greyed, saying why; mergeable again, it merges
-    assert.equal(await k.js(() => document.querySelector("#pr-page .merge-btns .button.off")?.title), "Conflicts with its base branch");
+    assert.equal(await k.js(() => document.querySelector("#pr-page .merge-btns .button.off")?.title), "This branch has conflicts with the base branch");
     writeFileSync(join(gh, "pulls-7.json"), JSON.stringify({ mergeable_state: "clean" }));
     await k.click("#pr-refresh");
     await k.until(() => document.querySelector("#pr-page .merge-box .who")?.textContent === "Ready to merge");
@@ -852,7 +852,7 @@ test("a pull request merges from its page, the way picked kept, its branch delet
     // the repository's methods only, merge commits first as GitHub has them
     assert.equal(await k.js(() => [...document.querySelectorAll("#dialog select option")].map((o) => o.textContent).join()), "Create a merge commit,Squash and merge");
     await k.js(() => (document.querySelector("#dialog select").value = "squash"));
-    await k.click("#dialog .dlg-actions button", "Merge, delete branch");
+    await k.click("#dialog .dlg-actions button", "Merge and delete branch");
     await k.until(() => document.getElementById("pr").hidden && [...document.querySelectorAll("#toasts .toast")].some((t) => t.textContent.includes("Merged #7")));
     // #8 goes into #7's branch: moved to main before the branch goes, as GitHub's own button does
     assert.deepEqual(sent().slice(-3), [
@@ -920,10 +920,10 @@ test("a stacked pull request merges with the ones under it through GitHub's asyn
     await k.js(() => localStorage.setItem("merge-drop:github.invalid/krill/tides", "1"));
     await k.click("#pr-page .merge-box .act", "Merge…");
     await k.until(() => document.querySelector("#dialog .dlg-head b")?.textContent === "Merge #7, #8 into main");
-    assert.equal(await k.js(() => document.querySelector("#dialog .dlg-note").textContent), "The stack up to #8 merges as one");
+    assert.equal(await k.js(() => document.querySelector("#dialog .dlg-note").textContent), "This merges the whole stack up to #8");
     // Enter's button deletes them again
-    assert.equal(await k.js(() => document.querySelector("#dialog button.primary").textContent), "Merge, delete branches");
-    await k.click("#dialog .dlg-actions button", "Merge, delete branches");
+    assert.equal(await k.js(() => document.querySelector("#dialog button.primary").textContent), "Merge and delete branches");
+    await k.click("#dialog .dlg-actions button", "Merge and delete branches");
     await k.until(() => document.getElementById("pr").hidden && [...document.querySelectorAll("#toasts .toast")].some((t) => t.textContent.includes("Merged #7, #8")));
     assert.deepEqual(sent().slice(-4), [
       // the way picked in this repository last: squash, from the test before
@@ -1024,7 +1024,7 @@ test("a pull request checks out from its page, its button then greyed with why",
   await k.click('#sidebar [data-key="pulls"] .item', "Document the tides");
   await k.click("#pr-checkout");
   await k.until(() => document.getElementById("branch").textContent === "docs/tides");
-  await k.until(() => document.getElementById("pr-checkout").disabled && document.getElementById("pr-checkout").title === "docs/tides is checked out already");
+  await k.until(() => document.getElementById("pr-checkout").disabled && document.getElementById("pr-checkout").title === "docs/tides is already checked out");
 });
 
 test("a running check's page asks again on its own, a failed check beside it too, its card redrawn unfolded as it was", async () => {
@@ -1059,7 +1059,7 @@ test("a pull request whose branch another worktree has opens that worktree, its 
   await k.menu('#sidebar [data-key="pulls"] .item', "Follow the moon");
   const lists = () => readFileSync(join(gh, "calls"), "utf8").split("\n").filter((l) => l.startsWith("pr list")).length;
   const asked = lists();
-  assert.match(await k.js(() => [...document.querySelectorAll("#menu button")].find((b) => b.textContent === "Checkout branch").title), /checked out in the worktree .*moon: this opens it/);
+  assert.match(await k.js(() => [...document.querySelectorAll("#menu button")].find((b) => b.textContent === "Checkout branch").title), /^Open the worktree .*moon, where feature\/moon is checked out$/);
   await k.click("#menu button", "Checkout branch");
   await k.until(() => document.getElementById("branch").textContent === "feature/moon");
   await k.until(() => !document.getElementById("pr").hidden && document.getElementById("pr-checkout").disabled && document.querySelector("#pr-page h1")?.textContent.includes("#7"));
@@ -1070,7 +1070,7 @@ test("a pull request whose branch another worktree has opens that worktree, its 
   assert.equal(lists(), asked);
   assert.equal(await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.branch.on') && document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent), "2");
   await k.js(() => document.querySelector('#sidebar [data-key="pulls"] summary .add.branch').click());
-  await k.click("#menu button", "Every branch");
+  await k.click("#menu button", "All branches");
   await k.until(() => document.querySelector('#sidebar [data-key="pulls"] summary .n').textContent === "3");
 });
 

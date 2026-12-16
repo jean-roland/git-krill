@@ -34,7 +34,7 @@ test("a repository outside a repo tool checkout has no Workspace projects", asyn
   assert.deepEqual(await k.js(() => {
     const b = document.querySelector('#sidebar [data-key="workspace"] .add');
     return [b.classList.contains("off"), b.title];
-  }), [true, "Nothing to fetch: not a repo tool checkout"]);
+  }), [true, "Nothing to fetch: this is not a repo tool checkout"]);
 });
 
 test("a submodule not checked out yet is initialized, then opened and left", async () => {
@@ -112,11 +112,11 @@ const worktrees = () => execFileSync("git", ["worktree", "list", "--porcelain"],
 
 test("a branch another worktree has swaps with this one's, and back", async () => {
   await k.menu("#graph .ref", "feature/moon-phase");
-  await k.click("#menu button", "Checkout, swap with tidepool-moon");
+  await k.click("#menu button", "Checkout and swap with tidepool-moon");
   await k.until(() => document.getElementById("branch").textContent === "feature/moon-phase");
   assert.match(worktrees(), /tidepool-moon\nHEAD \w+\nbranch refs\/heads\/main\n/);
   await k.menu("#graph .ref", "main");
-  await k.click("#menu button", "Checkout, swap with tidepool-moon");
+  await k.click("#menu button", "Checkout and swap with tidepool-moon");
   await k.until(() => document.getElementById("branch").textContent === "main");
   assert.match(worktrees(), /tidepool-moon\nHEAD \w+\nbranch refs\/heads\/feature\/moon-phase\n/);
   // the next tests count the toasts naming tidepool-moon
@@ -130,7 +130,7 @@ test("a branch another worktree has opens there, its toast checks it out here in
   await k.until(() => !document.getElementById("repo-name").textContent.includes("moon") && document.getElementById("branch").textContent === "feature/moon-phase");
   assert.match(worktrees(), /tidepool-moon\nHEAD \w+\nbranch refs\/heads\/main\n/);
   await k.menu("#graph .ref", "main");
-  await k.click("#menu button", "Checkout, swap with tidepool-moon");
+  await k.click("#menu button", "Checkout and swap with tidepool-moon");
   await k.until(() => document.getElementById("branch").textContent === "main");
   await k.js(() => document.querySelectorAll("#toasts .toast").forEach((t) => t.remove()));
 });
@@ -140,7 +140,7 @@ test("a swap the other worktree's changes block leaves both as they were", async
   const file = join(dir, "tidepool-moon", "src/main.rs"), was = readFileSync(file, "utf8");
   appendFileSync(file, "// wip\n");
   await k.menu("#graph .ref", "feature/moon-phase");
-  await k.click("#menu button", "Checkout, swap with tidepool-moon");
+  await k.click("#menu button", "Checkout and swap with tidepool-moon");
   await k.until(() => document.querySelector("#toasts .toast.err"));
   await k.until(() => document.getElementById("branch").textContent === "main");
   assert.match(worktrees(), /tidepool-moon\nHEAD \w+\nbranch refs\/heads\/feature\/moon-phase\n/);
@@ -154,7 +154,7 @@ test("a swap with a worktree that changed branch since is refused, that worktree
   // behind the window's back: its sidebar still has feature/moon-phase there
   execFileSync("git", ["checkout", "-q", "-b", "moon-elsewhere"], { cwd: moon });
   await k.menu("#graph .ref", "feature/moon-phase");
-  await k.click("#menu button", "Checkout, swap with tidepool-moon");
+  await k.click("#menu button", "Checkout and swap with tidepool-moon");
   await k.until(() => [...document.querySelectorAll("#toasts .toast.err pre")].some((p) => p.textContent.includes("feature/moon-phase is no longer checked out in")));
   assert.match(worktrees(), /tidepool-moon\nHEAD \w+\nbranch refs\/heads\/moon-elsewhere\n/);
   assert.equal(await k.js(() => document.getElementById("branch").textContent), "main");
@@ -183,7 +183,7 @@ test("a branch a gone worktree holds deletes after a prune, in one question", as
   // tidepool-gone's folder went in an earlier test: its branch stays held
   await k.menu('#sidebar [data-key="local"] .item', "gone");
   await k.click("#menu button", "Delete local");
-  await k.until(() => document.querySelector("#dialog .dlg-note")?.textContent.includes("tidepool-gone, whose folder is gone, is pruned first"));
+  await k.until(() => document.querySelector("#dialog .dlg-note")?.textContent.includes("This first prunes its worktree tidepool-gone, whose folder is gone"));
   await k.click("#dialog button.primary");
   await k.until(() => ![...document.querySelectorAll('#sidebar [data-key="local"] .item')].some((r) => r.textContent.includes("gone")));
   const top = join(dir, "tidepool");
@@ -210,7 +210,7 @@ test("branches deleted on their remote and merged are offered for deletion in on
   await k.settle();
   await k.click("#toasts .toast .t-actions button", "Delete");
   await k.until(() => [...document.querySelectorAll("#toasts .toast b")].some((b) => b.textContent === "Deleted the branches squashed"));
-  assert.match(await k.js(() => [...document.querySelectorAll("#toasts .toast.err pre")].map((p) => p.textContent).join()), /Kept done: changed since/);
+  assert.match(await k.js(() => [...document.querySelectorAll("#toasts .toast.err pre")].map((p) => p.textContent).join()), /Kept done: they have new commits since they were found merged/);
   assert.equal(git("branch", "--list", "done", "squashed", "abandoned").replace(/\s+/g, " "), "abandoned done");
   git("branch", "-D", "done");
   // merged after it was first asked about: offered once HEAD moves

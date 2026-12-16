@@ -35,7 +35,7 @@ test("a folder holding repositories lists them, those picked open as a tab group
   await k.click("#dialog .pick-repos-dlg .dlg-row label", "All");
   assert.equal(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").textContent), "Open 2 repositories");
   await k.click("#dialog .dlg-actions .primary");
-  await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Not opened: 1 folder") && t.textContent.includes("broken")));
+  await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Could not open 1 folder") && t.textContent.includes("broken")));
   await k.until(() => document.getElementById("repo-name").textContent.trim() === "nordic");
   assert.deepEqual(await k.js(() => [...document.querySelectorAll("#tablist .tab .tab-name")].map((t) => t.textContent)), ["nordic"]);
   assert.equal(await k.js(() => document.querySelector("#tablist .tab-group")?.textContent), basename(top));

@@ -120,7 +120,7 @@ function projectBranch(p: Project) {
   if (!p.branch) return `Detached at ${p.head}`;
   if (p.ahead === null) return `${p.branch}, no upstream`;
   if (p.ahead || p.behind) return `${p.branch}, ${p.ahead} ahead, ${p.behind} behind its upstream`;
-  return `${p.branch}, in step with its upstream`;
+  return `${p.branch}, up to date with its upstream`;
 }
 
 // the manifest's checkout, that repo_projects lists first
@@ -342,20 +342,20 @@ export function renderSide() {
     folders.delete("");
     return [...top.map(projectRow), ...[...folders].map(([dir, ps]) => section(`workspace/${dir}`, dir, ps.length, () => ps.map(projectRow), true, "projects", `Projects in ${dir}`))];
   };
-  const workspace = addButton(section("workspace", "Workspace", listed?.length ?? null, workspaceRows, !!refs.repoTop, "repo", "Repositories checked out together by the repo tool, with the branch and changes of each"), "Fetch every project", fetchAll, "sync");
+  const workspace = addButton(section("workspace", "Workspace", listed?.length ?? null, workspaceRows, !!refs.repoTop, "repo", "Repositories checked out together by the repo tool, with each one's branch and changes"), "Fetch every project", fetchAll, "sync");
   // turning while Fetch every project runs; greyed outside a repo tool checkout
   const fetchButton = workspace.querySelector<HTMLElement>(".add")!;
   fetchButton.classList.toggle("busy", fetchingAll.has(refs.repoTop));
-  if (!refs.repoTop) Object.assign(fetchButton, { title: "Nothing to fetch: not a repo tool checkout" }).classList.add("off");
+  if (!refs.repoTop) Object.assign(fetchButton, { title: "Nothing to fetch: this is not a repo tool checkout" }).classList.add("off");
   paintRepoName();
   // a branch or a tag on the checked out commit, named in a dialog
   const createHere = (title: string, op: string) => () =>
-    headHash() ? dialog(title, [["Name", ""]], "Create", ([n]) => n && gitOp(op, [n, headHash()])) : say("No commit yet: commit first", true);
+    headHash() ? dialog(title, [["Name", ""]], "Create", ([n]) => n && gitOp(op, [n, headHash()])) : say("The repository has no commits yet: make one first", true);
   $("sidebar").replaceChildren(
-    addButton(section("local", "Local", local.length, () => local.map(localRow), true, "local", "Branches of the repository present on this computer"), "Create a branch on the checked out commit and check it out", createHere("Create a branch", "branch-create")),
-    addButton(remoteFilter(section("remote", "Remote", remotes.size, () => [...remotes].map(([name, rows]) => remoteSection(section(`remote/${name}`, name, rows.length, () => rows.map(remoteRow), false, "globe", `Branches on ${name}, as the last fetch saw them`), name)), true, "remote", "Remotes of the repository and their branches")), "Add a remote", addRemote),
+    addButton(section("local", "Local", local.length, () => local.map(localRow), true, "local", "Branches of this repository that are on this computer"), "Create a branch on the checked out commit and check it out", createHere("Create a branch", "branch-create")),
+    addButton(remoteFilter(section("remote", "Remote", remotes.size, () => [...remotes].map(([name, rows]) => remoteSection(section(`remote/${name}`, name, rows.length, () => rows.map(remoteRow), false, "globe", `Branches on ${name} as of the last fetch`), name)), true, "remote", "Remotes of the repository and their branches")), "Add a remote", addRemote),
     addButton(section("tags", "Tags", tags.length, () => tags.map(tagRow), false, "tag", "Tags of the repository"), "Create a tag on the checked out commit", createHere("Create a tag", "tag-create")),
-    addButton(section("stashes", "Stashes", refs.stashes.length, () => refs.stashes.map(stashRow), false, "stash", "Changes put aside with Stash, newest first"), "Stash all changes under a message", stashAsking),
+    addButton(section("stashes", "Stashes", refs.stashes.length, () => refs.stashes.map(stashRow), false, "stash", "Changes put aside with Stash, newest first"), "Stash all changes with a message", stashAsking),
     // shown even empty, for their +: folded until opened
     addButton(section("worktrees", "Worktrees", live.length, () => live.map(worktreeRow), false, "worktree", "Folders checked out from this repository, each on its own branch"), "Create a worktree", () => createWorktree("", headHash(), status?.branch ?? "")),
     addButton(section("submodules", "Submodules", refs.submodules.length, () => refs.submodules.map(submoduleRow), false, "submodule", "Repositories nested in this one, each pinned to a commit"), "Add a submodule", addSubmodule),
@@ -396,7 +396,7 @@ function addButton(d: HTMLElement, title: string, add: (b: HTMLElement) => unkno
 
 /** The Local only button on the Remote section `d`'s header: shown while on, as the graph then leaves branches out. */
 function remoteFilter(d: HTMLElement) {
-  const on = isLocalOnly(), tip = on ? "Show every remote branch in the graph" : "Hide from the graph the remote branches you do not have locally: under the same name, or as a branch's upstream";
+  const on = isLocalOnly(), tip = on ? "Show every remote branch in the graph" : "Hide remote branches from the graph when no local branch has their name or uses them as its upstream";
   addButton(d, tip, () => toggleLocalOnly(), "local").querySelector(".add.local")!.classList.toggle("on", on);
   return d;
 }
@@ -413,19 +413,19 @@ function prFilters(d: HTMLElement) {
   const mine = isMineOnly(), base = prBase();
   // the target branch menu closed too: its counts follow Mine
   const filter = (change: () => unknown) => (($("menu").hidden = true), keepHeader("pulls", () => (change(), renderSide())));
-  const baseTip = base ? `Only the pull requests into ${base}: pick another target branch` : "Show only the pull requests into one target branch";
+  const baseTip = base ? `Showing only pull requests into ${base}. Click to pick another target branch` : "Show only the pull requests into one target branch";
   const pickBase = (b: HTMLElement) => {
     const r = b.getBoundingClientRect(), items = baseItems((to) => filter(() => setPrBase(to)));
     if (items.length) showMenu(items, r.left, r.bottom, b);
   };
   addButton(d, baseTip, pickBase, "branch").querySelector(".add.branch")!.classList.toggle("on", !!base);
-  const mineTip = mine ? `Show everyone's pull requests (${everyonesCount()})` : "Show only mine: opened by me, assigned to me or waiting for my review";
+  const mineTip = mine ? `Show everyone's pull requests (${everyonesCount()})` : "Show only pull requests opened by me, assigned to me or waiting for my review";
   addButton(d, mineTip, () => filter(toggleMineOnly), "user").querySelector(".add.user")!.classList.toggle("on", mine);
 }
 
 /** `git submodule add`, by default in a folder named after the repository it clones. */
 function addSubmodule() {
-  dialog("Add a submodule", [["URL", ""], ["Folder (empty: named after the repository)", ""]], "Add", ([url, path]) =>
+  dialog("Add a submodule", [["URL", ""], ["Folder (leave empty to name it after the repository)", ""]], "Add", ([url, path]) =>
     url && gitOp("submodule-add", [url, path || url.replace(/(\.git)?\/*$/, "").split(/[/:]/).pop()!]),
   );
 }
@@ -439,21 +439,21 @@ function addRemote() {
 function submoduleState(s: Submodule): [string, string, string] {
   const here = basename(repo);
   if (!s.head) return ["warn", "out", "Not initialized: double-click to check it out"];
-  if (!s.recorded) return ["sync", "out", `Added, not in a commit of ${here} yet`];
-  if (s.head !== s.recorded) return ["sync", "out", `Out of sync: checked out on another commit than ${here} records`];
-  if (s.modified || s.untracked) return ["sync", "out", "Uncommitted changes in it"];
+  if (!s.recorded) return ["sync", "out", `Added, but not committed in ${here} yet`];
+  if (s.head !== s.recorded) return ["sync", "out", `Out of sync: checked out at a different commit than the one ${here} records`];
+  if (s.modified || s.untracked) return ["sync", "out", "Has uncommitted changes"];
   return ["check", "ok", `In sync with ${here}`];
 }
 
 // in this tab, one level deep: a submodule's own submodules open in a tab of their own
 export const openSubmodule = (path: string) =>
   tabs[active].parent
-    ? (toast(`Opened ${basename(path)} in a new tab`, "A tab steps into one submodule level only.", "info"), openRepo(`${repo}/${path}`))
+    ? (toast(`Opened ${basename(path)} in a new tab`, "A tab only goes one submodule level deep.", "info"), openRepo(`${repo}/${path}`))
     : openWorktree(`${repo}/${path}`, repo);
 
 /** Back on the recorded commit, its changed and untracked files dropped, after asking. */
 export const discardSubmodule = (path: string) =>
-  ask(`Discard every change in submodule ${path}? Its changed and untracked files are lost, and it goes back to the commit ${basename(repo)} records.`, "Discard").then(
+  ask(`Discard every change in submodule ${path}? Its changed and untracked files will be lost, and it will go back to the commit ${basename(repo)} records.`, "Discard").then(
     (ok) => ok && gitOp("submodule-discard", path),
   );
 
@@ -474,7 +474,7 @@ function submoduleMenu(s: Submodule): MenuItem[] {
     [
       "Delete",
       () =>
-        ask(`Delete submodule ${s.path}? Its folder and its clone are removed; the removal is staged, to commit.`, "Delete").then((ok) => ok && gitOp("submodule-delete", [s.path, s.name])),
+        ask(`Delete submodule ${s.path}? This removes its folder and its clone, and stages the removal for you to commit.`, "Delete").then((ok) => ok && gitOp("submodule-delete", [s.path, s.name])),
     ],
     null,
     ["Copy path", () => copy(s.path)],
@@ -515,13 +515,13 @@ export async function openWorktree(path: string, parent = "") {
 
 /** `git worktree add` of `branch`, or of a new branch from commit `from`, by default in a folder beside the repository's; this tab then shows it. */
 async function createWorktree(branch: string, from = "", busy = "") {
-  if (branch && !(await pruneHolder(branch, "go on"))) return;
+  if (branch && !(await pruneHolder(branch, "continue"))) return;
   // a repo tool checkout keeps them out of its tree, where its build would find them: <top>/../wt
   const main = refs.worktrees[0]?.path ?? repo, top = refs.repoTop;
   const beside = (b: string) => `${top ? `${top.slice(0, top.lastIndexOf("/"))}/wt/${basename(main)}` : main}-${b.replace(/\//g, "-")}`;
   if (!from) return dialog(`Create a worktree from ${branch}`, [["Folder", beside(branch)]], "Create", ([path]) => path && addWorktree("worktree-add", [path, branch]));
-  const name = busy ? `New branch name (${busy} is checked out already, a branch goes in one worktree only)` : "New branch name";
-  dialog(`Create a worktree from ${busy || short(from)}`, [[name, ""], ["Folder (empty: beside the repository, named after the branch)", ""]], "Create", ([b, path]) =>
+  const name = busy ? `New branch name (${busy} is already checked out, and a branch can only be in one worktree)` : "New branch name";
+  dialog(`Create a worktree from ${busy || short(from)}`, [[name, ""], ["Folder (leave empty to put it beside the repository, named after the branch)", ""]], "Create", ([b, path]) =>
     b && addWorktree("worktree-add-new", [path || beside(b), JSON.stringify([b, from])]),
   );
 }
@@ -551,12 +551,12 @@ async function removeWorktree(w: Worktree, branchToo = false) {
     invoke<Status>("status", { repo: w.path }).catch(() => null),
     !w.branch || run<boolean>("is_merged", { branch: w.branch }).catch(() => false),
     // not read: said, and only a forced removal goes past it
-    invoke<string>("worktree_losses", { path: w.path }).then((l) => l.trim(), (e) => `Not read: ${e}`),
+    invoke<string>("worktree_losses", { path: w.path }).then((l) => l.trim(), (e) => `Could not check for work it would lose: ${e}`),
   ]);
   const changed = !!s && s.staged.length + s.unstaged.length > 0;
   // git removes a worktree with checked out submodules only by force, their own repositories with it: what they hold is listed, a long list cut
   const force = changed || !!losses;
-  const lost = [changed && "its uncommitted changes", losses && "what its submodules hold"].filter(Boolean).join(" and ");
+  const lost = [changed && "its uncommitted changes", losses && "the contents of its submodules"].filter(Boolean).join(" and ");
   const lines = losses.split("\n"), held = lines.length > 12 ? [...lines.slice(0, 12), `… ${lines.length - 12} more lines`] : lines;
   // this one question covers the branch too: unmerged commits are named in it
   const unmerged = merged ? "" : ` (not merged into ${findRef(`refs/heads/${w.branch}`)?.upstream || status?.branch || "HEAD"})`;
@@ -580,8 +580,8 @@ async function removeWorktree(w: Worktree, branchToo = false) {
   const question = `Remove worktree ${basename(w.path)}${lost ? ` and lose ${lost}` : ""}?\n`;
   const inSubmodules = losses ? `\n\nIn its submodules:\n${held.join("\n")}` : "";
   // asked from the branch: git deletes none a worktree has checked out
-  if (branchToo) return dialog(`${question}${w.branch} is checked out there: its folder is deleted, the branch with it${unmerged}.${inSubmodules}`, [], `Remove and ${branch}`, remove(true));
-  dialog(`${question}Its folder is deleted${w.branch ? `, its branch ${w.branch} stays${unmerged}` : ""}.${inSubmodules}`, [], force ? "Force remove" : "Remove", remove(false), w.branch ? [[`Remove and ${branch}`, remove(true)]] : []);
+  if (branchToo) return dialog(`${question}${w.branch} is checked out there. This deletes its folder and the branch${unmerged}.${inSubmodules}`, [], `Remove and ${branch}`, remove(true));
+  dialog(`${question}This deletes its folder${w.branch ? ` but keeps its branch ${w.branch}${unmerged}` : ""}.${inSubmodules}`, [], force ? "Force remove" : "Remove", remove(false), w.branch ? [[`Remove and ${branch}`, remove(true)]] : []);
 }
 
 /** Eye toggle and menu on a remote's folder in the sidebar. */
@@ -604,7 +604,7 @@ function remoteSection(d: HTMLElement, name: string) {
 }
 
 async function removeRemote(name: string) {
-  const ok = await ask(`Remove remote ${name}? Its branches as last fetched go from this computer, and the branches following them lose their upstream. Nothing changes on ${name} itself.`, "Remove");
+  const ok = await ask(`Remove remote ${name}? This deletes its fetched branches from this computer, and the local branches that follow them lose their upstream. Nothing changes on ${name} itself.`, "Remove");
   // the repository asked from, another tab perhaps open once the op ends
   const key = `hidden-remotes:${repo}`;
   if (!ok || !(await gitOp("remote-remove", name))) return;
@@ -619,7 +619,7 @@ async function editRemote(name: string) {
   dialog("Edit remote", fields, "Save", async ([newName, fetch, push]) => {
     try {
       await run("edit_remote", { name, newName, fetch, push });
-      say(`remote ${newName} saved`);
+      say(`Saved remote ${newName}`);
       // a hidden remote stays hidden under its new name
       if (newName !== name) store(`hidden-remotes:${repo}`, JSON.stringify(hiddenRemotes().map((r) => (r === name ? newName : r))));
     } catch (e) {
@@ -872,7 +872,7 @@ function strayMenu(name: string, hash: string): MenuItem[] {
   const ref = `refs/remotes/${name}`;
   return [
     { title: name, icon: ICONS.remote },
-    ["Delete ref", () => ask(`Delete ref ${name}?\nNo fetch brings it back: no remote has that name. Its commits on no branch or tag leave the graph.`, "Delete").then((ok) => ok && gitOp("stray-delete", [ref, hash]))],
+    ["Delete ref", () => ask(`Delete ref ${name}?\nA fetch cannot bring it back, because no remote has that name. Its commits that are on no branch or tag will leave the graph.`, "Delete").then((ok) => ok && gitOp("stray-delete", [ref, hash]))],
     null,
     ["Copy ref name", () => copy(ref)],
   ];
@@ -880,7 +880,7 @@ function strayMenu(name: string, hash: string): MenuItem[] {
 
 /** Stray remote ref `name`'s label on commit `hash`: no checkout, its menu deletes it. */
 function strayChip(name: string, hash: string) {
-  const title = `refs/remotes/${name}: no remote is named ${name.split("/")[0]}`;
+  const title = `refs/remotes/${name}: there is no remote named ${name.split("/")[0]}`;
   return h("span", { className: "ref stray", title, onclick: stayInList, oncontextmenu: (e: MouseEvent) => (e.stopPropagation(), popup(e, strayMenu(name, hash))) }, h("span", { className: "ref-name", textContent: name }));
 }
 
@@ -890,7 +890,7 @@ function chip(l: Label, hash: string) {
     "span",
     {
       className: `ref${l.head ? " is-head" : ""}${l.tag ? " tag" : ""}`,
-      title: l.tag ? `${l.name} (tag)` : l.head ? l.name : `${l.name}: double-click to checkout`,
+      title: l.tag ? `${l.name} (tag)` : l.head ? l.name : `${l.name}: double-click to check out`,
       onclick: stayInList,
       ondblclick: (e: MouseEvent) => (e.stopPropagation(), !l.tag && !l.head && checkoutBranch(labelRef(l), !l.local)),
       oncontextmenu: (e: MouseEvent) => (e.stopPropagation(), popup(e, l.tag ? tagMenu(l.name) : branchMenu(labelRef(l), !l.local))),
@@ -1004,7 +1004,7 @@ const labelRef = (l: Label) => (l.local ? l.name : `${l.remotes[0]}/${l.name}`);
 async function pruneHolder(local: string, verb: string) {
   const stale = refs.worktrees.find((w) => w.branch === local && w.prunable);
   if (!stale) return true;
-  const q = `${local} is held by the worktree ${basename(stale.path)}, whose folder is gone.\nEvery worktree whose folder is gone is pruned first.`;
+  const q = `${local} is checked out in worktree ${basename(stale.path)}, whose folder is gone.\nThis first prunes every worktree whose folder is gone.`;
   return (await ask(q, `Prune and ${verb}`)) && gitOp("worktree-prune");
 }
 
@@ -1023,14 +1023,14 @@ async function checkoutBranch(name: string, remote: boolean) {
   // git refuses a branch another worktree has (but 2.43's checkout -B takes it, leaving its files behind): open that worktree instead
   const wt = worktreeOf(local);
   if (wt) return openHolder(wt, local);
-  if (!(await pruneHolder(local, "checkout"))) return;
+  if (!(await pruneHolder(local, "check out"))) return;
   const mine = findRef(`refs/heads/${local}`), theirs = findRef(`refs/remotes/${name}`);
   if (!remote || !mine || !theirs || mine.hash === theirs.hash) return gitOp("checkout", local);
   // only behind its upstream: catching up drops nothing, no question
   if (mine.upstream === name && mine.track.startsWith("[behind")) return gitOp("checkout-reset", [local, `refs/remotes/${name}`]);
   // "[ahead 1, behind 2]" against its upstream
   const track = mine.upstream === name && mine.track ? ` (${mine.track.slice(1, -1)})` : "";
-  const drops = /ahead/.test(track) ? `, its commits that are not on ${name} leave the branch` : "";
+  const drops = /ahead/.test(track) ? `, dropping its commits that are not on ${name}` : "";
   dialog(
     `Local ${local} is not at ${name}${track}. Reset it to ${name}${drops}?`,
     [],
@@ -1089,7 +1089,7 @@ function refMenu(name: string, remote: boolean): MenuItem[] {
   return [
     checkout,
     ...(holder && !remote && from
-      ? ([[`Checkout, swap with {icon}${basename(holder.path)}`, () => gitOp("worktree-swap", [holder.path, name]), `${basename(holder.path)} gets ${from}; each folder keeps its uncommitted changes`, ICONS.worktree]] as MenuItem[])
+      ? ([[`Checkout and swap with {icon}${basename(holder.path)}`, () => gitOp("worktree-swap", [holder.path, name]), `${basename(holder.path)} gets ${from}. Each folder keeps its uncommitted changes`, ICONS.worktree]] as MenuItem[])
       : []),
     ...move,
   ];
@@ -1119,9 +1119,9 @@ function commitMenu(e: MouseEvent, c: Commit) {
     ["Checkout (detached)", () => gitOp("checkout", c.hash)],
     ...move,
     ...(mine ? [] : ([["Cherry-pick", () => gitOp("cherry-pick", c.hash)]] as MenuItem[])),
-    ...(mine && c.subject !== WORKING_SET && status?.staged.length && !status.state ? ([["Amend with the staged changes", () => gitOp("amend-into", c.hash), "The commits after it are made again with them too; the files stay as they are"]] as MenuItem[]) : []),
+    ...(mine && c.subject !== WORKING_SET && status?.staged.length && !status.state ? ([["Amend with the staged changes", () => gitOp("amend-into", c.hash), "Rewrites the commits after it so they contain them too. Your files stay as they are"]] as MenuItem[]) : []),
     // in a working set, where rebases and resets would undo its merge
-    ...(set && mine && c.subject !== WORKING_SET && c.parents.length === 1 && !status?.state ? ([["Uncommit", () => gitOp("uncommit", c.hash), "Its changes come back staged; the commits after it are made again without them"]] as MenuItem[]) : []),
+    ...(set && mine && c.subject !== WORKING_SET && c.parents.length === 1 && !status?.state ? ([["Uncommit", () => gitOp("uncommit", c.hash), "Puts its changes back as staged changes and rewrites the commits after it without them"]] as MenuItem[]) : []),
     ...(resettable ? ([[`Reset ${branch} to this commit`, resetItems(c.hash)]] as MenuItem[]) : []),
     ...(mine && !isHead(c) && !set ? ([[range ? `Interactive rebase of the ${range.length} commits above` : "Interactive rebase from here", () => openRebase(c.hash, range)]] as MenuItem[]) : []),
     null,
@@ -1146,13 +1146,13 @@ function moveAndPush(branch: string, base: string, rows: Commit[]) {
   const n = plural(rows.length, "commit");
   // the oldest one's subject: "fix(station): reject unknown ones" -> fix-station-reject-unknown-ones
   const named = rows[rows.length - 1].subject.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 40).replace(/-+$/, "");
-  dialog(`Move ${n} to a new branch\n${branch} goes back to ${back}; your files stay as they are.`, [["New branch name", named]], "Move and push", async ([name]) => {
+  dialog(`Move ${n} to a new branch\n${branch} goes back to ${back}. Your files stay as they are.`, [["New branch name", named]], "Move and push", async ([name]) => {
     if (!name) return;
     // one toast for both, the push's: the server's pull request link comes with it
     const moved = await gitOp("branch-move", [name, base], false, "");
-    const pushed = moved && (await gitOp("push-upstream", [remote, name], true, `Moved ${n} to ${name}; ${branch} is back at ${back}; pushed ${name} to ${remote}`));
+    const pushed = moved && (await gitOp("push-upstream", [remote, name], true, `Moved ${n} to ${name} and pushed it to ${remote}. ${branch} is back at ${back}`));
     // the push's error alone would hide the move
-    if (moved && !pushed) say(`Moved ${n} to ${name}; ${branch} is back at ${back}; ${name} is not pushed yet`, true);
+    if (moved && !pushed) say(`Moved ${n} to ${name}, which is not pushed yet. ${branch} is back at ${back}`, true);
   });
 }
 
@@ -1192,8 +1192,8 @@ function pullItem(name: string, up: string, track: string): MenuItem {
   if (!up) return ["Pull", null, `${name} has no upstream to pull from`];
   if (holder) return ["Pull", null, `${name} is checked out in the worktree ${basename(holder.path)}: pull it there`];
   if (track === "[gone]") return ["Pull", null, `${up} is gone from its remote`];
-  if (track.includes("ahead")) return ["Pull", null, `${name} has commits ${up} has not: check it out to pull`];
-  return ["Pull", () => gitOp("pull-branch", name), `Fast-forwards ${name} to ${up}, fetched first`];
+  if (track.includes("ahead")) return ["Pull", null, `${name} has commits that ${up} does not have. Check it out to pull`];
+  return ["Pull", () => gitOp("pull-branch", name), `Fetches, then fast-forwards ${name} to ${up}`];
 }
 
 /** Branch `name` (a remote one as "remote/branch"): the same menu in the sidebar and on graph labels. */
@@ -1248,8 +1248,8 @@ function branchMenu(name: string, remote: boolean): MenuItem[] {
 
 /** Set upstream and, with one set, Unset upstream: where local branch `name` pulls from, its ↑↓ counted against it; `up` the one now. */
 function upstreamItems(name: string, up: string): MenuItem[] {
-  const set: MenuItem = ["Set upstream…", () => pickUpstream(name), up ? `Pulls from ${up}; its ↑↓ count against it` : "Pulls from nowhere"];
-  return up ? [set, ["Unset upstream", () => gitOp("branch-unset-upstream", name), `Pulls from ${up} no more`]] : [set];
+  const set: MenuItem = ["Set upstream…", () => pickUpstream(name), up ? `Pulls from ${up}. The ↑↓ counts compare against it` : "No upstream set"];
+  return up ? [set, ["Unset upstream", () => gitOp("branch-unset-upstream", name), `Stops pulling from ${up}`]] : [set];
 }
 
 /** A picker of the remote branches where the Edit submenu was, those named as local branch `name` first: the one picked becomes its upstream. */
@@ -1267,9 +1267,9 @@ function workingSetItems(name: string, sha: string): MenuItem[] {
   if (name === status?.branch || status?.state || !head) return [];
   if (!onWorkingSet()) {
     if (inHistory(sha, head.hash)) return [];
-    return [["Work on both at once", () => gitOp("working-set-start", name), `Merges ${name} and ${branch} in a working set commit on krill/working-set; each commit then goes to the branch you pick`]];
+    return [["Work on both at once", () => gitOp("working-set-start", name), `Merges ${name} and ${branch} in a working set commit on krill/working-set. Each commit then goes to the branch you pick`]];
   }
-  if (head.parents.includes(sha)) return [["Remove from the working set", () => gitOp("working-set-remove", name), "Its changes leave the files; the branch stays as it is"]];
+  if (head.parents.includes(sha)) return [["Remove from the working set", () => gitOp("working-set-remove", name), "Removes its changes from your files. The branch stays as it is"]];
   return inHistory(sha, head.hash) ? [] : [["Add to the working set", () => gitOp("working-set-add", name)]];
 }
 
@@ -1280,7 +1280,7 @@ async function deleteBranch(name: string, upstream: string) {
   if (wt && wt !== refs.worktrees[0]) return removeWorktree(wt, true);
   // a worktree whose folder is gone holds it: pruned first, in the same question, one toast
   const stale = refs.worktrees.find((w) => w.branch === name && w.prunable);
-  const prune = stale ? `\nIts worktree ${basename(stale.path)}, whose folder is gone, is pruned first, with any other gone one.` : "";
+  const prune = stale ? `\nThis first prunes its worktree ${basename(stale.path)}, whose folder is gone, and any other worktree whose folder is gone.` : "";
   const go = async (op: string) => (!stale || (await gitOp("worktree-prune", "", true, ""))) && gitOp(op, name);
   const merged = await run<boolean>("is_merged", { branch: name }).catch(() => false);
   if (merged) return (await ask(`Delete branch ${name}?${prune}`, "Delete")) && go("branch-delete");
@@ -1344,14 +1344,14 @@ export function offerUncommit() {
   if (!c || !top.length || onTopSeen.has(top[0].hash)) return;
   onTopSeen.add(top[0].hash);
   const set = c.hash, n = plural(top.length, "commit");
-  const t = toast(`${n} on the working set commit`, "On krill/working-set only: no branch of the working set has them.", "info", true);
+  const t = toast(`${n} on the working set commit`, "They are only on krill/working-set. No branch of the working set has them.", "info", true);
   const back = async () => {
     t.dismiss();
     // the toast outlives a checkout: the reset is for the working set's branch only, the commit still under HEAD
     if (status?.branch !== SET_BRANCH || !inHistory(set, headHash())) return say("The working set is no longer checked out: nothing was changed", true);
     if (await gitOp("reset-soft", set)) setMsg(top.map((x) => x.subject).reverse().join("\n"));
   };
-  t.el.querySelector(".t-body")!.append(h("div", { className: "t-actions" }, h("button", { textContent: "Back to staged changes", onclick: back })));
+  t.el.querySelector(".t-body")!.append(h("div", { className: "t-actions" }, h("button", { textContent: "Turn back into staged changes", onclick: back })));
 }
 
 // per repository and branch: gone branches weighed this run, so a refresh does not offer them again
@@ -1389,18 +1389,18 @@ export async function offerGone() {
   // a local branch as upstream has no remote to name
   const where = remotes.size !== 1 ? "on their remotes" : [...remotes][0] ? `on ${[...remotes][0]}` : "upstream";
   const title = names.length === 1 ? `${names[0]} was deleted ${where}` : `${names.length} branches were deleted ${where}`;
-  const body = names.length === 1 ? "It is merged: delete the local branch too?" : `They are merged: delete the local ones too?\n${names.join("\n")}`;
+  const body = names.length === 1 ? "It was merged. Delete the local branch too?" : `They were merged. Delete the local branches too?\n${names.join("\n")}`;
   const t = toast(title, body, "info", true);
   // the kept ones whose branch is gone are forgotten
   const keep = () => store(keptKey, JSON.stringify([...(JSON.parse(store(keptKey) ?? "[]") as string[]).filter((id) => findRef(`refs/heads/${id.split(" ")[0]}`)), ...merged.map(keptId)]));
   const remove = () => {
     // the toast stays up across tabs: its branches are its repository's
-    if (repo !== r) return say(`These branches are in ${basename(r)}: delete them from its tab`, true);
+    if (repo !== r) return say(`These branches are in ${basename(r)}. Open its tab to delete them`, true);
     t.dismiss();
     // committed to since the verdict: not merged any more
     const moved = merged.filter((x) => findRef(`refs/heads/${x.branch}`)?.hash !== x.hash).map((x) => x.branch);
     const doomed = names.filter((n) => !moved.includes(n));
-    if (moved.length) say(`Kept ${moved.join(", ")}: changed since`, true);
+    if (moved.length) say(`Kept ${moved.join(", ")}: they have new commits since they were found merged`, true);
     if (doomed.length) gitOp("branches-delete", doomed.join("\0"));
   };
   t.el.querySelector(".x")!.addEventListener("click", keep);
@@ -1418,7 +1418,7 @@ function tagMenu(name: string): MenuItem[] {
     ["Checkout (detached)", () => gitOp("checkout", `refs/tags/${name}`)],
     null,
     ...refs.remotes.filter(lacks).map((r): MenuItem => [`Push to ${r}`, () => gitOp("tag-push", [r, name])]),
-    ["Rename", () => askName(on.length ? `New tag name, on ${on.join(", ")} too` : "New tag name", name, (n) => n !== name && gitOp("tag-rename", [name, JSON.stringify([n, ...on])]))],
+    ["Rename", () => askName(on.length ? `New tag name (also renamed on ${on.join(", ")})` : "New tag name", name, (n) => n !== name && gitOp("tag-rename", [name, JSON.stringify([n, ...on])]))],
     // no question: the commit stays, and a pushed tag comes back with a fetch
     ["Delete local", () => gitOp("tag-delete", name)],
     ...refs.remotes.filter(has).map(

@@ -238,7 +238,7 @@ const GIT_HELP: &str = if cfg!(windows) {
 } else if cfg!(target_os = "macos") {
     "Run `xcode-select --install`, or install it with Homebrew, then restart Git Krill."
 } else {
-    "Install it with your package manager, as `sudo apt install git`, then restart Git Krill."
+    "Install it with your package manager (for example `sudo apt install git`), then restart Git Krill."
 };
 
 /// \brief Install winget package `id`, behind its installer's admin prompt; blocks until it is done, then puts the first of `dirs` holding `exe` on this run's PATH.
@@ -250,7 +250,7 @@ fn winget_install(id: &str, dirs: &[(&str, &str)], exe: &str, help: &str) -> Res
         .args(["install", "--id", id, "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"])
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { format!("winget is not on this Windows. {help}") } else { e.to_string() })?;
+        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { format!("winget is not installed on this computer. {help}") } else { e.to_string() })?;
     // already installed but off PATH counts too: winget then fails, `exe` is there
     let found = dirs.iter().filter_map(|(var, sub)| Some(Path::new(&std::env::var_os(var)?).join(sub))).find(|d| d.join(exe).is_file());
     let Some(dir) = found else { return Err(output_text(&out)) };
@@ -280,14 +280,14 @@ const GH_HELP: &str = if cfg!(windows) {
 } else if cfg!(target_os = "macos") {
     "Or run `brew install gh`."
 } else {
-    "Install it with your package manager, as `sudo apt install gh`."
+    "Install it with your package manager, for example `sudo apt install gh`."
 };
 
 /// \brief Install the GitHub CLI with winget, behind its installer's admin prompt; blocks until it is done, then puts gh on this run's PATH.
 #[cfg(windows)]
 #[tauri::command(async)]
 fn install_gh() -> Result<(), String> {
-    winget_install("GitHub.cli", &[("ProgramFiles", "GitHub CLI")], "gh.exe", "Install it with the GitHub CLI's own installer, then Refresh.")
+    winget_install("GitHub.cli", &[("ProgramFiles", "GitHub CLI")], "gh.exe", "Install the GitHub CLI with its own installer, then click Refresh.")
 }
 
 /// \brief Install the GitHub CLI with Homebrew; blocks until it is done. Homebrew's bin is on the login shell's PATH, which krill took at startup.
@@ -298,7 +298,7 @@ fn install_gh() -> Result<(), String> {
         .args(["install", "gh"])
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "Homebrew is not on the login shell's PATH: install it, or set its PATH in ~/.zprofile, or get gh from the GitHub CLI's own installer.".to_string() } else { e.to_string() })?;
+        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "Homebrew is not on the login shell's PATH. Install Homebrew or add it to the PATH in ~/.zprofile. You can also get gh from the GitHub CLI installer.".to_string() } else { e.to_string() })?;
     if out.status.success() { Ok(()) } else { Err(output_text(&out)) }
 }
 
@@ -488,7 +488,7 @@ fn reap(mut child: std::process::Child) {
 fn work_path(repo: &str, path: &str) -> Result<PathBuf, String> {
     let p = Path::new(path);
     if p.is_absolute() || p.components().any(|c| c == Component::ParentDir) {
-        return Err(format!("bad path {path}"));
+        return Err(format!("Invalid path: {path}"));
     }
     Ok(Path::new(repo).join(p))
 }
@@ -502,7 +502,7 @@ fn existing_path(repo: &str, path: &str) -> Result<PathBuf, String> {
 /// \brief Refs, hashes, remote names and URLs from the UI, refusing option injection.
 fn not_option(arg: &str) -> Result<&str, String> {
     if arg.is_empty() || arg.starts_with('-') {
-        return Err(format!("bad rev {arg}"));
+        return Err(format!("Invalid revision: {arg}"));
     }
     Ok(arg)
 }
@@ -572,7 +572,7 @@ static CLONE: Mutex<Option<u32>> = Mutex::new(None);
 #[tauri::command(async)]
 fn clone(app: tauri::AppHandle, parent: String, url: String, name: String) -> Result<String, String> {
     if name.is_empty() || name == "." || name == ".." || name.contains('/') {
-        return Err(format!("bad folder name {name}"));
+        return Err(format!("Invalid folder name: {name}"));
     }
     let parent = home_path(&parent);
     std::fs::create_dir_all(&parent).map_err(|e| format!("{parent}: {e}"))?;
@@ -644,7 +644,7 @@ fn refs(repo: String) -> Result<Refs, String> {
             run(&["worktree", "list", "--porcelain"]),
         ];
         let (superproject, submodules) = (s.spawn(|| superproject(repo)), s.spawn(|| submodules(repo)));
-        let gone = |_| "a git run crashed".to_string();
+        let gone = |_| "A git command crashed".to_string();
         (
             remotes.join().map_err(gone),
             out.join().map_err(gone).map(|out| (out, push.join().unwrap_or_default())),
@@ -1118,7 +1118,7 @@ fn conflict_text(repo: String, path: String) -> Result<Blob, String> {
         })
     };
     let (Some(cur), Some(inc)) = (oid("2"), oid("3")) else {
-        return Err(format!("{path}: one side has no version of it"));
+        return Err(format!("{path} has no version on one side of the conflict"));
     };
     // two git-lfs pointers do not merge line by line: one side is taken whole
     if git(&repo, &["check-attr", "filter", "--", &path])?.trim_end().ends_with(": lfs") {
@@ -1142,7 +1142,7 @@ fn commit_info(repo: String, hash: String, parent: String) -> Result<CommitInfo,
     // not show -s: it still diffs the commit, renames and all, to print nothing
     let shown = git(&repo, &["log", "-1", "--format=%ae%x00%G?%x00%B", not_option(&hash)?])?;
     let f: Vec<&str> = shown.splitn(3, '\0').collect();
-    let [email, sign, message] = f[..] else { return Err(format!("{hash}: no commit")) };
+    let [email, sign, message] = f[..] else { return Err(format!("No commit found for {hash}")) };
     let out = if parent.is_empty() {
         // one commit: diff-tree prints its id first unless told not to
         git(&repo, &["diff-tree", "-r", "-M", "-z", "--raw", "--no-commit-id", "--root", not_option(&hash)?])?
@@ -1361,7 +1361,7 @@ fn gh_output(dir: &str, args: &[&str], input: Option<&str>, wait: Option<std::ti
     std::thread::spawn(move || tx.send(child.wait_with_output()));
     // off the async pool while the network answers; a server that never does is given up on after `wait`
     let out = tokio::task::block_in_place(|| match wait {
-        Some(w) => rx.recv_timeout(w).map_err(|_| (kill_group(Some(id)), format!("gh gave no answer in {} s", w.as_secs())).1),
+        Some(w) => rx.recv_timeout(w).map_err(|_| (kill_group(Some(id)), format!("gh did not answer within {} s", w.as_secs())).1),
         None => rx.recv().map_err(|e| e.to_string()),
     });
     if trace_file().is_some() {
@@ -1531,7 +1531,7 @@ fn lfs_untrack(repo: &str, patterns: &str) -> Result<String, String> {
             let _ = file.set_modified(now);
         }
     }
-    Ok(format!("Untracked {}", patterns.lines().collect::<Vec<_>>().join(", ")))
+    Ok(format!("Stopped tracking {} with LFS", patterns.lines().collect::<Vec<_>>().join(", ")))
 }
 
 /// \brief What tells each version (`at`, `path`) apart, far cheaper than reading it: size and time on disk, else git's object id; empty when there is none.
@@ -1636,7 +1636,7 @@ fn version_part(repo: &str, at: &str, path: &str, offset: u64, limit: usize) -> 
     let done = child.wait();
     read?;
     if ended && !done.is_ok_and(|s| s.success()) {
-        return Err(format!("{path}: git could not read this version"));
+        return Err(format!("Git could not read this version of {path}"));
     }
     Ok(out)
 }
@@ -1788,7 +1788,7 @@ fn symbol_text(f: &object::File) -> String {
     symbols.sort();
     if symbols.len() > MAX_SYMBOLS {
         symbols.truncate(MAX_SYMBOLS);
-        symbols.push((format!("… past {MAX_SYMBOLS} symbols, the rest is left out"), 0, String::new()));
+        symbols.push((format!("… the listing stops at {MAX_SYMBOLS} symbols"), 0, String::new()));
     }
     // ponytail: a 200-character C++ name pushes its own row only
     let w = sections.iter().chain(&symbols).map(|r| r.0.len()).max().unwrap_or(0).min(48);
@@ -1856,7 +1856,7 @@ fn desktop_open(target: &Path) -> Result<(), String> {
     let target: PathBuf = target.components().collect();
     if target.is_file() && runs_when_opened(&target) {
         let name = target.file_name().unwrap_or_default().to_string_lossy();
-        return Err(format!("{name} would run as a program: not opened. Run it from its folder if you trust it (Show in folder)"));
+        return Err(format!("{name} was not opened because it would run as a program. If you trust it, use Show in folder and run it from there."));
     }
     let mut child = command(opener()).arg(&target).spawn().map_err(|e| e.to_string())?;
     // explorer exits 1 whatever happens, and its own dialog says when no app takes the type
@@ -1868,7 +1868,7 @@ fn desktop_open(target: &Path) -> Result<(), String> {
     for _ in 0..20 {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             let name = target.file_name().unwrap_or_default().to_string_lossy();
-            return if status.success() { Ok(()) } else { Err(format!("No app opens {name}: the desktop has none set for its type")) };
+            return if status.success() { Ok(()) } else { Err(format!("Your desktop has no app set to open files like {name}")) };
         }
         tokio::task::block_in_place(|| std::thread::sleep(std::time::Duration::from_millis(50)));
     }
@@ -1999,7 +1999,7 @@ fn worktree_remove(repo: &str, path: &str) -> Result<String, String> {
             let changed = git(path, &["status", "--porcelain", "--ignore-submodules=none"])?;
             let losses = worktree_losses(path.to_string())?;
             if !changed.trim().is_empty() || !losses.trim().is_empty() {
-                return Err(format!("{path} holds changes, or submodules with commits or stashes on no remote, which removing it would lose:\n{changed}{losses}"));
+                return Err(format!("Removing {path} would lose its changes, or submodule commits and stashes that are not on any remote:\n{changed}{losses}"));
             }
             git_with_stderr(repo, &["worktree", "remove", "--force", path])
         }
@@ -2187,7 +2187,7 @@ fn global_config() -> Vec<String> {
 #[tauri::command(async)]
 fn set_global_config(key: String, value: String) -> Result<(), String> {
     if !GLOBAL_KEYS.contains(&key.as_str()) {
-        return Err(format!("{key} is not a setting krill edits"));
+        return Err(format!("{key} is not a setting krill can change"));
     }
     let args = if value.is_empty() { vec!["config", "--global", "--unset", &key] } else { vec!["config", "--global", &key, not_option(&value)?] };
     let out = command("git").args(&args).stdin(Stdio::null()).output().map_err(git_spawn_error)?;
@@ -2209,7 +2209,7 @@ fn stash_message(repo: &str, name: &str, message: &str) -> Result<String, String
     git(repo, &["stash", "store", "-m", message, hash.trim()])?;
     let old = format!("stash@{{{}}}", n + 1);
     if git(repo, &["rev-parse", &old])? != hash {
-        return Err(format!("{old} moved, kept both entries"));
+        return Err(format!("{old} moved, so krill kept both stash entries"));
     }
     git_with_stderr(repo, &["stash", "drop", &old])
 }
@@ -2290,7 +2290,7 @@ fn stash_print(repo: String, tree: String) -> Result<String, String> {
 /// \brief Take back a stash apply that stopped on conflicts: the entries it changed as index tree `tree` had them, staged and on disk, unless `print` says they changed since.
 fn stash_undo(repo: &str, tree: &str, print: &str) -> Result<String, String> {
     if wip_print(repo, tree)? != print {
-        return Err("Files changed since the stash was applied: nothing to undo".into());
+        return Err("Files changed after the stash was applied, so krill cannot undo it".into());
     }
     let listed = git_bytes(repo, &["ls-tree", "-r", "-z", "--name-only", not_option(tree)?], None)?;
     let in_tree: HashSet<&[u8]> = listed.split(|&b| b == 0).collect();
@@ -2322,7 +2322,7 @@ fn tag_rename(repo: &str, old: &str, to: &str) -> Result<String, String> {
     if !made && git(repo, &["cat-file", "-t", &tag])?.trim() == "tag" {
         let info = git(repo, &["for-each-ref", "--format=%(taggername)%00%(taggeremail:trim)%00%(taggerdate:raw)%00%(contents)%00%(contents:signature)", &tag])?;
         let f: Vec<&str> = info.splitn(5, '\0').collect();
-        let [name, email, date, contents, signature] = f[..] else { return Err(format!("unreadable tag {old}")) };
+        let [name, email, date, contents, signature] = f[..] else { return Err(format!("Could not read tag {old}")) };
         // the message as written, its signature dropped: the new tag is not signed
         let msg = contents.strip_suffix(signature.trim_end_matches('\n')).unwrap_or(contents);
         // a tag without a tagger gets the user's own
@@ -2364,7 +2364,7 @@ fn submodule_discard(repo: &str, path: &str) -> Result<String, String> {
 /// \brief Remove submodule `path` (named `name` in .gitmodules): its entry and folder, staged to commit, and its clone in .git/modules.
 fn submodule_delete(repo: &str, path: &str, name: &str) -> Result<String, String> {
     if name.is_empty() || Path::new(name).components().any(|c| !matches!(c, Component::Normal(_))) {
-        return Err(format!("bad submodule name {name}"));
+        return Err(format!("Invalid submodule name: {name}"));
     }
     let out = git_with_stderr(repo, &["rm", "-f", "--", not_option(path)?])?;
     let clone = git_dir(repo)?.join("modules").join(name);
@@ -2404,7 +2404,7 @@ fn worktree_swap(repo: &str, other: &str, theirs: &str) -> Result<String, String
         let _ = git(repo, &["checkout", &mine]);
     }
     match (there, git(other, &["checkout", theirs])) {
-        (Err(e), Err(back)) => Err(format!("{e}\nIn {other}, {theirs} could not be checked out again: it is left detached.\n{back}")),
+        (Err(e), Err(back)) => Err(format!("{e}\nCould not check out {theirs} again in {other}. That worktree is left on a detached HEAD.\n{back}")),
         (there, _) => there,
     }
 }
@@ -2499,12 +2499,12 @@ fn rebase_interactive(repo: &str, base: &str, steps: &str) -> Result<String, Str
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut todo = String::new();
     for (i, step) in steps.iter().enumerate() {
-        let [verb, hash, msg @ ..] = &step[..] else { return Err("bad rebase step".into()) };
+        let [verb, hash, msg @ ..] = &step[..] else { return Err("Invalid rebase step".into()) };
         if !matches!(verb.as_str(), "pick" | "edit" | "fixup" | "drop") {
-            return Err(format!("bad rebase step {verb}"));
+            return Err(format!("Invalid rebase step: {verb}"));
         }
         if hash.is_empty() || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(format!("bad rebase step {hash}"));
+            return Err(format!("Invalid rebase step: {hash}"));
         }
         todo += &format!("{verb} {hash}\n");
         // a dropped commit has no message to set: it would amend the one before
@@ -2623,7 +2623,7 @@ fn git_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
 fn branch_name<'a>(repo: &str, b: &'a str) -> Result<&'a str, String> {
     match git(repo, &["check-ref-format", "--branch", not_option(b)?]) {
         Ok(name) if name.trim() == b => Ok(b),
-        _ => Err(format!("Not a branch name: {b}")),
+        _ => Err(format!("{b} is not a valid branch name")),
     }
 }
 
@@ -2690,7 +2690,7 @@ fn upstream_target(repo: &str, b: &str) -> Option<(String, String)> {
 /// Push branch `b` where `git push` would, were it checked out; `flags` go first. None there, as for `git push` with an upstream of another name: refused.
 fn push_branch(repo: &str, b: &str, flags: &[&str]) -> Result<String, String> {
     let b = branch_name(repo, b)?;
-    let (remote, there) = push_target(repo, b).ok_or(format!("{b} has nowhere to push to: it has no upstream, or push.default sends it nowhere. Check it out and push from there"))?;
+    let (remote, there) = push_target(repo, b).ok_or(format!("{b} has nowhere to push to. It has no upstream, or push.default does not push it anywhere. Check it out and push from there."))?;
     let spec = format!("refs/heads/{b}:{there}");
     let args: Vec<&str> = ["push"].into_iter().chain(flags.iter().copied()).chain([not_option(&remote)?, spec.as_str()]).collect();
     git_with_stderr(repo, &args)
@@ -2705,7 +2705,7 @@ fn pull_branch(repo: &str, b: &str) -> Result<String, String> {
 
 /// Push branch `b` to `remote` as `there` (`spec` is "b:there"), `flags` first: the branch named, whichever is checked out.
 fn push_branch_as(repo: &str, remote: &str, spec: &str, flags: &[&str]) -> Result<String, String> {
-    let (b, there) = spec.split_once(':').ok_or("A push to a remote of choice names the branch and its name there")?;
+    let (b, there) = spec.split_once(':').ok_or("Pushing to a chosen remote needs the branch and its name on that remote")?;
     let refspec = format!("refs/heads/{}:refs/heads/{}", branch_name(repo, b)?, branch_name(repo, there)?);
     let args: Vec<&str> = ["push"].into_iter().chain(flags.iter().copied()).chain([not_option(remote)?, refspec.as_str()]).collect();
     git_with_stderr(repo, &args)
@@ -2718,10 +2718,10 @@ fn push_branch_remote(repo: &str, remote: &str, b: &str, flags: &[&str]) -> Resu
     let out = push_branch_as(repo, remote, &format!("{b}:{b}"), flags)?;
     let mode = git(repo, &["config", "push.default"]).unwrap_or_default();
     if matches!(mode.trim(), "upstream" | "nothing") {
-        return Ok(format!("{out}\nIts next pushes stay with push.default {}", mode.trim()));
+        return Ok(format!("{out}\nLater pushes of this branch still follow push.default {}", mode.trim()));
     }
     git(repo, &["config", &format!("branch.{b}.pushRemote"), not_option(remote)?])?;
-    Ok(format!("{out}\nIts next pushes go to {remote} too"))
+    Ok(format!("{out}\nLater pushes of this branch also go to {remote}"))
 }
 
 // a force push's flags: the lease, the remote branch where the last fetch saw it; if-includes, and that tip once in the local branch
@@ -2934,7 +2934,7 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
 #[tauri::command(async)]
 fn open_url(url: String) -> Result<(), String> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
-        return Err(format!("not a web link: {url}"));
+        return Err(format!("{url} is not a web link"));
     }
     reap(command(opener()).arg(&url).spawn().map_err(|e| e.to_string())?);
     Ok(())

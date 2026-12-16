@@ -505,7 +505,7 @@ test("a commit of thousands of files draws 2000 rows and counts the rest, which 
   git("commit", "-q", "-m", "chore: bulk import");
   await k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   await k.click("#graph .row", "chore: bulk import");
-  assert.equal(await k.until(() => document.querySelector("#commit-files .files-more")?.textContent), "103 more files: filter to find one");
+  assert.equal(await k.until(() => document.querySelector("#commit-files .files-more")?.textContent), "103 more files not shown. Use the filter to find one.");
   assert.match(await k.js(() => document.querySelector("#commit-files .files-more").title), /Tree view/);
   assert.equal(await k.js(() => document.querySelectorAll("#commit-files .file").length), 2000);
   // the arrow keys walk on past the rows drawn
@@ -518,7 +518,7 @@ test("a commit of thousands of files draws 2000 rows and counts the rest, which 
   // unfolded, the tree's folder row takes one of them; the folded zeta past them counts its files
   await k.click('[data-files="tree"]');
   await k.click("#commit-files .folder", "bulk");
-  assert.equal(await k.until(() => document.querySelector("#commit-files .files-more")?.textContent), "104 more files: filter to find one");
+  assert.equal(await k.until(() => document.querySelector("#commit-files .files-more")?.textContent), "104 more files not shown. Use the filter to find one.");
   await k.click('[data-files="path"]');
   const filter = (text) => k.js((text) => {
     const box = [...document.querySelectorAll(".file-filter")].find((f) => f.offsetParent);
