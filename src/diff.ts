@@ -422,7 +422,7 @@ async function revertLines(pick: Lines, what: string) {
   try {
     // a file the commit added goes once all of it is taken back
     await run("revert_lines", { commit: at.hash, path: f.path, text: text || orig.exists ? text : null });
-    toast(`Reverted ${what} of ${basename(f.path)}`, `The revert of ${short(at.hash)} is in the working tree as an unstaged change.`, "info");
+    toast(`Reverted ${what} of ${basename(f.path)}`, `The change from ${short(at.hash)} is undone in the working tree, unstaged.`, "info");
   } catch (e) {
     say(String(e), true);
   }
