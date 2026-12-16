@@ -863,6 +863,9 @@ test("a pull request merges from its page, the way picked kept, its branch delet
       "api --hostname github.invalid -X PATCH repos/krill/tides/pulls/8 -f base=main",
       "api --hostname github.invalid -X DELETE repos/krill/tides/git/refs/heads/feature/moon",
     ]);
+    // its remote fetched for the graph to show the merge: asked, though its server does not answer here
+    await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.startsWith("Fetch remote failed")));
+    await k.js(() => [...document.querySelectorAll("#toasts .toast.err")].find((t) => t.textContent.startsWith("Fetch remote failed")).querySelector(".x").click());
     await k.until(() => document.querySelectorAll('#sidebar [data-key="pulls"] .item').length === 2);
     assert.equal(await k.js(() => localStorage.getItem("merge-drop:github.invalid/krill/tides")), "1");
 

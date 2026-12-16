@@ -636,6 +636,9 @@ async function mergePr(slug: string, pr: Pr, stacked: number[]) {
     if (status === "enqueued") return toast(`Added ${names} to the merge queue`, "", "info"), leaveMerged(slug, merging);
     const kept = dropBranches ? await dropMergedBranches(slug, merging.filter((p) => !p.isCrossRepository).reverse(), list.filter((p) => !merging.includes(p)), into) : [];
     toast(`Merged ${names}`, kept.length ? `These branches are still on the server:\n${kept.join("\n")}` : "", kept.length ? "err" : "info");
+    // the merge commit and the deleted branches are on the server only: fetched, the graph shows them, unless the tab shows another repository now
+    const shown = pulls.get(repo);
+    if (shown?.slug === slug) await gitOp("fetch-remote", shown.remote, false, "");
     leaveMerged(slug, merging);
   };
   const ways = MERGE_METHODS.filter(([m]) => allowed.includes(m)), several = merging.length > 1;
