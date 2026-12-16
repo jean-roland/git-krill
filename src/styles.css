@@ -850,9 +850,16 @@ textarea.msg-in { height: 104px; resize: vertical; }
 :is(#pr-page, .pr-thread) .where .act { float: right; font-family: system-ui, sans-serif; }
 :is(#pr-page, .pr-thread) .thread.resolved summary { padding: 6px 12px; color: var(--dim); font-size: 12px; cursor: pointer; }
 .pr-thread .where:has(.act) { padding: 6px 12px 0; font-size: 12px; }
+.pr-thread .who > .act { float: right; margin-left: 12px; }
 #pr-page .reply { border-top: 1px solid var(--border); }
 #pr-page .reply .who { padding: 6px 12px; background: none; }
 #pr-page .reply .md { padding: 0 12px; }
+/* a suggestion: the lines it replaces, then its own, each tinted; its Commit and batch links under it */
+:is(#pr-page, .pr-thread) pre.suggestion { margin: 8px 12px; padding: 0; overflow: hidden; font-size: 12px; }
+:is(#pr-page, .pr-thread) pre.suggestion span { display: block; padding: 0 10px; }
+:is(#pr-page, .pr-thread) pre.suggestion .del { background: color-mix(in srgb, var(--del) 18%, transparent); }
+:is(#pr-page, .pr-thread) pre.suggestion .add { background: color-mix(in srgb, var(--add) 18%, transparent); }
+.sugg-acts { padding: 0 12px 8px; font-size: 12px; }
 /* a review thread under its line in a pull request's diff: set apart from the editor's own text styles */
 /* over Monaco's text layer, for its links and text to take the pointer */
 .pr-zone { z-index: 1; padding: 6px 0 10px; }

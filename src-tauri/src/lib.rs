@@ -1319,18 +1319,18 @@ fn remote_tags(repo: String) -> Result<std::collections::HashMap<String, Vec<Str
 #[tauri::command(async)]
 fn gh_verified(host: String, slug: String, hash: String) -> Result<String, String> {
     let path = format!("repos/{}/commits/{}", not_option(&slug)?, not_option(&hash)?);
-    Ok(gh_run(".", &["api", "--hostname", not_option(&host)?, &path, "--jq", r#".commit.verification | "\(.verified) \(.reason)""#], Some(GH_WAIT))?.trim().to_string())
+    Ok(gh_run(".", &["api", "--hostname", not_option(&host)?, &path, "--jq", r#".commit.verification | "\(.verified) \(.reason)""#], None, Some(GH_WAIT))?.trim().to_string())
 }
 
-/// \brief gh with `args` in `repo`: what it printed.
+/// \brief gh with `args` in `repo`, `input` on its standard input (`--input -`): what it printed.
 #[tauri::command(async)]
-fn gh(repo: String, args: Vec<String>) -> Result<String, String> {
-    gh_run(&repo, &args.iter().map(String::as_str).collect::<Vec<_>>(), Some(GH_WAIT))
+fn gh(repo: String, args: Vec<String>, input: Option<String>) -> Result<String, String> {
+    gh_run(&repo, &args.iter().map(String::as_str).collect::<Vec<_>>(), input.as_deref(), Some(GH_WAIT))
 }
 
 /// \brief gh's output in folder `dir`; "gh-missing" or "gh-auth" when it is not installed or signed out, for the window to say what to do.
-fn gh_run(dir: &str, args: &[&str], wait: Option<std::time::Duration>) -> Result<String, String> {
-    let out = gh_output(dir, args, wait)?;
+fn gh_run(dir: &str, args: &[&str], input: Option<&str>, wait: Option<std::time::Duration>) -> Result<String, String> {
+    let out = gh_output(dir, args, input, wait)?;
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
     }
@@ -1338,20 +1338,25 @@ fn gh_run(dir: &str, args: &[&str], wait: Option<std::time::Duration>) -> Result
     Err(if err.contains("gh auth login") { "gh-auth".into() } else { err })
 }
 
-/// \brief gh with `args` in folder `dir`, as it ended, whatever its exit code; "gh-missing" when it is not installed, an error when it gave no answer within `wait`.
-fn gh_output(dir: &str, args: &[&str], wait: Option<std::time::Duration>) -> Result<Output, String> {
+/// \brief gh with `args` in folder `dir`, `input` on its standard input, as it ended, whatever its exit code; "gh-missing" when it is not installed, an error when it gave no answer within `wait`.
+fn gh_output(dir: &str, args: &[&str], input: Option<&str>, wait: Option<std::time::Duration>) -> Result<Output, String> {
     let started = std::time::Instant::now();
     let mut gh = command("gh");
     // from no repository, as Settings: where krill runs, its api calls need none
     if !dir.is_empty() {
         gh.current_dir(dir);
     }
-    gh.args(args).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1").env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    gh.args(args).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1").env("GIT_TERMINAL_PROMPT", "0").stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     // the git it runs (pr checkout) asks through krill's dialog, off the terminal
     askpass::env(&mut gh, true);
     #[cfg(unix)]
     unsafe { gh.pre_exec(|| (libc::setsid() >= 0).then_some(()).ok_or_else(std::io::Error::last_os_error)) };
-    let child = gh.spawn().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "gh-missing".to_string() } else { e.to_string() })?;
+    let mut child = gh.spawn().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "gh-missing".to_string() } else { e.to_string() })?;
+    // written from a thread of its own, closed at its end: a big input never waits on gh's output
+    if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+        let text = text.to_owned();
+        std::thread::spawn(move || stdin.write_all(text.as_bytes()));
+    }
     let (id, (tx, rx)) = (child.id(), std::sync::mpsc::channel());
     std::thread::spawn(move || tx.send(child.wait_with_output()));
     // off the async pool while the network answers; a server that never does is given up on after `wait`
@@ -2120,7 +2125,7 @@ fn gh_auth_text(dir: &Path) -> String {
 /// \brief `gh auth status`'s text from `repo`'s folder, for the clone dialog's repository list (e2e/bin's gh answers from beside it); "" without gh or an answer within GH_WAIT.
 #[tauri::command(async)]
 fn gh_auth_status(repo: String) -> String {
-    gh_output(&repo, &["auth", "status"], Some(GH_WAIT)).map_or(String::new(), |o| format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+    gh_output(&repo, &["auth", "status"], None, Some(GH_WAIT)).map_or(String::new(), |o| format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
 }
 
 /// \brief The tools krill leans on, as they stand now.
@@ -2796,7 +2801,7 @@ fn run_op(repo: String, op: String, arg: String, arg2: Option<String>) -> Result
         "stash-pop" => return stash_restore(&repo, "pop", &arg),
         // arg the number, arg2 the repository as host/owner/name
         // a big fetch may take long: no limit
-        "pr-checkout" => return gh_run(&repo, &["pr", "checkout", not_option(&arg)?, "-R", not_option(&arg2)?], None),
+        "pr-checkout" => return gh_run(&repo, &["pr", "checkout", not_option(&arg)?, "-R", not_option(&arg2)?], None, None),
         // in the background: a key that needs its passphrase fails quietly instead of asking
         "auto-fetch" => return report(git_cmd(&repo, &["fetch", "--all", "--prune", NO_FETCH_HEAD], None, false)?),
         "discard-all" => {

@@ -4,6 +4,7 @@ import { jumpTo, openWorktree, webUrl, worktreeOf } from "./graph";
 import { renderPanel } from "./panel";
 import { planOpen } from "./rebase";
 import { Change, Commit, busy, commits, fakeCommit, findRef, gitOp, pushBranch, redraw, refs, repo, run, runFixed, selection, splitRemote, status, thisWorktree } from "./repo";
+import { applySuggestions, splitLines, suggestionIn } from "./core.js";
 import { $, ICONS, MenuItem, ask as askYes, askName, copy, dateTimeText, dialog, esc, guideCodeBlocks, h, ico, keepingFocus, label, lineCounts, mod, openUrl, pickName, pickNames, plural, popup, sanitize, say, store, svg, toast } from "./ui";
 
 type Check = { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string; startedAt?: string; completedAt?: string };
@@ -13,15 +14,15 @@ export type Pr = {
   // a team asked for review has no login, its name instead
   assignees?: User[]; reviewRequests?: { login?: string; name?: string }[];
 };
-type User = { login: string } | null;
+type User = { login: string; id?: number } | null;
 // the REST answers: their ids tie review comments to their review
 type Review = { id: number; user: User; body: string; state: string; submitted_at?: string };
 type Note = { id: number; user: User; body: string; created_at: string };
 // GitHub's stacked pull requests: a stack's entries, position 1 on its base branch
 type Stacked = { number: number; title: string; url: string; headRefName: string; state: string; mergeStateStatus: string; reviewDecision: string | null };
 type Stack = { number: number; baseRefName: string; entries: { nodes: { position: number; pullRequest: Stacked }[] } };
-// line: null once outdated, or on a file's thread; side: LEFT for the old side's line
-type Inline = Note & { in_reply_to_id?: number; pull_request_review_id: number; path: string; line: number | null; original_line: number | null; side?: "LEFT" | "RIGHT"; subject_type?: "line" | "file"; diff_hunk: string };
+// line: null once outdated, or on a file's thread; start_line: a range's first line, null for one line, on start_side; side: LEFT for the old side's line
+type Inline = Note & { in_reply_to_id?: number; pull_request_review_id: number; path: string; line: number | null; original_line: number | null; start_line?: number | null; start_side?: "LEFT" | "RIGHT" | null; side?: "LEFT" | "RIGHT"; subject_type?: "line" | "file"; diff_hunk: string };
 
 const FIELDS = "number,title,body,author,createdAt,url,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,statusCheckRollup,assignees,reviewRequests";
 const HELP: Record<string, string> = {
@@ -794,6 +795,24 @@ async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, un
     return ` <a class="edit" data-edit="${path}">Edit</a>`;
   };
   const roots = inline.filter((c) => !c.in_reply_to_id);
+  const host = slug.slice(0, slug.indexOf("/"));
+  // a comment's text; a suggestion's lines under the ones they replace, which GitHub's button applies on the head, its thread `root`'s
+  const bodyHtml = (x: Inline, root: Inline) => {
+    const s = suggestionIn(x.body ?? "");
+    if (!s) return md(x.body);
+    const right = x.line !== null && (x.side ?? "RIGHT") === "RIGHT" && (x.start_side ?? "RIGHT") === "RIGHT" && x.subject_type !== "file", start = x.start_line ?? x.line ?? 0;
+    // the lines replaced: the hunk's last ones, of the new side
+    const old = right ? x.diff_hunk.split("\n").slice(1).filter((l) => l[0] !== "-").slice(-(x.line! - start + 1)) : [];
+    const lines = [...old.map((l) => `<span class="del">${esc(l.slice(1).replace(/\r$/, ""))}</span>`), ...s.lines.map((l: string) => `<span class="add">${esc(l) || " "}</span>`)];
+    // a pull request from a fork: its branch is another repository's
+    const applies = right && !pr.isCrossRepository;
+    if (applies) {
+      const coAuthor = x.user && x.user.login !== me ? `Co-authored-by: ${x.user.login} <${x.user.id}+${x.user.login}@users.noreply.${host}>` : "";
+      const state = threads.get(root.id);
+      suggestions.set(x.id, { path: x.path, start, end: x.line!, lines: s.lines, coAuthor, thread: state && !state.resolved ? state.id : "" });
+    }
+    return `${s.before.trim() ? md(s.before) : ""}<pre class="suggestion">${lines.join("")}</pre>${applies ? `<a class="sugg" data-arg="${x.id}"></a>` : ""}${s.after.trim() ? md(s.after) : ""}`;
+  };
   const thread = (c: Inline) => {
     const file = c.subject_type === "file", replies = [c, ...inline.filter((x) => x.in_reply_to_id === c.id)];
     // the lines above the comment, as the server shows them; a file's thread has none
@@ -806,7 +825,7 @@ async function pageOf(pr: Pr, { slug, reviews, notes, inline, threads, stack, un
     else if (!outdated) at = ` data-line="${c.line}" data-side="${c.side ?? "RIGHT"}"`;
     // resolved: folded, as on the server
     const state = threads.get(c.id), resolve = state ? ` <a class="act" data-act="${state.resolved ? "unresolve" : "resolve"}" data-arg="${esc(state.id)}">${state.resolved ? "Unresolve" : "Resolve"}</a>` : "";
-    const body = `${hunk ? `<pre class="hunk">${hunk}</pre>` : ""}${replies.map((x) => `<div class="reply"><div class="who">${who(x.user)} · ${when(x.created_at)}${edit(x.user, x.body, `pulls/comments/${x.id}`)}</div>${md(x.body)}</div>`).join("")}`;
+    const body = `${hunk ? `<pre class="hunk">${hunk}</pre>` : ""}${replies.map((x) => `<div class="reply"><div class="who">${who(x.user)} · ${when(x.created_at)}${edit(x.user, x.body, `pulls/comments/${x.id}`)}</div>${bodyHtml(x, c)}</div>`).join("")}`;
     return `<div class="thread${state?.resolved ? " resolved" : ""}"><div class="where"><a data-file="${esc(c.path)}"${at}>${esc(c.path)}${line ? `:${line}` : ""}</a>${outdated ? ' <span class="dim">outdated</span>' : ""}${resolve}</div>${state?.resolved ? `<details><summary>Resolved</summary>${body}</details>` : body}</div>`;
   };
   const items: [string, string][] = [
@@ -926,6 +945,7 @@ function showPage(pr: Pr, html: string) {
     const slot = $("pr-page").querySelector(".new-comment");
     slot?.append(newCommentBox(pr, slot.classList.contains("approvable")));
     placeDrafts($("pr-page"), "page");
+    paintSuggestions($("pr-page"));
     // an open file of it gets its threads
     paintThreads();
   });
@@ -983,8 +1003,88 @@ export function startThread(path: string, at: ThreadAt, quote?: string) {
   const where = quote === undefined ? ["-F", `line=${at.line}`, "-f", `side=${side}`] : ["-f", "subject_type=file"];
   const lead = quote === undefined ? "" : `Line ${at.line}${at.old ? " (old side)" : ""}:\n\`\`\`\n${quote}\n\`\`\`\n\n`;
   const comments = `pulls/${onShow.number}/comments`, fields = ["-f", `commit_id=${s.hash}`, "-f", `path=${path}`, ...where];
-  if (!drafts.has(key)) drafts.set(key, { pr: prKey(), place: "diff", at: { path, ...at }, box: composer(slug, key, "", "Comment", (body) => sendComment(slug, "POST", comments, lead + body, fields)) });
+  if (!drafts.has(key)) {
+    const box = composer(slug, key, "", "Comment", (body) => sendComment(slug, "POST", comments, lead + body, fields));
+    // a line of the new side in GitHub's diff: GitHub applies a suggestion there
+    if (quote === undefined && !at.old) box.querySelector(".composer-head")!.prepend(h("button", { className: "dlg-tab", textContent: "Suggest", title: "Suggest a new text for this line: edit it in the block", onclick: () => suggestLine(box, s.hash, path, at.line) }));
+    drafts.set(key, { pr: prKey(), place: "diff", at: { path, ...at }, box });
+  }
   focusDraft(key);
+}
+
+/** A suggestion block holding line `line` of `path` at commit `at` put in draft box `box`'s text at its caret, for its new text to be typed. */
+async function suggestLine(box: HTMLElement, at: string, path: string, line: number) {
+  const area = box.querySelector("textarea")!;
+  try {
+    const old = splitLines(await textAt(at, path))[line - 1]?.replace(/\r?\n$|\r$/, "") ?? "";
+    const fence = "```suggestion\n", caret = area.selectionStart + fence.length + old.length;
+    area.setRangeText(`${fence}${old}\n\`\`\`\n`, area.selectionStart, area.selectionEnd);
+    area.dispatchEvent(new Event("input"));
+    // at the line's end, as GitHub's: its new text is typed there
+    area.focus();
+    area.setSelectionRange(caret, caret);
+  } catch (e) {
+    say(String(e), true);
+  }
+}
+
+/** File `path` at commit `at` as text; an error for one that is not UTF-8, which a suggestion would garble. */
+async function textAt(at: string, path: string) {
+  const bytes = await run<ArrayBuffer>("file_bytes", { at, path });
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw `${path} is not UTF-8 text`;
+  }
+}
+
+// a suggestion GitHub's button applies, by its comment's id: its file and lines in the head, their new text, its author's Co-authored-by ("" for the signed-in account), its thread's id while unresolved ("" else)
+type Suggestion = { path: string; start: number; end: number; lines: string[]; coAuthor: string; thread: string };
+const suggestions = new Map<number, Suggestion>();
+// the suggestions added to the batch, by comment id, of the pull request `pr` names as prKey does
+let batch = { pr: "", ids: [] as number[] };
+const batched = () => (batch.pr === prKey() ? batch.ids : []);
+
+/** Each suggestion's links in `root`: commit it or add it to the batch; once the batch has some, commit the batch from one of them or take it out, add the others. */
+function paintSuggestions(root: Element) {
+  const ids = batched();
+  root.querySelectorAll<HTMLElement>("a.sugg").forEach((slot) => {
+    const id = +slot.dataset.arg!;
+    const link = (act: string, text: string) => {
+      const a = h("a", { className: "act", textContent: text });
+      Object.assign(a.dataset, { act, arg: String(id) });
+      return a;
+    };
+    let links = [link("sugg-commit", "Commit suggestion"), link("sugg-add", "Add to batch")];
+    if (ids.includes(id)) links = [link("sugg-commit", `Commit ${plural(ids.length, "suggestion")}`), link("sugg-drop", "Remove from batch")];
+    else if (ids.length) links = [link("sugg-add", "Add to batch")];
+    slot.replaceWith(h("div", { className: "sugg-acts" }, ...links.flatMap((a, i) => (i ? [" · ", a] : [a]))));
+  });
+}
+
+const COMMIT_MUTATION = `mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }`;
+
+/** Suggestions `ids` of `pr`, of GitHub repository `slug`, committed on its branch by the server in one commit titled `headline`, as GitHub's button does: refused when the branch moved past the head shown; their threads then resolved. */
+async function commitSuggestions(slug: string, pr: Pr, ids: number[], headline: string) {
+  const [host, owner, name] = slug.split("/"), picked = ids.map((id) => suggestions.get(id)).filter((x): x is Suggestion => !!x);
+  const additions = [];
+  for (const path of new Set(picked.map((x) => x.path))) {
+    const out = applySuggestions(await textAt(pr.headRefOid, path), picked.filter((x) => x.path === path));
+    if (out === null) throw `Two suggestions change the same lines of ${path}: commit one, then the other`;
+    additions.push({ path, contents: base64(new TextEncoder().encode(out)) });
+  }
+  const message = { headline, body: [...new Set(picked.map((x) => x.coAuthor).filter(Boolean))].join("\n") };
+  const input = { branch: { repositoryNameWithOwner: `${owner}/${name}`, branchName: pr.headRefName }, expectedHeadOid: pr.headRefOid, message, fileChanges: { additions } };
+  // on standard input: a file's text would outgrow a command line
+  await run("gh", { args: ["api", "graphql", "--hostname", host, "--input", "-"], input: JSON.stringify({ query: COMMIT_MUTATION, variables: { input } }) });
+  for (const id of new Set(picked.map((x) => x.thread).filter(Boolean))) await run("gh", { args: ["api", "graphql", "--hostname", host, "-f", `query=${THREAD_MUTATIONS.resolve}`, "-f", `id=${id}`] });
+}
+
+/** `bytes` in base64, a part at a time: one call with them all overflows the stack. */
+function base64(bytes: Uint8Array) {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
 }
 
 /** The signed-in account's comment at API `path` (issues/comments/<id>, pulls/comments/<id>), its text edited in place where its Edit was clicked. */
@@ -1158,6 +1258,30 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
       }
       case "close":
         return await closePrOnServer(slug, pr);
+      case "sugg-add":
+      case "sugg-drop":
+        batch = { pr: prKey(), ids: act === "sugg-add" ? [...batched(), +arg] : batched().filter((id) => id !== +arg) };
+        return shownPage && showPage(shownPage.pr, shownPage.html);
+      // the batch when it has some, this suggestion alone else
+      // the message asked first, its rules may ask for a form of message: GitHub's under the pull request title's "type(scope): ", else this repository's last one
+      case "sugg-commit": {
+        const ids = batched().length ? batched() : [+arg], key = `suggestion-message:${slug}`;
+        const plain = ids.length > 1 ? "Apply suggestions from code review" : "Apply suggestion from code review";
+        const prefix = /^\w+(\([^)]*\))?!?: /.exec(pr.title)?.[0];
+        const offered = prefix ? `${prefix}${plain[0].toLowerCase()}${plain.slice(1)}` : (store(key) ?? plain);
+        return dialog(`Commit ${plural(ids.length, "suggestion")}`, [["Commit message", offered]], "Commit", async ([headline]) => {
+          if (!headline) return say("The commit message is empty", true);
+          store(key, headline);
+          try {
+            await commitSuggestions(slug, pr, ids, headline);
+            batch = { pr: "", ids: [] };
+          } catch (err) {
+            // gh's own line, after the server's JSON
+            toast("Could not commit the suggestions", HELP[String(err)] ?? String(err).split("gh: ").pop()!, "err");
+          }
+          refreshIfShown(slug, pr.number);
+        });
+      }
       case "resolve":
       case "unresolve":
         await run("gh", { args: ["api", "graphql", "--hostname", slug.slice(0, slug.indexOf("/")), "-f", `query=${THREAD_MUTATIONS[act]}`, "-f", `id=${arg}`] });
@@ -1372,7 +1496,11 @@ export function threadsOn(path: string, c?: Commit) {
       // a copy: its file, line and excerpt left out, the zone being where they say
       const box = a.closest(".thread")!.cloneNode(true) as HTMLElement;
       box.querySelectorAll("pre.hunk, .where a[data-file]").forEach((x) => x.remove());
+      // open, its Resolve goes right of the first author line, beside Edit: the file line has nothing else left here
+      const resolve = box.querySelector(".where .act"), who = box.querySelector(":scope > .reply .who");
+      if (resolve && who) (who.prepend(resolve), box.querySelector(".where")!.remove());
       placeDrafts(box, "diff");
+      paintSuggestions(box);
       return { line: +a.dataset.line!, old: a.dataset.side === "LEFT", content: [box] };
     });
   const fresh = [...drafts.values()].filter((d) => d.pr === prKey() && d.at?.path === path).map((d) => ({ line: d.at!.line, old: d.at!.old, content: [d.box] }));

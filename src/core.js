@@ -185,3 +185,27 @@ export function layoutGraph(commits) {
   }
   return { nodes, edges, width: Math.max(0, ...nodes, ...edges.map((e) => e.via)) + 1 };
 }
+
+/** Review comment `body`'s one suggestion block: the text before it, its lines, the text after it; null for none or several, which GitHub does not apply. */
+export function suggestionIn(body) {
+  const text = body.replace(/\r\n/g, "\n"), blocks = [...text.matchAll(/^```suggestion[^\n]*\n([\s\S]*?)^```[ \t]*$/gm)];
+  if (blocks.length !== 1) return null;
+  const [block, inner] = blocks[0];
+  // an empty block deletes the lines
+  const lines = inner ? inner.replace(/\n$/, "").split("\n") : [];
+  return { before: text.slice(0, blocks[0].index), lines, after: text.slice(blocks[0].index + block.length) };
+}
+
+/** `text` with lines `start`..`end` (1-based, inclusive) of each suggestion replaced by its `lines`, ended as the file's lines are; null when two share a line. */
+export function applySuggestions(text, suggestions) {
+  const lines = splitLines(text), eol = /\r\n|\r|\n/.exec(text)?.[0] ?? "\n";
+  // bottom first: a replacement never moves the lines of the next one
+  const sorted = [...suggestions].sort((a, b) => b.start - a.start);
+  if (sorted.some((s, i) => i > 0 && s.end >= sorted[i - 1].start)) return null;
+  for (const s of sorted) {
+    // the last line replaced keeps its own end: none on a last line without a newline
+    const end = /(\r\n|\r|\n)$/.exec(lines[s.end - 1] ?? "")?.[0] ?? "";
+    lines.splice(s.start - 1, s.end - s.start + 1, ...s.lines.map((l, i) => l + (i < s.lines.length - 1 ? eol : end)));
+  }
+  return lines.join("");
+}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitLines, applyChanges, allLines, pickLines, layoutGraph, parseConflicts, mergeSides, parseBlame, sprite, pickedLines, toggleSide, toggleLine, hasSide, repoName, unwrapHints } from "../src/core.js";
+import { splitLines, applyChanges, allLines, pickLines, layoutGraph, parseConflicts, mergeSides, parseBlame, sprite, pickedLines, toggleSide, toggleLine, hasSide, repoName, unwrapHints, suggestionIn, applySuggestions } from "../src/core.js";
 
 test("splitLines keeps terminators", () => {
   assert.deepEqual(splitLines("a\r\nb\nc"), ["a\r\n", "b\n", "c"]);
@@ -111,4 +111,20 @@ test("unwrapHints joins git's wrapped hints", () => {
   const msg = "error: failed to push some refs\nhint: Updates were rejected because the tip\nhint: has moved.\nhint:\nhint: See git push --help.";
   assert.equal(unwrapHints(msg), "error: failed to push some refs\n\nUpdates were rejected because the tip has moved.\n\nSee git push --help.");
   assert.equal(unwrapHints("no hints here"), "no hints here");
+});
+
+test("suggestionIn finds a comment's one suggestion block", () => {
+  assert.deepEqual(suggestionIn("Try:\r\n```suggestion\r\n    12 * 2\r\n```\r\nthen"), { before: "Try:\n", lines: ["    12 * 2"], after: "\nthen" });
+  // an empty block deletes, an empty line is a line
+  assert.deepEqual(suggestionIn("```suggestion\n```").lines, []);
+  assert.deepEqual(suggestionIn("```suggestion\n\n```").lines, [""]);
+  assert.equal(suggestionIn("no block"), null);
+  assert.equal(suggestionIn("```suggestion\na\n```\n```suggestion\nb\n```"), null);
+});
+
+test("applySuggestions replaces lines bottom first, keeping the file's ends", () => {
+  const text = "a\r\nb\r\nc\r\nd";
+  assert.equal(applySuggestions(text, [{ start: 1, end: 1, lines: ["A", "A2"] }, { start: 3, end: 4, lines: ["C", "D", "E"] }]), "A\r\nA2\r\nb\r\nC\r\nD\r\nE");
+  assert.equal(applySuggestions("a\nb\nc\n", [{ start: 2, end: 2, lines: [] }]), "a\nc\n");
+  assert.equal(applySuggestions("a\nb\nc\n", [{ start: 1, end: 2, lines: ["x"] }, { start: 2, end: 3, lines: ["y"] }]), null);
 });

@@ -268,6 +268,58 @@ test("a pull request's file shows its threads under their lines, the old side's 
   }
 });
 
+test("suggestions show as changed lines, commit on their own or as a batch on the server, crediting their authors, and resolve their threads", async () => {
+  const file = join(gh, "pulls-7-comments.json"), was = readFileSync(file, "utf8"), [root] = JSON.parse(was);
+  const hunk2 = root.diff_hunk.split("\r\n").slice(0, 4).join("\r\n");
+  const reef = { login: "reef", id: 101 }, octo = { login: "octo", id: 102 };
+  // one on line 3, one on lines 1-2 of the same file, by two authors; the server's head the shown one
+  writeFileSync(file, JSON.stringify([
+    ...JSON.parse(was),
+    { ...root, id: 50, user: reef, body: "One more:\r\n```suggestion\r\n    12 * 2 + 2\r\n```", created_at: "2026-01-05T10:00:00Z" },
+    { ...root, id: 51, user: octo, line: 2, original_line: 2, start_line: 1, diff_hunk: hunk2, body: "```suggestion\nfn tide_hours() -> u32 {\n    // a day of the moon\n```", created_at: "2026-01-05T11:00:00Z" },
+  ]));
+  const acts = (id) => k.js((id) => [...document.querySelectorAll(`#pr-page .sugg-acts a[data-arg="${id}"]`)].map((a) => a.textContent).join(" · "), id);
+  const act = (id, text) => k.js((id, text) => [...document.querySelectorAll(`#pr-page .sugg-acts a[data-arg="${id}"]`)].find((a) => a.textContent === text).click(), id, text);
+  try {
+    await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
+    await k.until(() => document.querySelectorAll("#pr-page pre.suggestion").length === 2);
+    // the lines replaced, then the suggested ones
+    assert.equal(await k.js(() => [...document.querySelectorAll("#pr-page pre.suggestion")[0].children].map((l) => `${l.className} ${l.textContent}`).join("|")), "del     12 * 2 + 1|add     12 * 2 + 2");
+    assert.equal(await acts(50), "Commit suggestion · Add to batch");
+    await act(50, "Add to batch");
+    await k.until(() => document.querySelector('#pr-page .sugg-acts a[data-arg="51"]')?.parentElement.textContent === "Add to batch");
+    assert.equal(await acts(50), "Commit 1 suggestion · Remove from batch");
+    await act(51, "Add to batch");
+    await k.until(() => document.querySelector('#pr-page .sugg-acts a[data-arg="51"]')?.textContent === "Commit 2 suggestions");
+    await act(51, "Commit 2 suggestions");
+    // GitHub's message offered, any other written: a repository's rules may ask for one of a form; offered again next time
+    await k.until(() => document.querySelector("#dialog input")?.value === "Apply suggestions from code review");
+    await k.js(() => (document.querySelector("#dialog input").value = ""));
+    await k.type("#dialog input", "fix(tide): apply review suggestions");
+    await k.click("#dialog button.primary", "Commit");
+    for (let i = 0; i < 100 && !existsSync(join(gh, "commits.json")); i++) await new Promise((r) => setTimeout(r, 100));
+    const [input] = JSON.parse(readFileSync(join(gh, "commits.json"), "utf8"));
+    const head = git("rev-parse", "feature/moon").trim(), lines = git("show", "feature/moon:tide.rs").split("\n");
+    lines.splice(0, 3, "fn tide_hours() -> u32 {", "    // a day of the moon", "    12 * 2 + 2");
+    assert.deepEqual([input.branch, input.expectedHeadOid, input.message.headline], [{ repositoryNameWithOwner: "krill/tides", branchName: "feature/moon" }, head, "fix(tide): apply review suggestions"]);
+    assert.equal(input.message.body, "Co-authored-by: reef <101+reef@users.noreply.github.invalid>\nCo-authored-by: octo <102+octo@users.noreply.github.invalid>");
+    assert.deepEqual(input.fileChanges.additions.map((f) => [f.path, Buffer.from(f.contents, "base64").toString()]), [["tide.rs", lines.join("\n")]]);
+    // their thread resolved; the batch emptied
+    await k.until(() => document.querySelectorAll("#pr-page .thread.resolved").length === 2);
+    assert.deepEqual(JSON.parse(readFileSync(join(gh, "resolved.json"), "utf8")).sort(), ["T50", "T51"]);
+    assert.equal(await acts(50), "Commit suggestion · Add to batch");
+    await act(50, "Commit suggestion");
+    await k.until(() => document.querySelector("#dialog input")?.value === "fix(tide): apply review suggestions");
+    await k.keys("\uE00C");
+  } finally {
+    await k.js(() => localStorage.removeItem("suggestion-message:github.invalid/krill/tides"));
+    writeFileSync(file, was);
+    rmSync(join(gh, "commits.json"), { force: true });
+    rmSync(join(gh, "resolved.json"), { force: true });
+    await k.keys("\uE00C");
+  }
+});
+
 test("a code thread is resolved from its line in the diff and unresolved on the page, folded while resolved", async () => {
   try {
     await k.click('#sidebar [data-key="pulls"] .item', "Follow the moon");
@@ -371,6 +423,11 @@ test("a comment goes to the pull request from the box at its page's end, to a li
     // written under the line, focused; the text kept through a switch of view and a send that failed
     const box = "#diff-editor .modified-in-monaco-diff-editor .pr-zone .composer textarea";
     await k.until((box) => document.activeElement === document.querySelector(box), box);
+    // Suggest puts the line in a suggestion block, for its new text
+    await k.click("#diff-editor .pr-zone .composer button", "Suggest");
+    await k.until((box) => document.querySelector(box)?.value === "```suggestion\n    12 * 2 + 1\n```\n", box);
+    assert.equal(await k.js((box) => document.querySelector(box).selectionStart, box), "```suggestion\n    12 * 2 + 1".length);
+    await k.js((box) => (document.querySelector(box).value = ""), box);
     await k.type(box, "Twenty-five hours?");
     await k.click('[data-mode="inline"]');
     await k.until((box) => document.querySelector(box)?.value === "Twenty-five hours?", box);
@@ -403,6 +460,8 @@ test("a comment goes to the pull request from the box at its page's end, to a li
     await press(await gutterAt("original", "12"));
     const oldBox = "#diff-editor .original-in-monaco-diff-editor .pr-zone .composer textarea";
     await typeIn(oldBox, "Twelve before?");
+    // the old side's lines: GitHub applies no suggestion there
+    assert.ok(!(await k.js(() => [...document.querySelectorAll("#diff-editor .original-in-monaco-diff-editor .composer button")].some((b) => b.textContent === "Suggest"))));
     await k.click("#diff-editor .pr-zone .composer button", "Comment");
     await k.until(() => [...document.querySelectorAll("#diff-editor .original-in-monaco-diff-editor .pr-zone")].some((z) => z.textContent.includes("Twelve before?")));
     assert.match(sent().at(-1), / -f path=tide\.rs -F line=2 -f side=LEFT$/);

@@ -40,6 +40,13 @@ else if (cmd === "api" && sub === "graphql" && args.some((a) => a.includes("esol
   if (!args.some((a) => a.includes("unresolveReviewThread"))) resolved.push(id);
   writeFileSync(join(dir, "resolved.json"), JSON.stringify(resolved));
 }
+// a commit the server makes on a branch, as Commit suggestion asks: its input added to gh/commits.json
+else if (cmd === "api" && sub === "graphql" && args.includes("--input")) {
+  const { query, variables } = JSON.parse(readFileSync(0, "utf8"));
+  if (!query.includes("createCommitOnBranch")) fail(`no answer for ${query}`);
+  writeFileSync(join(dir, "commits.json"), JSON.stringify([...JSON.parse(read("commits.json", "[]")), variables.input]));
+  console.log(JSON.stringify({ data: { createCommitOnBranch: { commit: { oid: "0".repeat(40) } } } }));
+}
 // a pull request's review threads, one per first comment of pulls-<n>-comments.json, id T<its id>
 else if (cmd === "api" && sub === "graphql" && args.some((a) => a.includes("reviewThreads"))) {
   const number = args.find((a) => a.startsWith("number=")).slice("number=".length), resolved = JSON.parse(read("resolved.json", "[]"));
