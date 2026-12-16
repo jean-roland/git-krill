@@ -1775,13 +1775,17 @@ export function updateHidden() {
   for (const r of refs.refs) if (remoteOf(r.name) && (remotes.includes(remoteOf(r.name)) || off.has(r.name)) !== flipped.has(r.name)) hiddenSet.add(r.name);
 }
 
-/** The log's ref patterns to leave out, and the branches of hidden remotes shown again. */
+/** The log's ref patterns to leave out, and the remote branches shown again past them. */
 function graphFilter() {
-  const remotes = hiddenRemotes(), flipped = new Set(flippedRefs().filter((k) => k.startsWith("refs/"))), off = isLocalOnly() ? notLocal() : new Set<string>();
+  const remotes = hiddenRemotes(), flipped = new Set(flippedRefs().filter((k) => k.startsWith("refs/")));
   const ofHidden = (k: string) => remotes.includes(remoteOf(k));
-  // one --exclude per Local only branch: a pattern file if a repository's thousands outgrow the command line
-  const refsOut = [...new Set([...flipped, ...off])].filter((k) => !ofHidden(k) && off.has(k) !== flipped.has(k));
-  return { hide: [...remotes.map((r) => `refs/remotes/${r}/*`), ...refsOut], show: [...flipped].filter((k) => ofHidden(k) && findRef(k)) };
+  const local = [...flipped].filter((k) => !remoteOf(k));
+  // Local only: every remote branch out, the shown ones named back, as many as the local branches; one argument each for the hidden ones would outgrow Windows' command line
+  if (isLocalOnly()) {
+    const off = notLocal(), shown = refs.refs.map((r) => r.name).filter((k) => remoteOf(k) && !k.endsWith("/HEAD") && (ofHidden(k) || off.has(k)) === flipped.has(k));
+    return { hide: ["refs/remotes/*", ...local], show: shown };
+  }
+  return { hide: [...remotes.map((r) => `refs/remotes/${r}/*`), ...[...flipped].filter((k) => !ofHidden(k))], show: [...flipped].filter((k) => ofHidden(k) && findRef(k)) };
 }
 
 /** Show or hide `key` in the menus that offer it. */
