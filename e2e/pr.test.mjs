@@ -304,6 +304,9 @@ test("suggestions show as changed lines, commit on their own or as a batch on th
     assert.deepEqual([input.branch, input.expectedHeadOid, input.message.headline], [{ repositoryNameWithOwner: "krill/tides", branchName: "feature/moon" }, head, "fix(tide): apply review suggestions"]);
     assert.equal(input.message.body, "Co-authored-by: reef <101+reef@users.noreply.github.invalid>\nCo-authored-by: octo <102+octo@users.noreply.github.invalid>");
     assert.deepEqual(input.fileChanges.additions.map((f) => [f.path, Buffer.from(f.contents, "base64").toString()]), [["tide.rs", lines.join("\n")]]);
+    // its remote fetched for the graph to show the commit: asked, though its server does not answer here
+    await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.startsWith("Fetch remote failed")));
+    await k.js(() => [...document.querySelectorAll("#toasts .toast.err")].find((t) => t.textContent.startsWith("Fetch remote failed")).querySelector(".x").click());
     // their thread resolved; the batch emptied
     await k.until(() => document.querySelectorAll("#pr-page .thread.resolved").length === 2);
     assert.deepEqual(JSON.parse(readFileSync(join(gh, "resolved.json"), "utf8")).sort(), ["T50", "T51"]);

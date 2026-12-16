@@ -1275,6 +1275,8 @@ async function prAction(act: string, arg: string, e: MouseEvent) {
           try {
             await commitSuggestions(slug, pr, ids, headline);
             batch = { pr: "", ids: [] };
+            // the commit is on the server only: fetched, the graph shows it on the branch; the page asked again after
+            await gitOp("fetch-remote", p.remote, false, "");
           } catch (err) {
             // gh's own line, after the server's JSON
             toast("Could not commit the suggestions", HELP[String(err)] ?? String(err).split("gh: ").pop()!, "err");
