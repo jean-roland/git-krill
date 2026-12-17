@@ -198,8 +198,8 @@ test("each WIP list's head counts its lines added and deleted, an untracked file
   writeFileSync(join(dir, "new.txt"), "x\ny\n");
   await refresh();
   await k.click("#graph .row.wip");
-  await k.until(() => document.getElementById("unstaged-lines").textContent === "+4 –1");
+  await k.until(() => document.getElementById("unstaged-lines").textContent === "+4 −1");
   execFileSync("git", ["add", "a.txt"], { cwd: dir });
   await refresh();
-  await k.until(() => document.getElementById("staged-lines").textContent === "+2 –1" && document.getElementById("unstaged-lines").textContent === "+2 –0");
+  await k.until(() => document.getElementById("staged-lines").textContent === "+2 −1" && document.getElementById("unstaged-lines").textContent === "+2 −0");
 });

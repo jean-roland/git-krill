@@ -984,7 +984,7 @@ test("a draft pull request comes from a branch's menu, its title from the last c
     base.value = "main";
     base.dispatchEvent(new Event("change"));
   });
-  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-lines").textContent), "+1 –1");
+  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-lines").textContent), "+1 −1");
   // the default branch as a clone or a fetch names it
   git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
   await k.js(() => {
@@ -992,7 +992,7 @@ test("a draft pull request comes from a branch's menu, its title from the last c
     base.value = "";
     base.dispatchEvent(new Event("change"));
   });
-  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-lines").textContent), "+1 –1");
+  assert.equal(await k.until(() => document.querySelector("#dialog .dlg-lines").textContent), "+1 −1");
   git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
   await k.js(() => (document.querySelector("#dialog select").value = "docs/tides"));
   await k.click("#dialog button", "Create draft");
