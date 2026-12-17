@@ -1196,17 +1196,52 @@ fn commits_under(repo: String, head: String, under: Vec<String>, trunk: String) 
 // commits walked down from a pull request's head for the ones under it
 const STACK_WALK: usize = 2000;
 
+/// \brief Lines added and deleted in git's `--shortstat` line, " 3 files changed, 10 insertions(+), 2 deletions(-)", a part left out when 0.
+fn shortstat_counts(out: &str) -> (u64, u64) {
+    let count = |word: &str| out.split(',').find(|p| p.contains(word)).and_then(|p| p.split_whitespace().next()?.parse().ok()).unwrap_or(0);
+    (count("insertion"), count("deletion"))
+}
+
 /// \brief Lines added and deleted from `parent` to `hash`, renames followed, as a pull request counts them; an empty parent: the root commit's own.
 #[tauri::command(async)]
 fn line_stats(repo: String, hash: String, parent: String) -> Result<(u64, u64), String> {
-    // " 3 files changed, 10 insertions(+), 2 deletions(-)", a part left out when 0
     let out = if parent.is_empty() {
         git(&repo, &["diff-tree", "-r", "-M", "--shortstat", "--no-commit-id", "--root", not_option(&hash)?])?
     } else {
         git(&repo, &["diff-tree", "-r", "-M", "--shortstat", not_option(&parent)?, not_option(&hash)?])?
     };
-    let count = |word: &str| out.split(',').find(|p| p.contains(word)).and_then(|p| p.split_whitespace().next()?.parse().ok()).unwrap_or(0);
-    Ok((count("insertion"), count("deletion")))
+    Ok(shortstat_counts(&out))
+}
+
+// an untracked file over this size is not read to count its lines; TODO: bench
+const UNTRACKED_COUNT_MAX_BYTES: u64 = 10 << 20;
+
+/// \brief Lines added and deleted in WIP list `list`: "staged" against HEAD, "unstaged" against the index, each untracked text file's lines counted as added, as git counts a new file.
+#[tauri::command(async)]
+fn wip_line_stats(repo: String, list: String) -> Result<(u64, u64), String> {
+    let (added, deleted) = match list.as_str() {
+        "staged" => shortstat_counts(&git(&repo, &["diff", "--cached", "--shortstat"])?),
+        "unstaged" => shortstat_counts(&git(&repo, &["diff", "--shortstat"])?),
+        _ => return Err(format!("There is no WIP list named {list}")),
+    };
+    if list == "staged" {
+        return Ok((added, deleted));
+    }
+    // git diff leaves untracked files out: their lines read here, a binary one (a NUL byte) counting none, as git's own count
+    let untracked = git(&repo, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let root = std::path::Path::new(&repo);
+    let lines = |path: &str| -> u64 {
+        let file = root.join(path);
+        if std::fs::metadata(&file).map_or(true, |m| !m.is_file() || m.len() > UNTRACKED_COUNT_MAX_BYTES) {
+            return 0;
+        }
+        let bytes = std::fs::read(&file).unwrap_or_default();
+        if bytes.contains(&0) {
+            return 0;
+        }
+        bytes.iter().filter(|&&b| b == b'\n').count() as u64 + u64::from(bytes.last().is_some_and(|&b| b != b'\n'))
+    };
+    Ok((added + untracked.split('\0').filter(|p| !p.is_empty()).map(lines).sum::<u64>(), deleted))
 }
 
 /// \brief The status letter of a `--raw` line, ":100644 160000 <sha> <sha> M", and whether either side is a submodule; a merge has none.
@@ -3025,7 +3060,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             already_in,
             working_set::working_set_branches,
-            initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, line_stats, merge_base, commits_under, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
+            initial_repo, init, clone, repo_root, log, status, refs, op_info, conflict_text, commit_info, line_stats, wip_line_stats, merge_base, commits_under, blob, file_log, blame, stop_blame, gh_verified, gh, pr_base, remote_tags, submodule_change, write_file, stage_text, git_op, tree_files, open_in_editor, on_disk, worktree_main, lfs_patterns, version_ids, keeps_crlf,
             is_merged, has_identity, gh_auth_status, find_repos, revert_lines, index_tree, stash_print, clone_cancel, tracing, last_crash, update_url, trace_line, open_default, open_version, file_bytes, binary_text, text_part, diff_hunks, tool_status, install_git, install_gh, repo_projects, repo_project, global_config, set_global_config, trust_folder, delete_file, open_url, remote_urls, edit_remote, worktree_losses,
             pty::pty_spawn, pty::pty_write, pty::pty_resize, pty::pty_kill, askpass::askpass_reply
         ])

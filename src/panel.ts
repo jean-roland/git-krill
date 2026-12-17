@@ -696,6 +696,24 @@ function shrimpAway() {
   fish.animate([shrimpAt(m.m41, m.m42, turn), { ...shrimpAt(m.m41, m.m42, 0, flip), offset: 0.4 }, shrimpAt(to, m.m42, 0, flip)], { duration: 450, easing: "ease-in", fill: "forwards" }).finished.then(() => sea.remove(), () => sea.remove());
 }
 
+/** Each WIP list's lines added and deleted in its head, counted apart without the busy pointer, as a commit's; `seq` is the panel paint it belongs to. */
+function paintWipLines(seq: number) {
+  for (const list of ["unstaged", "staged"] as const) {
+    if (!status?.[list].length) {
+      $(`${list}-lines`).replaceChildren();
+      continue;
+    }
+    run<[number, number]>("wip_line_stats", { list }, true).then(
+      ([added, deleted]) => {
+        if (seq !== panelSeq) return;
+        $(`${list}-lines`).replaceChildren(...(added || deleted ? [lineCounts([added, deleted])] : []));
+      },
+      // no count: the list stands without it
+      () => {},
+    );
+  }
+}
+
 async function renderWip(seq: number) {
   if (!status) return;
   // all files: HEAD's tree, the files changed since listed as such
@@ -711,6 +729,7 @@ async function renderWip(seq: number) {
   $("staged-label").textContent = opInfo && !opInfo.editing ? "Resolved Files" : "Staged Files";
   $("unstaged-n").textContent = `(${status.unstaged.length})`;
   $("staged-n").textContent = `(${status.staged.length})`;
+  paintWipLines(seq);
   renderCommitBtn();
   // a pick's files that left its list
   picked.paths = new Set([...picked.paths].filter((p) => status![picked.list].some((f) => f.path === p)));

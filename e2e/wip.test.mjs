@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { demo, launch } from "./driver.mjs";
+import { demo, launch, repo } from "./driver.mjs";
 
 let k, repository;
 before(async () => (k = await launch((repository = `${demo()}/tidepool`))));
@@ -179,4 +179,27 @@ test("a staged file's diff says it shows the staged version; changed in the work
     await k.until(() => !document.querySelector('.file[data-path="zs.txt"]'));
     await k.keys("\uE00C");
   }
+});
+
+// last: it opens its own repository
+test("each WIP list's head counts its lines added and deleted, an untracked file's lines as added", async () => {
+  const dir = repo(({ git, commit, write }) => {
+    write("a.txt", "1\n2\n3\n");
+    git("add", ".");
+    commit("a");
+  });
+  await k.quit();
+  k = await launch(dir);
+  const lines = (list) => k.js((list) => document.getElementById(`${list}-lines`).textContent, list);
+  const refresh = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  assert.equal(await lines("unstaged"), "");
+  // one line changed, one added; a new file of two lines, untracked
+  writeFileSync(join(dir, "a.txt"), "1\nTWO\n3\n4\n");
+  writeFileSync(join(dir, "new.txt"), "x\ny\n");
+  await refresh();
+  await k.click("#graph .row.wip");
+  await k.until(() => document.getElementById("unstaged-lines").textContent === "+4 –1");
+  execFileSync("git", ["add", "a.txt"], { cwd: dir });
+  await refresh();
+  await k.until(() => document.getElementById("staged-lines").textContent === "+2 –1" && document.getElementById("unstaged-lines").textContent === "+2 –0");
 });

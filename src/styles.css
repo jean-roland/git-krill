@@ -622,6 +622,7 @@ main.rail #sidebar:not(.peek) summary .ico svg { width: 18px; height: 18px; }
   letter-spacing: 0.04em;
   color: var(--dim);
 }
+.head .lines { margin-left: 4px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .head > button { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 13px; }
 .panel-title { display: flex; gap: 12px; padding: 10px 10px 6px; color: var(--dim); font-size: 13px; }
 .files-opts .sort { display: inline-grid; justify-items: center; }
