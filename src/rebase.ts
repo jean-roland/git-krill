@@ -347,7 +347,7 @@ $("rebase-reset").onclick = () => {
 };
 $("rebase-start").onclick = () => plan && start();
 
-/** The plan's keys while it is open: p r s d set the action, arrows pick a row, Ctrl+arrows move it. */
+/** The plan's keys while it is open: p r s d set the action, arrows pick a row, Ctrl+arrows move it, Enter starts it. */
 export function rebaseKey(e: KeyboardEvent) {
   // the merge tool over the plan has the keys
   if (!plan || $("rebase").hidden || !$("merge").hidden) return false;
@@ -358,6 +358,8 @@ export function rebaseKey(e: KeyboardEvent) {
   // reword is one commit's: the row shown
   else if (!mod(e) && !e.altKey && "presd".includes(key) && key) setActions(key === "r" ? [i] : pickedRows(), ACTIONS.find(([a]) => a[0] === key)![0]);
   else if (!mod(e) && !e.altKey && key === "m") toggleMessages();
+  // a focused button keeps its own Enter: Cancel cancels
+  else if (!mod(e) && !e.altKey && e.key === "Enter" && !(e.target as HTMLElement).closest?.("button")) start();
   else return false;
   return true;
 }

@@ -215,8 +215,11 @@ test("Edit stops the rebase after its commit: Continue amends it with a new mess
   await k.click("#rebase-start");
   await k.settle();
   assert.ok(await k.js(() => !document.getElementById("rebase").hidden && document.getElementById("op-btns").hidden));
+  // the row clicked again: the refused Start button has the focus, and would take Enter itself
+  await k.click("#rebase-rows .rb-row", "three");
   await k.keys("p");
-  await k.click("#rebase-start");
+  // Enter starts it, as the Start button does
+  await k.keys("\uE007");
   // stopped after one: nothing to skip, Continue amends, nothing to undo halfway
   await stoppedAt("one");
   assert.ok(await k.js(() => document.getElementById("op-skip").hidden));
