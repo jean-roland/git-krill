@@ -312,7 +312,8 @@ function fileList(
       h("span", { className: `code code-${code}`, innerHTML: code ? svg((f.sub ?? isSubmodule(f.path)) ? ICONS.submodule : ICONS[code]) : "", title: f.code }),
       // before the name: at the end the row's buttons cover it
       ...(f.lfs ? [lfsChip()] : []),
-      h("span", { className: "path" }, h("span", { className: "dir", textContent: dir }), h("span", { className: "name", textContent: f.path.slice(slash) })),
+      // an edit stop lists its commit's files while the count says 0: said unmodified
+      h("span", { className: "path" }, h("span", { className: "dir", textContent: dir }), h("span", { className: "name", textContent: f.path.slice(slash) }), ...(f.ofEditStop ? [h("span", { className: "unmodified", textContent: "(unmodified)" })] : [])),
       ...actions.filter(([, , when]) => !when || when(f)).map(([label, fn]) => h("button", { textContent: label, onclick: (e: Event) => (e.stopPropagation(), fn(f)) })),
     );
     row.dataset.path = f.path;

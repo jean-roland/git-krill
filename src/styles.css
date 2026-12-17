@@ -673,6 +673,7 @@ main.rail #sidebar:not(.peek) summary .ico svg { width: 18px; height: 18px; }
 #diff-path .lfs { display: inline-block; vertical-align: 1px; margin: 0 8px 0 0; }
 .lfs.broken { border-color: var(--del); color: var(--del); text-decoration: line-through; }
 .file.same .name { color: var(--dim); }
+.file .unmodified { flex: none; margin-left: 6px; color: var(--dim); }
 /* the stopped commit's files, there to be edited: readable, a shade under a changed file */
 .file.of-edit-stop .name { color: color-mix(in srgb, var(--text) 80%, transparent); }
 /* floats over the row's end: showing it does not squeeze the path */

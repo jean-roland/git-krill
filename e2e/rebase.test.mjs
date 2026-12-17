@@ -231,6 +231,7 @@ test("Edit stops the rebase after its commit: Continue amends it with a new mess
   await k.click("#op-continue");
   await stoppedAt("two");
   // its files listed unchanged, each opening in the File view to be edited
+  await k.until(() => document.querySelector('#unstaged .file[data-path="two.md"] .unmodified')?.textContent === "(unmodified)");
   await k.click('#unstaged .file[data-path="two.md"]');
   await k.until(() => !document.getElementById("diff-editable").hidden && document.getElementById("diff-path").textContent.includes("two.md"));
   await k.keys("\uE00C");
