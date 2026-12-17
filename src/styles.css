@@ -309,11 +309,12 @@ body.home main { grid-template-columns: 1fr; }
 /* the active tab's colour, as the toolbar under a repository's: the tab bar stands apart */
 #home { position: absolute; inset: 0; overflow: auto; background: var(--panel); }
 /* few items on a wide page: a size up from the window's 13px */
-.home-box { max-width: 760px; margin: 8vh auto; padding: 0 20px; font-size: 15px; }
+.home-box { max-width: 860px; margin: 8vh auto; padding: 0 20px; font-size: 15px; }
 .home-box h1 { font-weight: 500; color: var(--accent); }
 #home h1 { margin-bottom: 36px; }
-.home-actions { display: flex; gap: 8px; margin-bottom: 40px; }
-.home-actions button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; }
+/* a label on one line: a narrow window moves a whole button down instead */
+.home-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 40px; }
+.home-actions button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; white-space: nowrap; }
 .home-actions svg { width: 16px; height: 16px; }
 #open-repo { --tint: #2fbcb3; }
 #clone-btn { --tint: #4f8cff; }
