@@ -359,7 +359,7 @@ export function rebaseKey(e: KeyboardEvent) {
   else if (!mod(e) && !e.altKey && "presd".includes(key) && key) setActions(key === "r" ? [i] : pickedRows(), ACTIONS.find(([a]) => a[0] === key)![0]);
   else if (!mod(e) && !e.altKey && key === "m") toggleMessages();
   // a focused button keeps its own Enter: Cancel cancels
-  else if (!mod(e) && !e.altKey && e.key === "Enter" && !(e.target as HTMLElement).closest?.("button")) start();
+  else if (!mod(e) && !e.altKey && e.key === "Enter" && !e.repeat && !(e.target as HTMLElement).closest?.("button")) start();
   else return false;
   return true;
 }
