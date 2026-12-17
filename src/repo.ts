@@ -1381,7 +1381,7 @@ export function openSettings() {
   switchTab(tabs.length - 1);
 }
 
-/** Repositories `paths` as tabs of a new group `name`, the first one shown; already open ones stay where they are, a Home tab that led here closes. */
+/** Repositories `paths` as tabs of a new group `name`, the first one shown, a single new tab left ungrouped; already open ones stay where they are, a Home tab that led here closes. */
 async function openGroup(name: string, paths: string[]) {
   if (!(await dropEdits())) return false;
   // git's own path for each, as openRepo keys its tabs: one git refuses (another user's, a broken .git) is said, not opened
@@ -1398,7 +1398,8 @@ async function openGroup(name: string, paths: string[]) {
     return true;
   }
   tabs.push(...fresh);
-  newGroup(fresh, name);
+  // one tab alone needs no group
+  if (fresh.length > 1) newGroup(fresh, name);
   await switchTab(tabs.indexOf(fresh[0]), false);
   // looked up again: the switch may have moved it
   if (home && tabs.includes(home)) closeTab(tabs.indexOf(home));
@@ -1408,7 +1409,7 @@ async function openGroup(name: string, paths: string[]) {
 // repositories a folder's list picks itself, more start unpicked: a repo tool checkout of hundreds would open as many tabs
 const PICK_ALL_MAX = 12;
 
-/** Folder `top` holds repositories `found` without being one: the ones picked open as a tab group named after it; false when none is. */
+/** Folder `top` holds repositories `found` without being one: several picked open as a tab group named after it, one alone in its own tab; false when none is. */
 function pickRepos(top: string, found: [string, string][]) {
   const many = (n: number) => plural(n, "repository", "repositories");
   const boxes = found.map(() => h("input", { type: "checkbox", checked: found.length <= PICK_ALL_MAX }));
@@ -1437,7 +1438,7 @@ function pickRepos(top: string, found: [string, string][]) {
       hideDialog();
       done(openGroup(basename(top), found.filter((_, i) => boxes[i].checked).map(([, full]) => full)));
     };
-    showDialog(`${basename(top)} contains ${many(found.length)}\nThe folder itself is not a repository. The ones you select open as a tab group.`, [h("div", { className: "dlg-row" }, h("label", { className: "pick-repo" }, all, "All"), filter), h("div", { className: "pick-repos" }, ...rows)], [go], () => done(false), "pick-repos-dlg");
+    showDialog(`${basename(top)} contains ${many(found.length)}\nThe folder itself is not a repository. If you select several, they open as a tab group.`, [h("div", { className: "dlg-row" }, h("label", { className: "pick-repo" }, all, "All"), filter), h("div", { className: "pick-repos" }, ...rows)], [go], () => done(false), "pick-repos-dlg");
     filter.focus();
   });
 }

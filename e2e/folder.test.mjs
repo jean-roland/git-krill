@@ -34,10 +34,12 @@ test("a folder holding repositories lists them, those picked open as a tab group
   // the box over the list picks the rows shown
   await k.click("#dialog .pick-repos-dlg .dlg-row label", "All");
   assert.equal(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").textContent), "Open 2 repositories");
+  await k.click("#dialog .pick-repos-dlg .dlg-row label", "All");
+  assert.equal(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").textContent), "Open 3 repositories");
   await k.click("#dialog .dlg-actions .primary");
   await k.until(() => [...document.querySelectorAll("#toasts .toast.err")].some((t) => t.textContent.includes("Could not open 1 folder") && t.textContent.includes("broken")));
   await k.until(() => document.getElementById("repo-name").textContent.trim() === "nordic");
-  assert.deepEqual(await k.js(() => [...document.querySelectorAll("#tablist .tab .tab-name")].map((t) => t.textContent)), ["nordic"]);
+  assert.deepEqual(await k.js(() => [...document.querySelectorAll("#tablist .tab .tab-name")].map((t) => t.textContent)), ["nordic", "zephyr"]);
   assert.equal(await k.js(() => document.querySelector("#tablist .tab-group")?.textContent), basename(top));
 });
 
@@ -54,4 +56,10 @@ test("a repo tool checkout lists its projects from its project list, a nested on
   assert.deepEqual(await rows(k), projects);
   assert.equal(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").textContent), "Open 0 repositories");
   assert.ok(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").disabled));
+  // one picked: a tab of its own, no group around it
+  await k.click("#dialog .pick-repos .pick-repo", "build/soong");
+  assert.equal(await k.js(() => document.querySelector("#dialog .dlg-actions .primary").textContent), "Open 1 repository");
+  await k.click("#dialog .dlg-actions .primary");
+  await k.until(() => document.getElementById("repo-name").textContent.trim() === "soong");
+  assert.equal(await k.js(() => document.querySelector("#tablist .tab-group")), null);
 });
