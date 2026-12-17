@@ -7,7 +7,7 @@ import { launch, repo } from "./driver.mjs";
 let k;
 before(async () => {
   const dir = repo(({ dir, git, commit, write }) => {
-    // the host's compiler: an ELF on Linux
+    // the host's compiler: an ELF on Linux; the symbols golden pins CI's, whose updates change the binary and so the commit hashes
     const build = (more) => {
       write("tool.c", `#include <stdio.h>\nint shout(const char *s) { return printf("%s!\\n", s); }\n${more}\nint main(void) { return shout("hi") < 0; }\n`);
       execFileSync("cc", ["-O1", "-o", join(dir, "tool"), join(dir, "tool.c")]);
