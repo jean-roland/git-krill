@@ -561,7 +561,8 @@ async function reload() {
     if (rf.lfs && rf.lfsProblem) warnOnce(`lfs:${r}`, `${basename(r)} uses Git LFS`, LFS_PROBLEMS[rf.lfsProblem], "err");
     opInfo = info;
     // a new edit stop, as a rebase run in a terminal makes: WIP picked, as krill does for its own
-    const stop = info?.editing ? `step ${info.step}` : "";
+    // its number of "n/total": git rebase --edit-todo changes the total at the same stop
+    const stop = info?.editing ? `step ${info.step.split("/")[0]}` : "";
     if (stop && stop !== editStops.get(r)) {
       pickWip();
       // its reveal belongs to this reload
