@@ -143,6 +143,8 @@ function pickWip() {
 }
 // the merge, rebase... in progress, and the step whose message the commit box holds
 export let opInfo: OpInfo | null = null;
+// by repository, the rebase step it was last seen stopped at to edit, "" for none: WIP is picked once per stop
+const editStops = new Map<string, string>();
 let opStep = "";
 let graphKey = "", sideKey = "", panelKey = "";
 export const headHash = () => commits.find(isHead)?.hash ?? "";
@@ -558,6 +560,14 @@ async function reload() {
     loadProjects();
     if (rf.lfs && rf.lfsProblem) warnOnce(`lfs:${r}`, `${basename(r)} uses Git LFS`, LFS_PROBLEMS[rf.lfsProblem], "err");
     opInfo = info;
+    // a new edit stop, as a rebase run in a terminal makes: WIP picked, as krill does for its own
+    const stop = info?.editing ? `step ${info.step}` : "";
+    if (stop && stop !== editStops.get(r)) {
+      pickWip();
+      // its reveal belongs to this reload
+      [show, reveal] = [true, false];
+    }
+    editStops.set(r, stop);
     const landed = landing;
     // the WIP row comes and goes with changes or an operation; its counts alone repaint just that row
     // the worktrees too: a branch label shows whether one has it checked out

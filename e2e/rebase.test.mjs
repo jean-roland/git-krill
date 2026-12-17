@@ -245,4 +245,16 @@ test("Edit stops the rebase after its commit: Continue amends it with a new mess
   assert.equal(git("show", "HEAD~1:two.md"), "two\nmore");
   assert.equal(git("show", "--stat", "--format=", "HEAD~2").includes("one.md"), true);
   assert.ok(!existsSync(join(dir, ".git", "rebase-merge")));
+
+  // a rebase from a terminal stopping to edit: WIP picked once, another commit picked after stays picked
+  await k.click("#graph .row", "zero");
+  execFileSync("git", ["rebase", "-i", "HEAD~2"], { cwd: dir, env: { ...process.env, GIT_SEQUENCE_EDITOR: "sed -i 1s/^pick/edit/" } });
+  await refresh();
+  await k.until(() => document.querySelector("#graph .row.wip.sel") && document.querySelector('#unstaged .file[data-path="two.md"] .unmodified'));
+  await k.click("#graph .row", "zero");
+  await refresh();
+  await k.settle();
+  assert.ok(await k.js(() => document.querySelector("#graph .row.sel")?.textContent.includes("zero")));
+  assert.equal(await k.js(() => !!document.querySelector("#graph .row.wip.sel")), false);
+  git("rebase", "--abort");
 });
