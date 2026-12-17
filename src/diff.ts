@@ -657,7 +657,7 @@ export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistor
   if (seq !== openSeq) return;
   // what is on screen stays until the new diff is drawn: the graph under a see-through pane, a merge or diff under a still copy, drawn images held in place (paintSides)
   const gen = ++opening, fresh = $("diff").hidden && !merging;
-  const copy = document.querySelector(".still") ?? still(merging ? $("merge") : [$("diff-editor"), $("diff-binary")].find((e) => !$("diff").hidden && !e.hidden && !e.classList.contains("images")));
+  const copy = document.querySelector(".still") ?? still(merging ? $("merge") : [$("diff-editor"), $("diff-file"), $("diff-binary")].find((e) => !$("diff").hidden && !e.hidden && !e.classList.contains("images")));
   await closeMerge(true);
   dropParked();
   // a history step, or the same file's other side after staging it whole, keeps its search

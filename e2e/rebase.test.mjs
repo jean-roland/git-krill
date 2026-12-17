@@ -256,5 +256,19 @@ test("Edit stops the rebase after its commit: Continue amends it with a new mess
   await k.settle();
   assert.ok(await k.js(() => document.querySelector("#graph .row.sel")?.textContent.includes("zero")));
   assert.equal(await k.js(() => !!document.querySelector("#graph .row.wip.sel")), false);
+  // a file of the stop edited, saved and staged from its File view: the File view stays on screen until the staged diff is drawn
+  await k.click("#graph .row.wip");
+  await k.click('#unstaged .file[data-path="two.md"]');
+  await k.until(() => !document.getElementById("diff-editable").hidden);
+  await k.click("#diff-file .view-lines");
+  await k.keys("x");
+  await k.click("#diff-save");
+  await k.until(() => document.querySelector('#unstaged .file[data-path="two.md"] button'));
+  await k.js(() => {
+    const look = () => (/\bstaged$/.test(document.getElementById("diff-path").textContent) ? (window.copiesOnSwitch = document.querySelectorAll(".still").length) : requestAnimationFrame(look));
+    look();
+  });
+  await k.js(() => [...document.querySelectorAll('#unstaged .file[data-path="two.md"] button')].find((b) => b.textContent === "Stage").click());
+  assert.ok((await k.until(() => window.copiesOnSwitch)) > 0);
   git("rebase", "--abort");
 });
