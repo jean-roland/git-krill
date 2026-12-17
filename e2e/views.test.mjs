@@ -708,3 +708,29 @@ test("a search in a file's text is forgotten once another file opens", async () 
   await k.keys("\uE00C");
   await k.keys("\uE00C");
 });
+
+test("a commit's diff says so once an amend outside krill took the commit out of the graph", async () => {
+  const git = (...args) => execFileSync("git", args, { cwd: repository });
+  const refresh = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
+  writeFileSync(join(repository, "AMENDED.md"), "before\n");
+  git("add", "AMENDED.md");
+  git("commit", "-q", "-m", "docs: add a page to amend");
+  await refresh();
+  // the graph under no diff, drawn first: rows moving under the pointer would take the click
+  if (await k.js(() => !document.getElementById("diff").hidden)) await k.click("#diff-close");
+  await k.until(() => document.getElementById("diff").hidden && document.querySelector("#graph .row-head")?.textContent.includes("docs: add a page to amend"));
+  await k.settle();
+  await k.click("#graph .row", "docs: add a page to amend");
+  await k.click('#commit-files .file[data-path="AMENDED.md"]');
+  await k.until(() => document.getElementById("diff-path").textContent.startsWith("AMENDED.md"));
+  assert.ok(await k.js(() => document.getElementById("diff-gone").hidden));
+  // as an agent amends it: the diff stays on the commit as it was, saying it left
+  git("commit", "-q", "--amend", "-m", "docs: add an amended page");
+  await refresh();
+  await k.until(() => !document.getElementById("diff-gone").hidden);
+  assert.ok(await k.js(() => document.getElementById("diff-path").textContent.startsWith("AMENDED.md")));
+  await k.keys("");
+  await k.until(() => document.getElementById("diff").hidden);
+  git("reset", "-q", "--hard", "HEAD~1");
+  await refresh();
+});

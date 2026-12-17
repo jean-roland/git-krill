@@ -2,7 +2,7 @@
 import type * as Monaco from "monaco-editor/esm/vs/editor/edcore.main";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { applyChanges, allLines, pickLines, parseConflicts, mergeSides, pickedLines, parseBlame, toggleSide, toggleLine, hasSide, pickedOf } from "./core.js";
-import { Blob, Change, Commit, active, busy, fakeCommit, gitOp, headHash, lfsChip, opInfo, recordUndo, refresh, repo, run, selection, status, tabs } from "./repo";
+import { Blob, Change, Commit, active, busy, commits, fakeCommit, gitOp, headHash, lfsChip, opInfo, recordUndo, refresh, repo, run, selection, status, tabs } from "./repo";
 import { $, COLORS, GUIDE_COLORS, ICONS, INDENT_GUIDE_CSS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, dialog, esc, h, guideCodeBlocks, hideBanner, indentGuides, indentLevel, indentUnit, input, keepingFocus, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
 import { allFiles, fileLists, isConflict, isSubmodule, listId, markOpenFile, paintRail, setAllFiles, showInList, wipFiles } from "./panel";
 import { openSubmodule, selectWip } from "./graph";
@@ -84,7 +84,7 @@ type SubmoduleChange = { old: SubCommit | null; new: SubCommit | null; added: Su
 // full: loaded past the size a diff loads unasked; sub: what a submodule went through, shown instead of a text diff; ids: its sides' versions, see versionIds
 // same: no change when opened (an All files entry), so no Diff view; file: shown as the file alone (File view); drawn: shown as images or a page; pane: shown as images or a card, no text;
 // shown: the text in the editor in place of the blobs', a binary's listing or a big file's parts so far; more: how to load its next part
-export let diffFile: { kind: DiffSource; f: Change; c?: Commit; orig: Blob; mod: Blob; dirty: boolean; full: boolean; same: boolean; file?: boolean; drawn?: boolean; pane?: boolean; sub?: SubmoduleChange; ids?: string; listing?: Listing; shown?: [string, string]; more?: More; seq?: number; loading?: boolean } | null = null;
+export let diffFile: { kind: DiffSource; f: Change; c?: Commit; orig: Blob; mod: Blob; dirty: boolean; full: boolean; same: boolean; file?: boolean; drawn?: boolean; pane?: boolean; sub?: SubmoduleChange; inGraph?: boolean; ids?: string; listing?: Listing; shown?: [string, string]; more?: More; seq?: number; loading?: boolean } | null = null;
 // a binary's sides as text: an object file's sections and symbols when asked and one, else hex dumps
 type Listing = { symbols: boolean; object: boolean };
 // what is shown of a file loaded a part at a time, the loader of both sides' next part (or up to a new side's line), and the new side's line where git's next change past them ends
@@ -662,13 +662,15 @@ export async function openDiff(kind: DiffSource, f: Change, c?: Commit, inHistor
   dropParked();
   // a history step, or the same file's other side after staging it whole, keeps its search
   if (!hist && diffFile?.f.path !== f.path) forgetFind();
-  diffFile = { kind, f, c, orig, mod, dirty: false, full: false, same: !sub && (!f.code || alike(orig, mod)), sub, ids };
+  // inGraph: its commit in the graph when opened, for a rewrite or a hidden branch to say it left (paintGone)
+  diffFile = { kind, f, c, orig, mod, dirty: false, full: false, same: !sub && (!f.code || alike(orig, mod)), sub, inGraph: !!c && commits.some((x) => x.hash === c.hash), ids };
   if (fresh) $("diff").classList.add("blank");
   $("diff").hidden = false;
   paintDiffPath();
   // set again once the text is in the editor: an image, a binary file or a submodule has none
   $("diff-editable").hidden = $("diff-save").hidden = true;
   paintAlsoUnstaged();
+  paintGone();
   paintOpenButton();
   markOpenFile();
   // Monaco normalizes line endings, so a CRLF<->LF rewrite would not show at all
@@ -1752,6 +1754,12 @@ function paintAlsoUnstaged() {
   $("diff-also").hidden = d?.kind !== "staged" || !status?.unstaged.some((x) => x.path === d.f.path);
 }
 
+/** The bar's note that the commit shown left the graph since it was opened; gone again if it comes back. */
+function paintGone() {
+  const d = diffFile;
+  $("diff-gone").hidden = !d?.inGraph || commits.some((x) => x.hash === d.c!.hash);
+}
+
 function paintOpenButton() {
   if (!diffFile) return;
   const b = $("diff-open");
@@ -1856,6 +1864,7 @@ export async function reloadDiff(row = -1) {
   if (!d || d.dirty || !status) return;
   // the staged version stays as it is: the working tree's changes since show as a link
   paintAlsoUnstaged();
+  paintGone();
   const { kind, f } = d;
   const listed = kind !== "commit" && status[kind].find((x) => x.path === f.path);
   const onWip = selection.hashes[0] === "WIP" && !selection.stash;
@@ -1952,7 +1961,7 @@ export async function closeDiff(force = false) {
   followed.length = 0;
   $("diff").hidden = true;
   // the history's file view keeps this bar: its versions are not editable, nor staged
-  $("diff-editable").hidden = $("diff-save").hidden = $("diff-also").hidden = true;
+  $("diff-editable").hidden = $("diff-save").hidden = $("diff-also").hidden = $("diff-gone").hidden = true;
   dropModels();
   markOpenFile();
 }
