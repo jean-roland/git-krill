@@ -710,7 +710,7 @@ test("a search in a file's text is forgotten once another file opens", async () 
 });
 
 test("a commit's diff says so once an amend outside krill took the commit out of the graph", async () => {
-  const git = (...args) => execFileSync("git", args, { cwd: repository });
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Krill Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: repository });
   const refresh = () => k.js(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true })));
   writeFileSync(join(repository, "AMENDED.md"), "before\n");
   git("add", "AMENDED.md");
