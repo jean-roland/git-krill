@@ -45,7 +45,7 @@ New to it? The [getting started guide](https://jean-roland.github.io/git-krill/g
 From the [releases](https://github.com/jean-roland/git-krill/releases):
 
 - **Linux** (Debian, Ubuntu): `sudo apt install ./git-krill_0.14.1_linux.deb`, then run `git-krill`, or `git-krill path/to/repo`.
-- **Linux** (other distributions): `chmod +x git-krill_0.14.1_linux.AppImage`, then run it. On NixOS, run `appimage-run git-krill_0.14.1_linux.AppImage`.
+- **Linux** (other distributions): `chmod +x git-krill_0.14.1_x86_64.AppImage`, then run it. On NixOS, run `appimage-run git-krill_0.14.1_x86_64.AppImage`.
 - **Windows**: run `git-krill_0.14.1_windows.exe`. It is not signed: SmartScreen asks first, "More info" then "Run anyway". Needs [Git for Windows](https://git-scm.com/download/win): without it, Git Krill offers to install it with winget.
 - **macOS**: open `git-krill_0.14.1_macOS.dmg` and drag Git Krill to Applications. It is not notarized: the first launch is refused, then System Settings > Privacy & Security > "Open Anyway". Needs git: `xcode-select --install`, or Homebrew's.
 
