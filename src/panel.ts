@@ -93,6 +93,7 @@ function fileMenu(f: Change, kind: DiffSource, c?: Commit): MenuItem[] {
         ] as MenuItem[])),
     null,
     ["Copy file path", () => copy(`${repo}/${f.path}`)],
+    ["Copy relative path", () => copy(f.path)],
   ];
 }
 
