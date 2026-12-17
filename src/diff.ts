@@ -1868,8 +1868,9 @@ export async function reloadDiff(row = -1) {
   const { kind, f } = d;
   const listed = kind !== "commit" && status[kind].find((x) => x.path === f.path);
   const onWip = selection.hashes[0] === "WIP" && !selection.stash;
-  // changed back to as it was, not staged: All files still lists it, so it stays open, whole again
-  const back = kind === "unstaged" && !listed && !!f.code && !!document.querySelector(".all-files.on") && onWip && !status.staged.some((x) => x.path === f.path);
+  // changed back to as it was, not staged: All files or the edit stop still lists it, so it stays open, whole again
+  const stillListed = !!document.querySelector(".all-files.on") || !!fileLists.get($("unstaged"))?.order.some((x) => x.path === f.path && x.ofEditStop);
+  const back = kind === "unstaged" && !listed && !!f.code && stillListed && onWip && !status.staged.some((x) => x.path === f.path);
   // an All files entry belongs to the WIP panel: gone with it, as a commit moves on to HEAD
   if (kind === "unstaged" && !listed && !f.code && !onWip) return closeDiff();
   // an All files entry was never listed: it stays open, unchanged or not yet

@@ -259,6 +259,19 @@ test("Edit stops the rebase after its commit: Continue amends it with a new mess
   await k.settle();
   assert.ok(await k.js(() => document.querySelector("#graph .row.sel")?.textContent.includes("zero")));
   assert.equal(await k.js(() => !!document.querySelector("#graph .row.wip.sel")), false);
+  // a file of the stop changed, then changed back: still listed, unchanged, it stays open
+  await k.click("#graph .row.wip");
+  await k.click('#unstaged .file[data-path="two.md"]');
+  await k.until(() => !document.getElementById("diff-editable").hidden);
+  execFileSync("sh", ["-c", "printf 'two\\nchanged\\n' > two.md"], { cwd: dir });
+  await refresh();
+  await k.until(() => document.querySelector('#unstaged .file[data-path="two.md"]:not(.same)'));
+  git("checkout", "--", "two.md");
+  await refresh();
+  await k.until(() => document.querySelector('#unstaged .file.same[data-path="two.md"]'));
+  await k.settle();
+  assert.ok(await k.js(() => !document.getElementById("diff").hidden && document.getElementById("diff-path").textContent.startsWith("two.md")));
+  await k.click("#diff-close");
   // a file of the stop edited, saved and staged from its File view: the File view stays on screen until the staged diff is drawn
   await k.click("#graph .row.wip");
   await k.click('#unstaged .file[data-path="two.md"]');
