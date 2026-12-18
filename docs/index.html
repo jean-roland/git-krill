@@ -68,6 +68,8 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
 /* its border is the accent already: a lighter fill shows the hover */
 .dl a.mine:hover { background: color-mix(in srgb, var(--accent) 80%, #fff); }
 .dl a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* Linux visitors only: the AppImage, one file for any distribution */
+.alt { margin: 0 0 8px; font-size: 14px; color: var(--dim); }
 .meta { font-size: 14px; color: var(--dim); }
 .start { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .start a { color: var(--text); text-decoration: none; }
@@ -113,6 +115,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
       <a data-os="windows" href="https://github.com/jean-roland/git-krill/releases/download/v0.14.1/git-krill_0.14.1_windows.exe">Windows<small>10 and 11 · .exe</small></a>
       <a data-os="mac" href="https://github.com/jean-roland/git-krill/releases/download/v0.14.1/git-krill_0.14.1_macOS.dmg">macOS<small>Intel and Apple silicon · .dmg</small></a>
     </div>
+    <p class="alt" hidden>Or get the <a href="https://github.com/jean-roland/git-krill/releases/download/v0.14.1/git-krill_0.14.1_x86_64.AppImage">AppImage</a>. Don't forget to mark it as executable!</p>
     <p class="meta">Version 0.14.1 · <a href="https://github.com/jean-roland/git-krill/releases">All releases</a> · <a href="https://github.com/jean-roland/git-krill">Source on GitHub</a> · MIT licence</p>
   </header>
 
@@ -167,6 +170,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   // the visitor's system first
   const ua = navigator.userAgent, os = /Windows/.test(ua) ? "windows" : /Mac/.test(ua) ? "mac" : /Linux|X11/.test(ua) ? "linux" : "";
   document.querySelector(`.dl a[data-os="${os}"]`)?.classList.add("mine");
+  document.querySelector(".alt").hidden = os !== "linux";
   // no motion asked: the demo waits for a click on its controls
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { const v = document.querySelector("video"); v.pause(); v.controls = true; }
 </script>
