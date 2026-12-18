@@ -11,10 +11,10 @@ import { askIdentity, checkTools, checkUpdate, noIdentity } from "./settings";
 import { terms, toggleTerm } from "./terminal";
 import { closePr, followPrLink, loadPrs } from "./pr";
 
-/** Up/Down walk the graph, or the files once Right opened one; Left goes back to the graph. */
 // before anything draws: a light theme picked shows no dark frame first
 applyTheme();
 
+/** Up/Down walk the graph, or the files once Right opened one; Left goes back to the graph. */
 function arrow(key: string) {
   if (hist) return key === "ArrowUp" || key === "ArrowDown" ? showRev(hist.at + (key === "ArrowDown" ? 1 : -1)) : undefined;
   if (key === "ArrowLeft") return closeDiff();
