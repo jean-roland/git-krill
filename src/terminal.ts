@@ -10,6 +10,11 @@ type Term = { term: Terminal; fit: FitAddon; el: HTMLElement; id: number; armed:
 export const terms = new Map<Tab, Term>();
 let termIdle = 0;
 
+// a theme picked in Settings: every open terminal repainted
+addEventListener("themechange", () => {
+  for (const t of terms.values()) t.term.options.theme = termTheme();
+});
+
 const termTheme = () => ({
   background: cssVar("--bg"),
   foreground: cssVar("--text"),

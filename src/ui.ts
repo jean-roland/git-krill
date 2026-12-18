@@ -83,7 +83,7 @@ export function spriteId(name: string) {
   const d = cells.flatMap((row, r) => row.map((on, c) => (on ? `M${c + 1} ${r + 1}h1v1h-1z` : ""))).join("");
   $("sprites").insertAdjacentHTML(
     "beforeend",
-    `<symbol id="${id}" viewBox="-1 -1 11 11"><circle cx="4.5" cy="4.5" r="5.5" fill="hsl(${hue + 40},70%,24%)"/><path d="${d}" fill="hsl(${hue},75%,72%)"/></symbol>`,
+    `<symbol id="${id}" viewBox="-1 -1 11 11"><circle cx="4.5" cy="4.5" r="5.5" style="fill: hsl(${hue + 40} 70% var(--avatar-disc-l))"/><path d="${d}" fill="hsl(${hue},75%,72%)"/></symbol>`,
   );
   return id;
 }
@@ -215,6 +215,21 @@ export function store(key: string, value?: string) {
   } catch {}
   return value ?? null;
 }
+
+// the colour theme picked in Settings; "system" follows the desktop's light or dark setting
+export type Theme = "system" | "dark" | "light";
+const darkDesktop = matchMedia("(prefers-color-scheme: dark)");
+export const themeSetting = () => (store("theme") ?? "dark") as Theme;
+
+/** The theme picked, or the desktop's for "system", set on the page's root as data-theme; a "themechange" event repaints the code editors and the terminals. */
+export function applyTheme() {
+  const set = themeSetting(), light = set === "light" || (set === "system" && !darkDesktop.matches);
+  document.documentElement.dataset.theme = light ? "light" : "dark";
+  dispatchEvent(new Event("themechange"));
+}
+darkDesktop.addEventListener("change", () => {
+  if (themeSetting() === "system") applyTheme();
+});
 
 /** A design token of styles.css, like "--bg". */
 export const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

@@ -22,9 +22,49 @@
   --m-a: #4f8cff;
   --m-b: #ffcf3f;
   --m-u: #ff4fa0;
+  /* the interactive rebase's Edit and Squash: Pick, Reword and Drop take the change colours */
+  --rb-edit: #58a6ff;
+  --rb-squash: #b18cff;
+  /* an avatar's disc under its light sprite */
+  --avatar-disc-l: 24%;
+  /* popups' shadows: menus and popovers, then dialogs and toasts */
+  --shadow: #0006;
+  --shadow-strong: #000a;
   color-scheme: dark;
   --scrollbar: 14px;
 }
+/* the light theme picked in Settings: the same roles, GitHub's light colours for the changes */
+:root[data-theme="light"] {
+  --bg: #f4f5f7;
+  --panel: #eaecef;
+  --raised: #dfe2e7;
+  --border: #cbd0d8;
+  --text: #1f2328;
+  --dim: #626b77;
+  --accent: #0e7f86;
+  --sel: #1a9ea62e;
+  --hover: #0000000a;
+  --add: #1a7f37;
+  --del: #cf222e;
+  --mod: #9a6700;
+  --ren: #8250df;
+  --m-a: #0969da;
+  --m-b: #9a6700;
+  --m-u: #bf3989;
+  --rb-edit: #0969da;
+  --rb-squash: #8250df;
+  --avatar-disc-l: 34%;
+  --shadow: #00000029;
+  --shadow-strong: #00000038;
+  color-scheme: light;
+  /* greyscale smoothing: the desktop's subpixel smoothing fringes dark text on light with blue and orange */
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-theme="light"] ::-webkit-scrollbar-thumb { background: #0000002a padding-box; }
+:root[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background-color: #00000045; }
+:root[data-theme="light"] #commit-author .sig.unsigned { color: #bf3989; }
+:root[data-theme="light"] .pr-n { background: color-mix(in srgb, #8fb0ff 55%, var(--text)); }
+:root[data-theme="light"] .img-side .frame { background: repeating-conic-gradient(#dfe2e7 0 25%, #eaecef 0 50%) 0 0 / 16px 16px; }
 
 * { box-sizing: border-box; }
 /* thin thumbs on the panel's own background, no track or separator */
@@ -247,7 +287,7 @@ body.mac-title #tabs { padding-left: 80px; }
   background: var(--raised);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 6px 24px #0006;
+  box-shadow: 0 6px 24px var(--shadow);
 }
 #tab-q, #find-q, .file-filter {
   font: 12px var(--mono);
@@ -454,7 +494,7 @@ button .spinner { margin-right: 8px; }
 main.rail { grid-template-columns: 40px 1fr var(--details-w, 400px); }
 main.rail #sidebar-grip { display: none; }
 main.rail #sidebar { position: relative; z-index: 25; width: 40px; overflow-x: hidden; transition: width 0.16s ease-out, box-shadow 0.16s; }
-main.rail #sidebar.open { width: calc(var(--sidebar-w, 240px) + var(--side-bar)); box-shadow: 8px 0 24px #0006; }
+main.rail #sidebar.open { width: calc(var(--sidebar-w, 240px) + var(--side-bar)); box-shadow: 8px 0 24px var(--shadow); }
 /* its rows at their full width while it slides: uncovered, not squeezed; less its border */
 main.rail #sidebar.peek > * { min-width: calc(var(--sidebar-w, 240px) - 1px); }
 main.rail #sidebar:not(.peek) > details > :not(summary), main.rail #sidebar:not(.peek) summary > :not(.ico) { display: none; }
@@ -479,7 +519,7 @@ main.rail #sidebar:not(.peek) summary .ico svg { width: 18px; height: 18px; }
   background: var(--raised);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 6px 24px #0006;
+  box-shadow: 0 6px 24px var(--shadow);
 }
 #find-q { width: 320px; }
 #find-n { min-width: 44px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; }
@@ -890,16 +930,16 @@ textarea.msg-in { height: 104px; resize: vertical; }
 .rb-act .ico:last-child { margin-left: auto; }
 .rb-row.pick .rb-act .ico:first-child { color: var(--add); }
 .rb-row.reword .rb-act .ico:first-child { color: var(--mod); }
-.rb-row.edit .rb-act .ico:first-child { color: #58a6ff; }
-.rb-row.squash .rb-act .ico:first-child { color: #b18cff; }
+.rb-row.edit .rb-act .ico:first-child { color: var(--rb-edit); }
+.rb-row.squash .rb-act .ico:first-child { color: var(--rb-squash); }
 .rb-row.drop .rb-act .ico:first-child { color: var(--del); }
 .rb-row.pick .rb-act { border-color: var(--add); }
 .rb-row.reword .rb-act { border-color: var(--mod); }
-.rb-row.edit .rb-act { border-color: #58a6ff; }
+.rb-row.edit .rb-act { border-color: var(--rb-edit); }
 /* violet: the selected row is already teal */
-.rb-row.squash .rb-act { border-color: #b18cff; }
+.rb-row.squash .rb-act { border-color: var(--rb-squash); }
 /* the arrow into the commit below, the avatar shifted as it folds in */
-.rb-into { flex: none; display: inline-flex; color: #b18cff; }
+.rb-into { flex: none; display: inline-flex; color: var(--rb-squash); }
 .rb-into svg { width: 19px; height: 19px; stroke-width: 2.6; }
 .rb-row.drop .rb-act { border-color: var(--del); }
 .rb-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -920,7 +960,7 @@ textarea.msg-in { height: 104px; resize: vertical; }
 .bar svg path { vector-effect: non-scaling-stroke; stroke-width: 1.5px; }
 /* off 100%, the text zoom says how much */
 #zoom-n:not(:empty) { margin-left: 5px; font-size: 12px; font-weight: 600; color: var(--accent); }
-#zoom-pop { position: fixed; z-index: 12; display: flex; align-items: center; gap: 4px; padding: 7px 8px 7px 14px; background: var(--raised); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 24px #0006; }
+#zoom-pop { position: fixed; z-index: 12; display: flex; align-items: center; gap: 4px; padding: 7px 8px 7px 14px; background: var(--raised); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 24px var(--shadow); }
 #zoom-at { min-width: 46px; margin-right: 6px; font-variant-numeric: tabular-nums; }
 #zoom-pop .icon { padding: 5px; border: none; border-radius: 6px; background: none; line-height: 0; }
 #zoom-pop .icon:hover { background: var(--hover); }
@@ -1028,7 +1068,7 @@ textarea.msg-in { height: 104px; resize: vertical; }
   background: var(--raised);
   border: 1px solid var(--border);
   border-radius: 6px;
-  box-shadow: 0 6px 24px #0006;
+  box-shadow: 0 6px 24px var(--shadow);
   pointer-events: none;
 }
 /* the +/− on a hovered changed line */
@@ -1173,7 +1213,7 @@ svg.blame-av { cursor: pointer; }
   background: var(--raised);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 6px 24px #0006;
+  box-shadow: 0 6px 24px var(--shadow);
 }
 /* a picker's filter and its names under it, scrolled */
 .menu-filter { margin: 0 4px 6px; }
@@ -1222,7 +1262,7 @@ svg.blame-av { cursor: pointer; }
   border: 1px solid var(--accent);
   border-top: none;
   border-radius: 0 0 10px 10px;
-  box-shadow: 0 10px 30px #000a;
+  box-shadow: 0 10px 30px var(--shadow-strong);
   transform: translateX(-50%);
   animation: drop 0.2s ease-out;
 }
@@ -1298,7 +1338,7 @@ svg.blame-av { cursor: pointer; }
 /* pop's word over a click, as "Copied!" */
 .pop { position: fixed; z-index: 40; padding: 3px 8px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--on-accent); background: var(--accent); pointer-events: none; animation: pop 1.2s ease-out forwards; }
 @keyframes pop { from { opacity: 0; transform: translate(-50%, 4px); } 15%, 70% { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, 0); } }
-.toast { position: relative; display: flex; background: var(--raised); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 30px #000a; overflow: hidden; animation: slide 0.25s ease-out; transition: opacity 0.3s, transform 0.3s; }
+.toast { position: relative; display: flex; background: var(--raised); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 30px var(--shadow-strong); overflow: hidden; animation: slide 0.25s ease-out; transition: opacity 0.3s, transform 0.3s; }
 .toast.out { opacity: 0; transform: translateX(-40px); }
 @keyframes slide { from { opacity: 0; transform: translateX(-40px); } }
 .toast.err { --kind: var(--del); }

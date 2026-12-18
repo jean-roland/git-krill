@@ -4,7 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import { Mode, backToPage, closeDiff, confirmDiscard, closeMerge, diffEditor, diffFile, editor, findInText, fitImages, goConflict, hist, histEd, histView, leaveHistory, leavingHistory, loadMerge, loadMonaco, merging, nextChange, openDiff, openDiffFile, openHistory, paintBlame, paintBlameBtn, pickAll, relayout, save, saveMerge, setFileView, setFontSize, setMode, setWordWrap, setSvgView, showRev, warmDiff } from "./diff";
 import { rebaseKey } from "./rebase";
 import { SORTS, allFiles, amending, commit, commitOp, commitToMenu, conflictCount, emptyStep, fileLists, filterFiles, foldAll, getMsg, openFile, paintFileOpts, paintRail, pathArg, pickedFiles, renderCommitBtn, renderPanel, setAllFiles, setMsg, showInList, stepPick } from "./panel";
-import { $, ICONS, ask, closeDialog, closeMenus, copy, dismissToast, h, hideBanner, input, isInMenu, mod, onCtrlEnter, openUrl, pickDir, popup, say, store, svg, toast, warnNoGit } from "./ui";
+import { $, ICONS, applyTheme, ask, closeDialog, closeMenus, copy, dismissToast, h, hideBanner, input, isInMenu, mod, onCtrlEnter, openUrl, pickDir, popup, say, store, svg, toast, warnNoGit } from "./ui";
 import { closeFind, drawRows, findStep, findTyped, keepHeader, stepBack, laneBarScrolled, openFind, paintSelection, refsFit, scrollLanes, showRow, shown, trimReach, wheelLanes } from "./graph";
 import { Change, Tab, active, addTab, autoFetch, cloneDialog, closeTab, fetchMinutes, gitOp, opInfo, newTabMenu, nextTab, openPicked, openRepo, openSettings, paintPull, paintStash, pull, pullMenu, push, refresh, renderTabHits, reopenTab, repo, restoreTabs, run, selection, stash, stashMenu, status, switchTab, tabs, undoMenu, undoRedo } from "./repo";
 import { askIdentity, checkTools, checkUpdate, noIdentity } from "./settings";
@@ -12,6 +12,9 @@ import { terms, toggleTerm } from "./terminal";
 import { closePr, followPrLink, loadPrs } from "./pr";
 
 /** Up/Down walk the graph, or the files once Right opened one; Left goes back to the graph. */
+// before anything draws: a light theme picked shows no dark frame first
+applyTheme();
+
 function arrow(key: string) {
   if (hist) return key === "ArrowUp" || key === "ArrowDown" ? showRev(hist.at + (key === "ArrowDown" ? 1 : -1)) : undefined;
   if (key === "ArrowLeft") return closeDiff();

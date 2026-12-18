@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { busy, fetchMinutes, foldToOneGroup, oneGroupOpen, openSettings, repo, run } from "./repo";
 import { COPILOT, ReviewerList, membersOf, ownersOf, reviewerLists, sameOwner, setReviewerLists } from "./pr";
-import { $, ICONS, ask, dateTimeText, h, hideDialog, ico, installButton, pickDir, pickNames, say, showDialog, showMenu, store, svg, toast } from "./ui";
+import { $, ICONS, Theme, applyTheme, ask, dateTimeText, h, hideDialog, ico, installButton, pickDir, pickNames, say, showDialog, showMenu, store, svg, themeSetting, toast } from "./ui";
 
 type Tools = { git: string; lfs: string; gh: string; lfsSetUp: boolean; lfsInUse: boolean; ghHosts: string[]; gitHelp: string; ghHelp: string };
 // the last answer, asked again on the background fetch's rhythm: once a run while it is off
@@ -68,13 +68,15 @@ async function checkNow() {
 
 const state = (ok: boolean, text: string) => h("span", { className: ok ? "set-ok" : "set-bad", textContent: `${ok ? "✓" : "✗"} ${text}` });
 
-/** The Settings tab: the tools krill leans on, background fetch, the update check, tab groups, the editor, the folder pickers' start, the global git identity, conflict replay and this build. */
+/** The Settings tab: the tools krill leans on, the theme, background fetch, the update check, tab groups, the editor, the folder pickers' start, the global git identity, conflict replay and this build. */
 export function renderSettings() {
   const tools = h("div", {}, ...checking()), global = globalRows();
   $("settings-box").replaceChildren(
     h("h1", {}, "Settings", h("small", { className: "set-build", textContent: `Build: ${__BUILD__.version} (${__BUILD__.id}), ${dateTimeText(__BUILD__.time)}`, title: "This build's version, commit and build time" })),
     h("div", { className: "head" }, "Tool status ", h("button", { className: "set-again", innerHTML: `${svg(ICONS.sync)}Refresh`, title: "Check the tools again", onclick: () => paintTools(tools, true) })),
     tools,
+    h("div", { className: "head", textContent: "Appearance" }),
+    themeRow(),
     h("div", { className: "head", textContent: "Background fetch" }),
     ...fetchRows(),
     h("div", { className: "head" }, "Updates ", h("button", { className: "set-again", innerHTML: `${svg(ICONS.sync)}Check now`, title: "Check GitHub for the latest release", onclick: checkNow })),
@@ -143,6 +145,26 @@ function fetchRows() {
     row("Fetch", h("label", {}, on, " Fetch the remotes of the open repository in the background")),
     row("Every", every, note("Also fetches when you return to the window or a tab, at most once a minute.")),
   ];
+}
+
+/** The colour theme: the same as the desktop's, dark or light, applied at once. */
+function themeRow() {
+  const names: Record<Theme, string> = { system: "Same as the system", dark: "Dark", light: "Light" };
+  // krill's own menu, as the fetch interval's
+  const label = h("span", { textContent: names[themeSetting()] });
+  const pick = (t: Theme) => {
+    store("theme", t);
+    label.textContent = names[t];
+    applyTheme();
+  };
+  const which = h("button", { className: "set-pick" }, label, ico(ICONS.caret));
+  which.onclick = (e) => {
+    // the window's own click would close it at once
+    e.stopPropagation();
+    const at = which.getBoundingClientRect();
+    showMenu((Object.keys(names) as Theme[]).map((t) => [names[t], () => pick(t)]), at.left, at.bottom + 2, which);
+  };
+  return row("Theme", which);
 }
 
 function updateRow() {

@@ -66,6 +66,31 @@ test("after a restart the tabs and settings come back as they were", async () =>
   assert.equal(await k.js(() => [...document.querySelectorAll("#settings-box label")].find((l) => l.textContent.includes("in the background")).querySelector("input").checked), false);
 });
 
+test("Settings pick the colour theme: Light at once and after a restart, then Dark again", async () => {
+  const theme = () => k.js(() => [document.documentElement.dataset.theme, getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()]);
+  // the Settings tab may be the one shown already: its toolbar, with the button, is hidden then
+  const settings = async () => {
+    if (await k.js(() => document.getElementById("settings").hidden)) await k.click("#settings-btn");
+    await k.until(() => document.querySelector("#settings-box .set-pick"));
+  };
+  await settings();
+  const [was, darkBg] = await theme();
+  assert.equal(was, "dark");
+  await k.click("#settings-box .set-pick", "Dark");
+  await k.click("#menu button", "Light");
+  await k.until(() => document.documentElement.dataset.theme === "light");
+  assert.notEqual((await theme())[1], darkBg);
+  // kept: a restart starts light
+  await k.quit(true);
+  k = await launch(undefined, {}, home);
+  assert.equal((await theme())[0], "light");
+  await settings();
+  await k.click("#settings-box .set-pick", "Light");
+  await k.click("#menu button", "Dark");
+  await k.until(() => document.documentElement.dataset.theme === "dark");
+  assert.equal((await theme())[1], darkBg);
+});
+
 test("with no name or email in the global git config, Settings open at startup and mark both", async () => {
   await k.quit(true);
   const none = join(home, "no-identity");

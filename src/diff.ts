@@ -34,51 +34,84 @@ export const loadMonaco = () =>
     for (const id of ["c", "cpp"]) monaco.languages.setMonarchTokensProvider(id, { ...cpp.language, tokenizer: { ...cpp.language.tokenizer, root } });
     // a diff editor's two sides included
     monaco.editor.onDidCreateEditor(guideYaml);
+  paintEditorTheme();
+  }));
+// VS Code's Dark Modern and Light Modern syntax colours
+// the C family's control keywords, coloured apart from the others
+const CONTROL_KEYWORDS = ["if", "else", "for", "while", "do", "switch", "case", "default", "break", "continue", "return", "goto"];
+const DARK_SYNTAX: Monaco.editor.ITokenThemeRule[] = [
+  { token: "comment", foreground: "6a9955" },
+  { token: "keyword", foreground: "569cd6" },
+  { token: "keyword.directive", foreground: "c586c0" },
+  ...CONTROL_KEYWORDS.map((k) => ({ token: `keyword.${k}`, foreground: "c586c0" })),
+  { token: "string", foreground: "ce9178" },
+  { token: "string.escape", foreground: "d7ba7d" },
+  { token: "number", foreground: "b5cea8" },
+  { token: "type", foreground: "4ec9b0" },
+  { token: "identifier", foreground: "9cdcfe" },
+  { token: "identifier.function", foreground: "dcdcaa" },
+  { token: "identifier.macro", foreground: "569cd6" },
+  { token: "regexp", foreground: "d16969" },
+  { token: "delimiter", foreground: "cccccc" },
+];
+const LIGHT_SYNTAX: Monaco.editor.ITokenThemeRule[] = [
+  { token: "comment", foreground: "008000" },
+  { token: "keyword", foreground: "0000ff" },
+  { token: "keyword.directive", foreground: "af00db" },
+  ...CONTROL_KEYWORDS.map((k) => ({ token: `keyword.${k}`, foreground: "af00db" })),
+  { token: "string", foreground: "a31515" },
+  { token: "string.escape", foreground: "ee0000" },
+  { token: "number", foreground: "098658" },
+  { token: "type", foreground: "267f99" },
+  { token: "identifier", foreground: "001080" },
+  { token: "identifier.function", foreground: "795e26" },
+  { token: "identifier.macro", foreground: "0000ff" },
+  { token: "regexp", foreground: "811f3f" },
+  { token: "delimiter", foreground: "3b3b3b" },
+];
+
+// VS Code Light Modern's bracket colours: gold does not show on white
+const LIGHT_GUIDE_COLORS = ["#0431fa", "#319331", "#7b3814"];
+
+/** The code editors' "krill" theme from the page's colours, in the theme picked; defined again and applied on a theme change. */
+function paintEditorTheme() {
+  const light = document.documentElement.dataset.theme === "light";
   monaco.editor.defineTheme("krill", {
-    base: "vs-dark",
+    base: light ? "vs" : "vs-dark",
     inherit: true,
-    // VS Code's Dark Modern syntax colors
-    rules: [
-      { token: "comment", foreground: "6a9955" },
-      { token: "keyword", foreground: "569cd6" },
-      { token: "keyword.directive", foreground: "c586c0" },
-      ...["if", "else", "for", "while", "do", "switch", "case", "default", "break", "continue", "return", "goto"].map((k) => ({ token: `keyword.${k}`, foreground: "c586c0" })),
-      { token: "string", foreground: "ce9178" },
-      { token: "string.escape", foreground: "d7ba7d" },
-      { token: "number", foreground: "b5cea8" },
-      { token: "type", foreground: "4ec9b0" },
-      { token: "identifier", foreground: "9cdcfe" },
-      { token: "identifier.function", foreground: "dcdcaa" },
-      { token: "identifier.macro", foreground: "569cd6" },
-      { token: "regexp", foreground: "d16969" },
-      { token: "delimiter", foreground: "cccccc" },
-    ],
+    rules: light ? LIGHT_SYNTAX : DARK_SYNTAX,
     colors: {
-      "editor.foreground": "#cccccc",
+      "editor.foreground": light ? "#3b3b3b" : "#cccccc",
       "editor.background": cssVar("--bg"),
       "editorGutter.background": cssVar("--bg"),
       // else it follows the minimap's on/off, which the diff editor flips on every update: the flip wiped the marks
       "editorOverviewRuler.background": cssVar("--bg"),
-      "editorLineNumber.foreground": "#5d6575",
+      "editorLineNumber.foreground": light ? "#9aa1ab" : "#5d6575",
       "editorLineNumber.activeForeground": cssVar("--text"),
-      "editor.lineHighlightBackground": "#222833",
+      "editor.lineHighlightBackground": light ? "#eaecef" : "#222833",
       "editor.selectionBackground": `${cssVar("--accent")}66`,
       "editorWidget.background": cssVar("--panel"),
-      "scrollbarSlider.background": "#ffffff14",
+      "scrollbarSlider.background": light ? "#0000001f" : "#ffffff14",
       "diffEditor.insertedLineBackground": `${cssVar("--add")}14`,
       "diffEditor.insertedTextBackground": `${cssVar("--add")}28`,
       "diffEditor.removedLineBackground": `${cssVar("--del")}14`,
       "diffEditor.removedTextBackground": `${cssVar("--del")}28`,
-      "diffEditor.diagonalFill": "#ffffff0c",
+      "diffEditor.diagonalFill": light ? "#0000000c" : "#ffffff0c",
       "diffEditorGutter.insertedLineBackground": `${cssVar("--add")}30`,
       "diffEditorGutter.removedLineBackground": `${cssVar("--del")}30`,
       "diffEditorOverview.insertedForeground": `${cssVar("--add")}99`,
       "diffEditorOverview.removedForeground": `${cssVar("--del")}99`,
       // the bracket pair guides in their brackets' colours, half strength: Monaco's 30 % is too faint
-      ...Object.fromEntries(GUIDE_COLORS.map((c, k) => [`editorBracketPairGuide.background${k + 1}`, `${c}80`])),
+      ...Object.fromEntries((light ? LIGHT_GUIDE_COLORS : GUIDE_COLORS).map((c, k) => [`editorBracketPairGuide.background${k + 1}`, `${c}80`])),
     },
   });
-  }));
+  monaco.editor.setTheme("krill");
+}
+// a theme picked in Settings: the editors repainted, once Monaco is loaded
+addEventListener("themechange", () => {
+  if (monaco) paintEditorTheme();
+});
+
 type SubCommit = { hash: string; subject: string };
 type SubmoduleChange = { old: SubCommit | null; new: SubCommit | null; added: SubCommit[]; removed: SubCommit[]; changed: number; untracked: number; initialized: boolean };
 // full: loaded past the size a diff loads unasked; sub: what a submodule went through, shown instead of a text diff; ids: its sides' versions, see versionIds
@@ -1269,7 +1302,7 @@ function pageSide(at: string, path: string, cls = "") {
       if (MD.test(path)) headingIds(doc);
       await inlineLocal(doc, at, path);
       // a page that turns dark with the desktop gets dark diagrams
-      await busy(drawMermaid(doc, MD.test(path) || (matchMedia("(prefers-color-scheme: dark)").matches && /prefers-color-scheme:\s*dark/.test(text)) ? "dark" : "default"));
+      await busy(drawMermaid(doc, (MD.test(path) && document.documentElement.dataset.theme !== "light") || (matchMedia("(prefers-color-scheme: dark)").matches && /prefers-color-scheme:\s*dark/.test(text)) ? "dark" : "default"));
       const links: PageLinks = { tag: `${KRILL_LINK}${crypto.randomUUID().slice(0, 8)}-`, targets: [] };
       // a fragment is the page's own: by default a srcdoc page's links resolve against the window's address, which would load the window in the frame
       const base = h("base", { href: "about:srcdoc" });
@@ -1296,9 +1329,11 @@ function pageSide(at: string, path: string, cls = "") {
   return h("figure", { className: `img-side ${cls}` }, h("div", { className: "frame page" }, frame), caption);
 }
 
-// a reading width and GitHub-like type in krill's colours: Markdown has no style of its own
-const MD_STYLE =
-  `:root { color-scheme: dark; } body { max-width: 860px; margin: 0 auto; padding: 24px 32px; font: 15px/1.6 system-ui, sans-serif; color: #e4e8ef; background: #1b1f27; } h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid #374050; } a { color: #58a6ff; } img { max-width: 100%; } code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: #232832; border-radius: 6px; } code { padding: 0.2em 0.4em; font-size: 85%; } pre { padding: 16px; overflow: auto; } pre code { padding: 0; background: none; } blockquote { margin: 0; padding: 0 1em; color: #8c95a6; border-left: 0.25em solid #374050; } table { border-collapse: collapse; } th, td { padding: 6px 13px; border: 1px solid #374050; } hr { border: 0; border-top: 1px solid #374050; } ${INDENT_GUIDE_CSS}`;
+/** A reading width and GitHub-like type in krill's colours, of the theme picked: Markdown has no style of its own. */
+function mdStyle() {
+  const light = document.documentElement.dataset.theme === "light", [text, bg, border, panel, dim] = ["--text", "--bg", "--border", "--panel", "--dim"].map(cssVar);
+  return `:root { color-scheme: ${light ? "light" : "dark"}; } body { max-width: 860px; margin: 0 auto; padding: 24px 32px; font: 15px/1.6 system-ui, sans-serif; color: ${text}; background: ${bg}; } h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid ${border}; } a { color: ${light ? "#0969da" : "#58a6ff"}; } img { max-width: 100%; } code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: ${panel}; border-radius: 6px; } code { padding: 0.2em 0.4em; font-size: 85%; } pre { padding: 16px; overflow: auto; } pre code { padding: 0; background: none; } blockquote { margin: 0; padding: 0 1em; color: ${dim}; border-left: 0.25em solid ${border}; } table { border-collapse: collapse; } th, td { padding: 6px 13px; border: 1px solid ${border}; } hr { border: 0; border-top: 1px solid ${border}; } ${INDENT_GUIDE_CSS}`;
+}
 
 // what a page's link does when followed: a file of the repository opens, a web page opens in the browser, a folder or any other says it can't open
 type PageLink = { kind: "file"; path: string } | { kind: "folder" } | { kind: "web"; url: string } | { kind: "out" };
@@ -1615,7 +1650,7 @@ async function markdownPage(text: string) {
     guideCodeBlocks(block);
     return `<div data-line="${at}">${block.innerHTML}</div>`;
   });
-  return `<style>${MD_STYLE}</style>${blocks.join("")}`;
+  return `<style>${mdStyle()}</style>${blocks.join("")}`;
 }
 
 /** Link `url` of page `path` as a path in the repository, relative to the page or to the root for a leading /; null for a link elsewhere or within the page. */
