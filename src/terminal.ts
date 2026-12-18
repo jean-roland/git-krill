@@ -15,20 +15,20 @@ addEventListener("themechange", () => {
   for (const t of terms.values()) t.term.options.theme = termTheme();
 });
 
+// GitHub's light terminal colours: xterm's bright defaults (lime, yellow, light cyan) are for a dark background
+const LIGHT_ANSI = {
+  black: "#24292f", red: "#cf222e", green: "#116329", yellow: "#4d2d00", blue: "#0969da", magenta: "#8250df", cyan: "#1b7c83", white: "#6e7781",
+  brightBlack: "#57606a", brightRed: "#a40e26", brightGreen: "#1a7f37", brightYellow: "#633c01", brightBlue: "#218bff", brightMagenta: "#a475f9", brightCyan: "#3192aa", brightWhite: "#8c959f",
+};
+
 const termTheme = () => ({
   background: cssVar("--bg"),
   foreground: cssVar("--text"),
   cursor: cssVar("--accent"),
   selectionBackground: `${cssVar("--accent")}66`,
-  black: cssVar("--raised"),
-  red: cssVar("--del"),
-  green: cssVar("--add"),
-  yellow: cssVar("--mod"),
-  blue: "#4f8cff",
-  magenta: cssVar("--ren"),
-  cyan: "#26d4ca",
-  white: cssVar("--text"),
-  brightBlack: "#5d6575",
+  ...(document.documentElement.dataset.theme === "light"
+    ? LIGHT_ANSI
+    : { black: cssVar("--raised"), red: cssVar("--del"), green: cssVar("--add"), yellow: cssVar("--mod"), blue: "#4f8cff", magenta: cssVar("--ren"), cyan: "#26d4ca", white: cssVar("--text"), brightBlack: "#5d6575" }),
 });
 
 /** The tab's shell, started on first use in its repo. */
