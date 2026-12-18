@@ -40,7 +40,15 @@
     "linux": {
       "deb": {
         "depends": ["git"],
-        "recommends": ["git-lfs", "xdg-desktop-portal-gtk | zenity"]
+        "recommends": ["git-lfs", "xdg-desktop-portal-gtk | zenity"],
+        "files": {
+          "/usr/share/metainfo/io.github.jean_roland.git_krill.metainfo.xml": "metainfo/io.github.jean_roland.git_krill.metainfo.xml"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/metainfo/io.github.jean_roland.git_krill.metainfo.xml": "metainfo/io.github.jean_roland.git_krill.metainfo.xml"
+        }
       }
     },
     "targets": [
