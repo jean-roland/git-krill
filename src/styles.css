@@ -64,7 +64,7 @@
 :root[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background-color: #00000045; }
 :root[data-theme="light"] #commit-author .sig.unsigned { color: #bf3989; }
 :root[data-theme="light"] .pr-n { background: color-mix(in srgb, #8fb0ff 55%, var(--text)); }
-:root[data-theme="light"] .img-side .frame { background: repeating-conic-gradient(#dfe2e7 0 25%, #eaecef 0 50%) 0 0 / 16px 16px; }
+:root[data-theme="light"] .img-side .frame:not(.page) { background: repeating-conic-gradient(#dfe2e7 0 25%, #eaecef 0 50%) 0 0 / 16px 16px; }
 
 * { box-sizing: border-box; }
 /* thin thumbs on the panel's own background, no track or separator */
