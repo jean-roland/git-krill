@@ -3,7 +3,7 @@ import type * as Monaco from "monaco-editor/esm/vs/editor/edcore.main";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { applyChanges, allLines, pickLines, parseConflicts, mergeSides, pickedLines, parseBlame, toggleSide, toggleLine, hasSide, pickedOf } from "./core.js";
 import { Blob, Change, Commit, active, busy, commits, fakeCommit, gitOp, headHash, lfsChip, opInfo, recordUndo, refresh, repo, run, selection, status, tabs } from "./repo";
-import { $, COLORS, GUIDE_COLORS, ICONS, INDENT_GUIDE_CSS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, dialog, esc, h, guideCodeBlocks, hideBanner, indentGuides, indentLevel, indentUnit, input, keepingFocus, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
+import { $, COLORS, GUIDE_COLORS, ICONS, LIGHT_GUIDE_COLORS, MenuItem, ask, avatar, avatarSvg, basename, colorIndex, copy, cssVar, dateText, dateTimeText, dialog, esc, guideCodeBlocks, h, hideBanner, indentGuideCss, indentGuides, indentLevel, indentUnit, input, keepingFocus, megabytes, openUrl, plural, pop, popup, sanitize, say, short, showBanner, store, svg, toast, whileLoading } from "./ui";
 import { allFiles, fileLists, isConflict, isSubmodule, listId, markOpenFile, paintRail, setAllFiles, showInList, wipFiles } from "./panel";
 import { openSubmodule, selectWip } from "./graph";
 import { diffPr, followPrLink, startThread, threadsOn } from "./pr";
@@ -69,9 +69,6 @@ const LIGHT_SYNTAX: Monaco.editor.ITokenThemeRule[] = [
   { token: "regexp", foreground: "811f3f" },
   { token: "delimiter", foreground: "3b3b3b" },
 ];
-
-// VS Code Light Modern's bracket colours: gold does not show on white
-const LIGHT_GUIDE_COLORS = ["#0431fa", "#319331", "#7b3814"];
 
 /** The code editors' "krill" theme from the page's colours, in the theme picked; defined again and applied on a theme change. */
 function paintEditorTheme() {
@@ -1339,7 +1336,7 @@ function pageSide(at: string, path: string, cls = "") {
 /** A reading width and GitHub-like type in krill's colours, of the theme picked: Markdown has no style of its own. */
 function mdStyle() {
   const light = document.documentElement.dataset.theme === "light", [text, bg, border, panel, dim] = ["--text", "--bg", "--border", "--panel", "--dim"].map(cssVar);
-  return `:root { color-scheme: ${light ? "light" : "dark"}; } body { max-width: 860px; margin: 0 auto; padding: 24px 32px; font: 15px/1.6 system-ui, sans-serif; color: ${text}; background: ${bg}; } h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid ${border}; } a { color: ${light ? "#0969da" : "#58a6ff"}; } img { max-width: 100%; } code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: ${panel}; border-radius: 6px; } code { padding: 0.2em 0.4em; font-size: 85%; } pre { padding: 16px; overflow: auto; } pre code { padding: 0; background: none; } blockquote { margin: 0; padding: 0 1em; color: ${dim}; border-left: 0.25em solid ${border}; } table { border-collapse: collapse; } th, td { padding: 6px 13px; border: 1px solid ${border}; } hr { border: 0; border-top: 1px solid ${border}; } ${INDENT_GUIDE_CSS}`;
+  return `:root { color-scheme: ${light ? "light" : "dark"}; } body { max-width: 860px; margin: 0 auto; padding: 24px 32px; font: 15px/1.6 system-ui, sans-serif; color: ${text}; background: ${bg}; } h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid ${border}; } a { color: ${light ? "#0969da" : "#58a6ff"}; } img { max-width: 100%; } code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; background: ${panel}; border-radius: 6px; } code { padding: 0.2em 0.4em; font-size: 85%; } pre { padding: 16px; overflow: auto; } pre code { padding: 0; background: none; } blockquote { margin: 0; padding: 0 1em; color: ${dim}; border-left: 0.25em solid ${border}; } table { border-collapse: collapse; } th, td { padding: 6px 13px; border: 1px solid ${border}; } hr { border: 0; border-top: 1px solid ${border}; } ${indentGuideCss(light ? LIGHT_GUIDE_COLORS : GUIDE_COLORS)}`;
 }
 
 // what a page's link does when followed: a file of the repository opens, a web page opens in the browser, a folder or any other says it can't open

@@ -136,8 +136,12 @@ const ATTRS: Record<string, string[]> = {
 export const GUIDE_COLORS = ["#FFD700", "#DA70D6", "#179FFF"];
 // a 1 px line at the start of each indent level, as Monaco's guides, as high as its line (a code block's lines as high as its own font's): a level's lines join from line to line
 // half strength as the bracket pair guides, the cursor's block at full strength as their active pair
-export const INDENT_GUIDE_CSS = `${GUIDE_COLORS.map((c, k) => `.indent-guide${k} { box-shadow: inset 1px 0 0 ${c}80; }`).join(" ")} ${GUIDE_COLORS.map((c, k) => `.indent-guide-on${k} { box-shadow: inset 1px 0 0 ${c}; }`).join(" ")} .indent-guide { display: inline-block; } pre > code.guided { display: block; }`;
-document.head.append(h("style", { textContent: INDENT_GUIDE_CSS }));
+// VS Code Light Modern's bracket colours: gold does not show on white
+export const LIGHT_GUIDE_COLORS = ["#0431fa", "#319331", "#7b3814"];
+/** The indent guides' rules in `colors`, under `scope` ("" for every theme). */
+export const indentGuideCss = (colors: string[], scope = "") =>
+  `${colors.map((c, k) => `${scope}.indent-guide${k} { box-shadow: inset 1px 0 0 ${c}80; }`).join(" ")} ${colors.map((c, k) => `${scope}.indent-guide-on${k} { box-shadow: inset 1px 0 0 ${c}; }`).join(" ")} .indent-guide { display: inline-block; } pre > code.guided { display: block; }`;
+document.head.append(h("style", { textContent: `${indentGuideCss(GUIDE_COLORS)} ${indentGuideCss(LIGHT_GUIDE_COLORS, ':root[data-theme="light"] ')}` }));
 
 /** The indent unit of `lines`: their smallest indent of 2 spaces or more, blank lines aside; 0 for none. */
 export function indentUnit(lines: string[]) {
