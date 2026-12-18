@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { demo } from "./driver.mjs";
+import { demo, suffix } from "./driver.mjs";
 import { REST, click, dblclick, drawPointer, encode, glide, k, menu, record, shiftClick, sleep, start, to, type } from "./record.mjs";
 
 const out = new URL("../docs/guide/", import.meta.url).pathname;
@@ -248,6 +248,6 @@ for (const name of names) {
   } finally {
     await k.quit();
   }
-  encode(raw, "-vf", "scale=1280:-2", "-c:v", "libx264", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart", `${out}${name}.mp4`);
-  encode(raw, "-ss", String(poster), "-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", `${out}${name}.jpg`);
+  encode(raw, "-vf", "scale=1280:-2", "-c:v", "libx264", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart", `${out}${name}${suffix}.mp4`);
+  encode(raw, "-ss", String(poster), "-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", `${out}${name}${suffix}.jpg`);
 }

@@ -1,7 +1,7 @@
 // The README's demo, docs/screenshots/demo.{gif,mp4,jpg}, recorded from the demo repositories: node e2e/demo.mjs
 // Needs what the e2e tests need, its display one ffmpeg can grab (Xvfb), and ffmpeg.
 import pixelmatch from "pixelmatch";
-import { demo, groupWorkspace } from "./driver.mjs";
+import { demo, groupWorkspace, suffix } from "./driver.mjs";
 import { REST, click, drawPointer, encode, frame, glide, k, menu, record, shiftClick, sleep, start, to, type } from "./record.mjs";
 
 const out = new URL("../docs/screenshots/", import.meta.url).pathname;
@@ -79,6 +79,7 @@ try {
 }
 const [first, last] = [frame(raw, 0.5), frame(raw, -0.1)];
 console.log(`first and last frames: ${pixelmatch(first.data, last.data, null, first.width, first.height, { threshold: 0.1 })} pixels differ`);
-encode(raw, "-vf", "fps=12,scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5", `${out}demo.gif`);
-encode(raw, "-c:v", "libx264", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart", `${out}demo.mp4`);
-encode(raw, "-ss", "0.5", "-frames:v", "1", "-q:v", "3", `${out}demo.jpg`);
+// the README's GIF in the dark theme only: GitHub shows it on either background
+if (!suffix) encode(raw, "-vf", "fps=12,scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5", `${out}demo.gif`);
+encode(raw, "-c:v", "libx264", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart", `${out}demo${suffix}.mp4`);
+encode(raw, "-ss", "0.5", "-frames:v", "1", "-q:v", "3", `${out}demo${suffix}.jpg`);

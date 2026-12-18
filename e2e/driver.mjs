@@ -88,6 +88,21 @@ function xvfb() {
 }
 
 /** Git Krill open on `repo` (none: the tabs it kept), in a profile of its own or `home`'s, with e2e/bin's gh and xdg-open; `more` overrides its environment: a DISPLAY there is used instead of a display of its own. */
+// THEME=light: the scripts making the doc pages' media pick the light theme, their files named with "-light"
+export const suffix = process.env.THEME === "light" ? "-light" : "";
+
+/** The light theme picked in `k`'s app for THEME=light, as Settings would, once its window is drawn again; nothing else. */
+export async function themed(k) {
+  if (!suffix) return;
+  await k.until(() => document.querySelector("#graph .row") || !document.getElementById("home").hidden);
+  await k.js(() => {
+    localStorage.setItem("theme", "light");
+    location.reload();
+  });
+  await new Promise((r) => setTimeout(r, 1500));
+  await k.until(() => document.documentElement.dataset.theme === "light" && (document.querySelector("#graph .row") || !document.getElementById("home").hidden));
+}
+
 export async function launch(repo, more = {}, home = mkdtempSync(join(tmpdir(), "krill-e2e-"))) {
   const run = join(home, "run");
   mkdirSync(run, { mode: 0o700, recursive: true });

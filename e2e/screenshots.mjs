@@ -1,18 +1,19 @@
 // The README's screenshots in docs/screenshots, from the demo repositories: node e2e/screenshots.mjs
 // Needs what the e2e tests need: a display, tauri-driver, the debug build.
 import { writeFileSync } from "node:fs";
-import { demo, groupWorkspace, launch } from "./driver.mjs";
+import { demo, groupWorkspace, launch, suffix, themed } from "./driver.mjs";
 
 const out = new URL("../docs/screenshots/", import.meta.url).pathname, dir = demo("workspace");
 
 async function shot(k, name) {
   await k.js(() => document.activeElement?.blur());
   await k.settle();
-  writeFileSync(`${out}${name}.png`, Buffer.from(await k.cmd("GET", "screenshot"), "base64"));
-  console.log(`${name}.png`);
+  writeFileSync(`${out}${name}${suffix}.png`, Buffer.from(await k.cmd("GET", "screenshot"), "base64"));
+  console.log(`${name}${suffix}.png`);
 }
 
 let k = await launch(`${dir}/tidepool`);
+await themed(k);
 try {
   await groupWorkspace(k);
   // the overview: every section of the sidebar open, a commit with its picture stored in LFS
@@ -52,6 +53,7 @@ try {
 }
 
 k = await launch(`${dir}/conflict/tidepool`);
+await themed(k);
 try {
   await k.click("#unstaged .file", "main.rs");
   await k.until(() => !document.getElementById("merge").hidden && document.getElementById("m-count").textContent);

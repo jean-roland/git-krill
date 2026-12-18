@@ -4,7 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PNG } from "pngjs";
-import { launch } from "./driver.mjs";
+import { launch, themed } from "./driver.mjs";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // where the pointer waits, over nothing that answers a hover
@@ -71,6 +71,7 @@ export const type = (text) => k.cmd("POST", "actions", { actions: [{ type: "key"
 /** krill on `repo`, on the display ffmpeg records. */
 export async function start(repo) {
   k = await launch(repo, { DISPLAY: process.env.DISPLAY });
+  await themed(k);
   return k;
 }
 
