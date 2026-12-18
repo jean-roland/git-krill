@@ -109,7 +109,14 @@ function paintEditorTheme() {
 }
 // a theme picked in Settings: the editors repainted, once Monaco is loaded
 addEventListener("themechange", () => {
-  if (monaco) paintEditorTheme();
+  if (!monaco) return;
+  paintEditorTheme();
+  // a Markdown page's frame has the colours it was drawn with: drawn again
+  if (hist && MD.test(hist.path)) {
+    const at = hist.at;
+    hist.at = -1;
+    void showRev(at);
+  } else if (diffFile?.drawn && MD.test(diffFile.f.path)) void paintSides();
 });
 
 type SubCommit = { hash: string; subject: string };

@@ -734,3 +734,25 @@ test("a commit's diff says so once an amend outside krill took the commit out of
   git("reset", "-q", "--hard", "HEAD~1");
   await refresh();
 });
+
+test("a Markdown page open when the theme changes is drawn again in the new theme's colours", async () => {
+  if (await k.js(() => !document.getElementById("diff").hidden)) await k.click("#diff-close");
+  await k.click("#graph .row", "docs: spring tides in the README");
+  await k.click('#commit-files .file[data-path="README.md"]');
+  await k.until(() => document.querySelector('[data-svg="image"]'));
+  await k.click('[data-svg="image"]');
+  // each frame's page background, "" while one has no page yet
+  const page = () => k.js(() => JSON.stringify([...document.querySelectorAll("#diff-binary iframe")].map((f) => (f.contentDocument?.body ? getComputedStyle(f.contentDocument.body).backgroundColor : ""))));
+  await k.until(() => [...document.querySelectorAll("#diff-binary iframe")].some((f) => f.contentDocument?.body?.textContent.includes("tidepool")));
+  const dark = await page();
+  // as applyTheme does: the root's theme, then the event
+  const theme = (t) => k.js((t) => (localStorage.setItem("theme", t), (document.documentElement.dataset.theme = t), dispatchEvent(new Event("themechange"))), t);
+  await theme("light");
+  for (let i = 0; i < 50 && JSON.parse(await page()).some((bg) => !bg || JSON.parse(dark).includes(bg)); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(JSON.parse(await page()).every((bg) => bg && !JSON.parse(dark).includes(bg)), await page());
+  await theme("dark");
+  for (let i = 0; i < 50 && (await page()) !== dark; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(await page(), dark);
+  await k.click('[data-svg="text"]');
+  await k.click("#diff-close");
+});
