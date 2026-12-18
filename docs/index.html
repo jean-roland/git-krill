@@ -32,7 +32,9 @@
 }
 </script>
 <style>
-:root { --bg: #1b1f27; --panel: #232832; --raised: #2c323d; --border: #374050; --text: #e4e8ef; --dim: #8c95a6; --accent: #1a9ea6; }
+:root { --bg: #1b1f27; --panel: #232832; --raised: #2c323d; --border: #374050; --text: #e4e8ef; --dim: #8c95a6; --accent: #1a9ea6; --shot-shadow: #0008; }
+/* a visitor whose system is light: the app's light theme */
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --bg: #f4f5f7; --panel: #eaecef; --raised: #dfe2e7; --border: #cbd0d8; --text: #1f2328; --dim: #626b77; --accent: #0e7f86; --shot-shadow: #00000029; -webkit-font-smoothing: antialiased; } }
 * { box-sizing: border-box; }
 /* an anchor's jump lands under the section menu */
 html { background: var(--bg); scroll-padding-top: 64px; }
@@ -63,7 +65,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
 .dl a small { display: block; font-weight: 400; font-size: 13px; color: var(--dim); }
 .dl a:hover { border-color: var(--accent); }
 /* the visitor's own system first, in the accent */
-.dl a.mine { order: -1; border-color: var(--accent); background: var(--accent); }
+.dl a.mine { order: -1; border-color: var(--accent); color: #fff; background: var(--accent); }
 .dl a.mine small { color: #ffffffcc; }
 /* its border is the accent already: a lighter fill shows the hover */
 .dl a.mine:hover { background: color-mix(in srgb, var(--accent) 80%, #fff); }
@@ -77,7 +79,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
 .start a:hover img { border-color: var(--accent); }
 .start span { display: block; margin-top: 8px; text-align: center; font-size: 15px; }
 .more { margin: 20px 0 0; text-align: center; }
-.shot { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 20px 60px #0008; }
+.shot { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 20px 60px var(--shot-shadow); }
 h2 { margin: 72px 0 20px; font-size: 28px; text-align: center; }
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .features li { padding: 16px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font-size: 15px; color: var(--dim); }
@@ -119,14 +121,14 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
     <p class="meta">Version 0.14.1 · <a href="https://github.com/jean-roland/git-krill/releases">All releases</a> · <a href="https://github.com/jean-roland/git-krill">Source on GitHub</a> · MIT licence</p>
   </header>
 
-  <video class="shot" src="screenshots/demo.mp4" poster="screenshots/demo.jpg" width="1600" height="1000" autoplay muted loop playsinline aria-label="Staging a hunk and an SVG compared as text then as pictures, committing, squashing three commits in an interactive rebase, then undoing it all"></video>
+  <video class="shot" poster="screenshots/demo.jpg" width="1600" height="1000" autoplay muted loop playsinline aria-label="Staging a hunk and an SVG compared as text then as pictures, committing, squashing three commits in an interactive rebase, then undoing it all"><source src="screenshots/demo-light.mp4" media="(prefers-color-scheme: light)"><source src="screenshots/demo.mp4"></video>
 
   <h2 id="start">Getting started</h2>
   <p class="sub">New to git, or coming from the command line or another git client: the guide shows each everyday task in a short clip.</p>
   <div class="start" style="margin-top: 24px">
-    <a href="guide.html#commit"><img src="guide/commit.jpg" alt="Staging a single line" width="1280" height="800" loading="lazy"><span>Save your work</span></a>
-    <a href="guide.html#branches"><img src="guide/branches.jpg" alt="A branch's menu: merge, rebase, rename, delete" width="1280" height="800" loading="lazy"><span>Branches</span></a>
-    <a href="guide.html#conflicts"><img src="guide/conflict.jpg" alt="A conflict in the three-pane merge tool" width="1280" height="800" loading="lazy"><span>Settle conflicts</span></a>
+    <a href="guide.html#commit"><picture><source srcset="guide/commit-light.jpg" media="(prefers-color-scheme: light)"><img src="guide/commit.jpg" alt="Staging a single line" width="1280" height="800" loading="lazy"></picture><span>Save your work</span></a>
+    <a href="guide.html#branches"><picture><source srcset="guide/branches-light.jpg" media="(prefers-color-scheme: light)"><img src="guide/branches.jpg" alt="A branch's menu: merge, rebase, rename, delete" width="1280" height="800" loading="lazy"></picture><span>Branches</span></a>
+    <a href="guide.html#conflicts"><picture><source srcset="guide/conflict-light.jpg" media="(prefers-color-scheme: light)"><img src="guide/conflict.jpg" alt="A conflict in the three-pane merge tool" width="1280" height="800" loading="lazy"></picture><span>Settle conflicts</span></a>
   </div>
   <p class="more"><a href="guide.html">Read the guide →</a></p>
 
@@ -151,11 +153,11 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
     <button role="tab" aria-controls="shot-merge">Merge tool</button>
     <button role="tab" aria-controls="shot-history">File history and blame</button>
   </div>
-  <figure id="shot-graph" role="tabpanel"><img class="shot" src="screenshots/graph.png" alt="The commit graph with its worktrees, submodule and pull requests, a commit's picture stored with Git LFS" width="1600" height="1000" loading="lazy"></figure>
-  <figure id="shot-pr" role="tabpanel"><img class="shot" src="screenshots/pull-request.png" alt="A pull request with its checks, description, review thread and changed files" width="1600" height="1000" loading="lazy"></figure>
-  <figure id="shot-preview" role="tabpanel"><img class="shot" src="screenshots/preview.png" alt="Two versions of a Markdown file side by side, their mermaid diagrams drawn" width="1600" height="1000" loading="lazy"></figure>
-  <figure id="shot-merge" role="tabpanel"><img class="shot" src="screenshots/merge.png" alt="The three-pane merge tool" width="1600" height="1000" loading="lazy"></figure>
-  <figure id="shot-history" role="tabpanel"><img class="shot" src="screenshots/history.png" alt="A file's history with blame" width="1600" height="1000" loading="lazy"></figure>
+  <figure id="shot-graph" role="tabpanel"><picture><source srcset="screenshots/graph-light.png" media="(prefers-color-scheme: light)"><img class="shot" src="screenshots/graph.png" alt="The commit graph with its worktrees, submodule and pull requests, a commit's picture stored with Git LFS" width="1600" height="1000" loading="lazy"></picture></figure>
+  <figure id="shot-pr" role="tabpanel"><picture><source srcset="screenshots/pull-request-light.png" media="(prefers-color-scheme: light)"><img class="shot" src="screenshots/pull-request.png" alt="A pull request with its checks, description, review thread and changed files" width="1600" height="1000" loading="lazy"></picture></figure>
+  <figure id="shot-preview" role="tabpanel"><picture><source srcset="screenshots/preview-light.png" media="(prefers-color-scheme: light)"><img class="shot" src="screenshots/preview.png" alt="Two versions of a Markdown file side by side, their mermaid diagrams drawn" width="1600" height="1000" loading="lazy"></picture></figure>
+  <figure id="shot-merge" role="tabpanel"><picture><source srcset="screenshots/merge-light.png" media="(prefers-color-scheme: light)"><img class="shot" src="screenshots/merge.png" alt="The three-pane merge tool" width="1600" height="1000" loading="lazy"></picture></figure>
+  <figure id="shot-history" role="tabpanel"><picture><source srcset="screenshots/history-light.png" media="(prefers-color-scheme: light)"><img class="shot" src="screenshots/history.png" alt="A file's history with blame" width="1600" height="1000" loading="lazy"></picture></figure>
 
   <h2 id="install">Install</h2>
   <ul class="install">
@@ -171,6 +173,8 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   const ua = navigator.userAgent, os = /Windows/.test(ua) ? "windows" : /Mac/.test(ua) ? "mac" : /Linux|X11/.test(ua) ? "linux" : "";
   document.querySelector(`.dl a[data-os="${os}"]`)?.classList.add("mine");
   document.querySelector(".alt").hidden = os !== "linux";
+  // a light system: the light demo's first frame too, which no media query can pick
+  if (matchMedia("(prefers-color-scheme: light)").matches) document.querySelectorAll("video[poster]").forEach((v) => (v.poster = v.poster.replace(/(\.\w+)$/, "-light$1")));
   // no motion asked: the demo waits for a click on its controls
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { const v = document.querySelector("video"); v.pause(); v.controls = true; }
 </script>

@@ -8,7 +8,9 @@
 <link rel="canonical" href="https://jean-roland.github.io/git-krill/guide.html">
 <link rel="icon" type="image/png" href="logo.png">
 <style>
-:root { --bg: #1b1f27; --panel: #232832; --raised: #2c323d; --border: #374050; --text: #e4e8ef; --dim: #8c95a6; --accent: #1a9ea6; }
+:root { --bg: #1b1f27; --panel: #232832; --raised: #2c323d; --border: #374050; --text: #e4e8ef; --dim: #8c95a6; --accent: #1a9ea6; --shot-shadow: #0008; }
+/* a visitor whose system is light: the app's light theme */
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --bg: #f4f5f7; --panel: #eaecef; --raised: #dfe2e7; --border: #cbd0d8; --text: #1f2328; --dim: #626b77; --accent: #0e7f86; --shot-shadow: #00000029; -webkit-font-smoothing: antialiased; } }
 * { box-sizing: border-box; }
 /* an anchor's jump lands under the section menu */
 html { background: var(--bg); scroll-padding-top: 64px; }
@@ -37,7 +39,7 @@ h2 { margin: 64px 0 8px; font-size: 26px; }
 .cli { margin-top: 14px; color: var(--dim); font-size: 14px; }
 .cli code { font-size: 13px; }
 p, ol, ul { max-width: 760px; }
-.shot { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 20px 60px #0008; }
+.shot { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 20px 60px var(--shot-shadow); }
 video.shot { margin-top: 20px; cursor: pointer; }
 /* the tour's numbers over the screenshot, each one's part of the window (zone) and text (tip) placed in % of its size */
 /* isolated: the tips stay under the section menu */
@@ -85,7 +87,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
   <h2 id="window">First look</h2>
   <p>Hover or tap a number to display information.</p>
   <div class="tour">
-    <img class="shot" src="screenshots/graph.png" alt="Git Krill's window: tabs, toolbar, sidebar, commit graph and side panel" width="1600" height="1000">
+    <picture><source srcset="screenshots/graph-light.png" media="(prefers-color-scheme: light)"><img class="shot" src="screenshots/graph.png" alt="Git Krill's window: tabs, toolbar, sidebar, commit graph and side panel" width="1600" height="1000"></picture>
     <div class="spot" style="--x: 31.5%; --y: 2.3%; --tx: 30%; --ty: 6.5%">
       <div class="frame"><span class="zone" style="left: 0; top: 0; width: 100%; height: 4.2%"></span></div>
       <button class="num" aria-describedby="tour-1">1</button>
@@ -189,7 +191,7 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
     <h3>Pull requests</h3>
     <p>A pull request asks, on GitHub, to merge a branch, and others review it there. With the <a href="https://cli.github.com/">GitHub CLI</a> signed in, the sidebar lists the open ones. Click one for its checks, description, reviews and files.</p>
     <p>A comment on a line can suggest new text for it: Suggest puts the line in a block to edit. Commit suggestion applies one on the pull request's branch, as GitHub's button does; Add to batch gathers several into one commit.</p>
-    <img class="shot" src="screenshots/pull-request.png" alt="A pull request with its checks, description, review thread and changed files" width="1600" height="1000" loading="lazy">
+    <picture><source srcset="screenshots/pull-request-light.png" media="(prefers-color-scheme: light)"><img class="shot" src="screenshots/pull-request.png" alt="A pull request with its checks, description, review thread and changed files" width="1600" height="1000" loading="lazy"></picture>
     <p class="cli">On the command line: <code>gh pr list</code> · <code>gh pr checkout</code> · <code>gh pr create</code></p>
   </section>
 
@@ -244,8 +246,11 @@ footer { margin-top: 80px; padding: 28px 16px 40px; border-top: 1px solid var(--
 <script>
   // each clip loads and plays while it shows; without motion asked, it waits for a click
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // a light system: each clip and its first frame in the light theme
+  const light = matchMedia("(prefers-color-scheme: light)").matches, themed = (url) => (light ? url.replace(/(\.\w+)$/, "-light$1") : url);
+  document.querySelectorAll("video[poster]").forEach((v) => (v.poster = themed(v.getAttribute("poster"))));
   const seen = new IntersectionObserver((es) => es.forEach(({ target: v, isIntersecting: on }) => {
-    if (!v.src) v.src = v.dataset.src;
+    if (!v.src) v.src = themed(v.dataset.src);
     if (still) v.controls = true;
     else if (on) v.play().catch(() => {});
     else v.pause();
